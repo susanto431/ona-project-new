@@ -14,6 +14,8 @@ export type UserCtx = {
   unitId: string | null;
   employeeId: string | null;
   mfaPassed: boolean;
+  /** Sesi sedang bertindak sebagai admin platform (tanpa perusahaan aktif). */
+  platformMode?: boolean;
   ip: string | null;
 };
 

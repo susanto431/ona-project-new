@@ -113,6 +113,10 @@ export const userRoles = pgTable(
     acceptedAt: ts('accepted_at'),
     deactivatedAt: ts('deactivated_at'),
     createdBy: uuid('created_by'),
+    /** Email undangan terakhir gagal terkirim (MVP-D1); dikosongkan saat kiriman berikutnya berhasil. */
+    inviteFailedAt: ts('invite_failed_at'),
+    /** Ganti admin (MVP-D1): peran lama yang dicabut setelah pemegang peran ini menerima undangan. */
+    replacesRoleId: uuid('replaces_role_id'),
     createdAt: createdAt(),
   },
   (t) => [index('user_roles_user_idx').on(t.userId), index('user_roles_company_idx').on(t.companyId)],
@@ -428,6 +432,8 @@ export const sessions = pgTable('sessions', {
   companyId: uuid('company_id'),
   activeRole: roleEnum('active_role'),
   mfaPassed: boolean('mfa_passed').notNull().default(false),
+  /** Sesi sedang bertindak sebagai admin platform (MVP-D1/D2): company_id dan active_role tetap kosong. */
+  platformMode: boolean('platform_mode').notNull().default(false),
   /** US-65: unduh data mentah diizinkan sampai waktu ini (10 menit setelah kode email benar). */
   downloadUntil: ts('download_until'),
   accessTokenId: uuid('access_token_id'),
@@ -507,6 +513,29 @@ export const trustedDevices = pgTable('trusted_devices', {
   userAgent: text('user_agent'),
   createdAt: createdAt(),
 });
+
+/**
+ * Admin platform (tim HCC, MVP-D1/D2): mendaftarkan perusahaan dan mengundang admin perusahaan/platform.
+ * Sengaja terpisah dari user_roles: tidak terikat perusahaan dan tidak pernah membuka data survei.
+ * Satu baris aktif (deactivated_at kosong) per pengguna, dijaga di kode.
+ */
+export const platformAdmins = pgTable(
+  'platform_admins',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    invitedAt: ts('invited_at'),
+    acceptedAt: ts('accepted_at'),
+    deactivatedAt: ts('deactivated_at'),
+    /** Undangan dibatalkan sebelum diterima (baris tidak tampil lagi di D2). */
+    cancelledAt: ts('cancelled_at'),
+    /** Email undangan terakhir gagal terkirim; dikosongkan saat kiriman berikutnya berhasil. */
+    inviteFailedAt: ts('invite_failed_at'),
+    createdBy: uuid('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('platform_admins_user_idx').on(t.userId)],
+);
 
 export const passwordResets = pgTable('password_resets', {
   id: id(),

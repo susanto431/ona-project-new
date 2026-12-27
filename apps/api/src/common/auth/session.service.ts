@@ -73,7 +73,7 @@ export class SessionService {
     return s ?? null;
   }
 
-  async update(id: string, v: Partial<{ companyId: string | null; activeRole: Role | null; mfaPassed: boolean; downloadUntil: Date | null }>) {
+  async update(id: string, v: Partial<{ companyId: string | null; activeRole: Role | null; mfaPassed: boolean; downloadUntil: Date | null; platformMode: boolean }>) {
     await this.db.update(sessions).set(v).where(eq(sessions.id, id));
   }
 
@@ -121,6 +121,14 @@ export class SessionService {
 
   async revokeDevices(userId: string) {
     await this.db.update(trustedDevices).set({ revokedAt: new Date() }).where(and(eq(trustedDevices.userId, userId), isNull(trustedDevices.revokedAt)));
+  }
+
+  /** Cabut semua sesi mode platform milik pengguna ini (admin platform dinonaktifkan). */
+  async revokePlatform(userId: string) {
+    await this.db
+      .update(sessions)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(sessions.userId, userId), eq(sessions.platformMode, true), isNull(sessions.revokedAt)));
   }
 
   async revokeUser(userId: string) {

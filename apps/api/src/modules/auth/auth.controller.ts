@@ -17,10 +17,14 @@ const CodeDto = z.object({
   code: z.string().trim().min(6, 'Isi 6 angka dari email.').max(20),
   ingat: z.boolean().default(false),
 });
-const SelectDto = z.object({
-  companyId: z.string().uuid(),
-  role: z.enum(['company_admin', 'unit_head', 'analyst', 'hr_manager', 'operator']),
-});
+const SelectDto = z.union([
+  z.object({
+    companyId: z.string().uuid(),
+    role: z.enum(['company_admin', 'unit_head', 'analyst', 'hr_manager', 'operator']),
+  }),
+  /** Mode admin platform (MVP-D1/D2). */
+  z.object({ platform: z.literal(true) }),
+]);
 const TermsDto = z.object({
   terms: z.literal(true, { errorMap: () => ({ message: 'Centang persetujuan syarat dan ketentuan serta kebijakan privasi.' }) }),
   dataProcessing: z.literal(true, { errorMap: () => ({ message: 'Centang persetujuan pemrosesan data.' }) }),
@@ -57,16 +61,17 @@ export class AuthController {
     const sid = await this.sessions.createUserSession(res, req, { userId: u.id, mfaPassed: false });
     const ctx: UserCtx = {
       kind: 'user', sessionId: sid, userId: u.id, userName: u.name, email: u.email,
-      companyId: null, role: null, unitId: null, employeeId: null, mfaPassed: false, ip: req.ip ?? null,
+      companyId: null, role: null, unitId: null, employeeId: null, mfaPassed: false, platformMode: false, ip: req.ip ?? null,
     };
     const ch = await this.auth.choices(u.id);
-    if (ch.length === 0) {
+    const platform = await this.auth.isPlatformAdmin(u.id);
+    if (ch.length === 0 && !platform) {
       await this.sessions.revoke(sid);
       throw badRequest('no_role', 'Akun Anda belum punya peran aktif. Hubungi admin perusahaan.');
     }
     // Tanpa peran berdata bernama, atau perangkat ini sudah diingat (30 hari) → verifikasi dua langkah tidak diminta.
     const cookies = (req as Request & { cookies?: Record<string, string> }).cookies ?? {};
-    if (!this.auth.needsMfa(ch) || (await this.sessions.isTrustedDevice(cookies[DEVICE_COOKIE], u.id))) {
+    if (!this.auth.needsMfa(ch, platform) || (await this.sessions.isTrustedDevice(cookies[DEVICE_COOKIE], u.id))) {
       await this.sessions.update(sid, { mfaPassed: true });
       ctx.mfaPassed = true;
     }
@@ -117,6 +122,10 @@ export class AuthController {
   @Post('select')
   @HttpCode(200)
   async select(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(SelectDto)) dto: z.infer<typeof SelectDto>) {
+    if ('platform' in dto) {
+      const home = await this.auth.selectPlatform(ctx);
+      return { ...(await this.auth.state(ctx)), home };
+    }
     const home = await this.auth.select(ctx, dto.companyId, dto.role as Role);
     ctx.companyId = dto.companyId;
     ctx.role = dto.role as Role;

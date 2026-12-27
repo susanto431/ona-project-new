@@ -4,7 +4,7 @@ import { useAuth, STEP_ROUTE, type Role } from '@/stores/auth';
 declare module 'vue-router' {
   interface RouteMeta {
     /** public: tanpa masuk · step: langkah masuk (perlu sesi) · user: aplikasi (perlu sesi + peran) · respondent: diperiksa API */
-    area: 'public' | 'step' | 'user' | 'respondent';
+    area: 'public' | 'step' | 'user' | 'respondent' | 'platform';
     roles?: Role[];
     title?: string;
   }
@@ -40,6 +40,10 @@ const routes: RouteRecordRaw[] = [
   { path: '/admin/pemantauan/orang/:id', component: () => import('@/pages/pemantauan/DetailResponden.vue'), meta: { area: 'user', roles: ADMIN, title: 'Detail responden' } },
   { path: '/unit', component: () => import('@/pages/unit/BerandaUnit.vue'), meta: { area: 'user', roles: ['unit_head'], title: 'Beranda unit' } },
 
+  // Admin platform (MVP-D1/D2): hanya sesi dalam mode platform
+  { path: '/platform', component: () => import('@/pages/platform/Perusahaan.vue'), meta: { area: 'platform', title: 'Perusahaan' } },
+  { path: '/platform/admin', component: () => import('@/pages/platform/AdminPlatform.vue'), meta: { area: 'platform', title: 'Admin platform' } },
+
   // Responden (B1–B5)
   { path: '/akses/:token', component: () => import('@/pages/akses/Akses.vue'), meta: { area: 'public', title: 'Permintaan persetujuan' } },
   { path: '/r/:token', component: () => import('@/pages/responden/Tautan.vue'), meta: { area: 'respondent', title: 'Survei jaringan kerja' } },
@@ -69,6 +73,10 @@ router.beforeEach(async (to) => {
   }
   if (me.next !== 'home') return STEP_ROUTE[me.next];
   if (to.path === '/mulai') return me.home ?? '/masuk/pilih-perusahaan';
+  if (to.meta.area === 'platform') {
+    if (me.platform?.active) return true;
+    return me.home && me.home !== to.path ? me.home : '/masuk/pilih-perusahaan';
+  }
   if (to.meta.roles && (!auth.role || !to.meta.roles.includes(auth.role))) {
     // Cegah putaran: bila beranda peran itu sendiri tidak boleh dibuka, kembali ke pilih perusahaan.
     return me.home && me.home !== to.path ? me.home : '/masuk/pilih-perusahaan';

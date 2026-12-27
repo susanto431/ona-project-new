@@ -2,6 +2,7 @@
 /**
  * App shell bersama (BRIEF-BERSAMA §6): menu samping per peran, header dengan perusahaan aktif,
  * dan menu profil berisi pengalih peran ("Masuk sebagai"). Menu yang bukan hak peran tidak ditampilkan.
+ * Mode admin platform (MVP-D1/D2): menu Perusahaan + Admin platform, penanda "Admin platform · HCC" di header.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -21,6 +22,15 @@ watch(() => route.fullPath, () => (navOpen.value = false));
 
 type Item = { label: string; to?: string; icon: string; note?: string };
 const menu = computed<{ main: Item[]; settings: Item[] }>(() => {
+  if (auth.platformMode) {
+    return {
+      main: [
+        { label: 'Perusahaan', to: '/platform', icon: 'building-2' },
+        { label: 'Admin platform', to: '/platform/admin', icon: 'shield-user' },
+      ],
+      settings: [],
+    };
+  }
   switch (auth.role) {
     case 'company_admin':
       return {
@@ -60,13 +70,23 @@ const menu = computed<{ main: Item[]; settings: Item[] }>(() => {
   }
 });
 
-const isActive = (to?: string) => !!to && (to === route.path || (to !== '/admin' && to !== '/unit' && route.path.startsWith(to)));
+const isActive = (to?: string) => !!to && (to === route.path || (to !== '/admin' && to !== '/unit' && to !== '/platform' && route.path.startsWith(to)));
 
 const otherChoices = computed(() =>
   (auth.me?.choices ?? []).filter((c) => !(c.companyId === auth.me?.active?.companyId && c.role === auth.me?.active?.role)),
 );
 const companies = computed(() => new Set((auth.me?.choices ?? []).map((c) => c.companyId)).size);
 
+const platformLain = computed(() => !!auth.me?.platform?.available && !auth.platformMode);
+async function switchToPlatform() {
+  profileOpen.value = false;
+  if (!auth.me?.mfa.passed) {
+    router.push('/masuk/verifikasi');
+    return;
+  }
+  const me = await auth.selectPlatform();
+  router.push(me.home ?? '/platform');
+}
 async function switchTo(c: Choice) {
   profileOpen.value = false;
   if (c.needsMfa && !auth.me?.mfa.passed) {
@@ -107,7 +127,7 @@ onBeforeUnmount(() => {
     >
       <div class="shell-brand flex items-center gap-3 px-2 pt-1 pb-5">
         <LogoCapture :size="36" />
-        <div style="min-width: 0"><div class="b2s">Capture Network</div><div class="b3 muted">Analisis jaringan organisasi</div></div>
+        <div style="min-width: 0"><div class="b2s">Capture Network</div><div class="b3 muted">{{ auth.platformMode ? 'Admin platform' : 'Analisis jaringan organisasi' }}</div></div>
         <button
           type="button"
           class="shell-toggle btn btn-secondary btn-sm"
@@ -145,8 +165,11 @@ onBeforeUnmount(() => {
         style="background: var(--bg-light); border-bottom: 1px solid var(--line-grey)"
       >
         <div class="flex items-center gap-3 flex-wrap">
-          <span class="b2s flex items-center gap-2"><i class="ri-building-2-line" aria-hidden="true" style="font-size: 20px"></i>{{ auth.companyName }}</span>
-          <RouterLink v-if="companies > 1" to="/masuk/pilih-perusahaan" class="link b2">Ganti perusahaan</RouterLink>
+          <span v-if="auth.platformMode" class="pill pill-neutral"><i class="ri-shield-user-line" aria-hidden="true"></i>Admin platform · HCC</span>
+          <template v-else>
+            <span class="b2s flex items-center gap-2"><i class="ri-building-2-line" aria-hidden="true" style="font-size: 20px"></i>{{ auth.companyName }}</span>
+            <RouterLink v-if="companies > 1" to="/masuk/pilih-perusahaan" class="link b2">Ganti perusahaan</RouterLink>
+          </template>
           <slot name="header-extra" />
         </div>
         <div ref="profileRef" class="relative">
@@ -163,7 +186,8 @@ onBeforeUnmount(() => {
               style="width: 28px; height: 28px; border-radius: 50%; background: var(--action-soft); color: var(--action); display: inline-flex; align-items: center; justify-content: center"
               >{{ initials(auth.me?.user.name ?? '') }}</span
             >
-            <span class="b2" style="color: var(--text-black)">Masuk sebagai: <strong>{{ ROLE_LABEL[auth.role ?? ''] }}</strong></span>
+            <span v-if="auth.platformMode" class="b2" style="color: var(--text-black)">{{ auth.me?.user.name }}</span>
+            <span v-else class="b2" style="color: var(--text-black)">Masuk sebagai: <strong>{{ ROLE_LABEL[auth.role ?? ''] }}</strong></span>
             <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
           </button>
           <div
@@ -176,8 +200,19 @@ onBeforeUnmount(() => {
               <div class="b2s">{{ auth.me?.user.name }}</div>
               <div class="b3 muted">{{ auth.me?.user.email }}</div>
             </div>
-            <template v-if="otherChoices.length">
+            <template v-if="otherChoices.length || platformLain">
               <div class="b3s muted px-3 pt-2">Masuk sebagai peran lain</div>
+              <button
+                v-if="platformLain"
+                role="menuitem"
+                type="button"
+                class="nav-item"
+                style="border: 0; background: transparent; text-align: left; cursor: pointer; width: 100%"
+                @click="switchToPlatform"
+              >
+                <i class="ri-shield-user-line" aria-hidden="true"></i>
+                <span>Admin platform · HCC</span>
+              </button>
               <button
                 v-for="c in otherChoices"
                 :key="c.companyId + c.role"

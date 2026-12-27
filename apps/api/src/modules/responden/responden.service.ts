@@ -39,7 +39,7 @@ import {
   privacySentence,
 } from '../../common/content';
 import { config } from '../../config';
-import { LOGIN_FAIL } from '../auth/auth.service';
+import { LOGIN_FAIL_AKUN as LOGIN_FAIL } from '../auth/auth.service';
 import { HttpStatus } from '@nestjs/common';
 
 const DAY = 86_400_000;

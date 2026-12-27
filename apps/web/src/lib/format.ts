@@ -34,3 +34,11 @@ export const STATUS_LABEL: Record<string, string> = {
   declined: 'Tidak ikut',
 };
 export const CHANNEL_LABEL: Record<string, string> = { email: 'Email', whatsapp: 'WhatsApp', account: 'Akun' };
+
+/** "30 Des" */
+export const fmtTglPendek = (d: string | Date | null | undefined) =>
+  d ? new Intl.DateTimeFormat('id-ID', { timeZone: TZ, day: 'numeric', month: 'short' }).format(new Date(d)) : '—';
+/** "27 Des 2026, 23.10" (WIB) */
+export const fmtTglJam = (d: string | Date | null | undefined) => (d ? `${fmtDateShort(d)}, ${fmtTime(d)}` : '—');
+/** "30 Des, 23.40" (WIB) */
+export const fmtTglJamPendek = (d: string | Date | null | undefined) => (d ? `${fmtTglPendek(d)}, ${fmtTime(d)}` : '—');

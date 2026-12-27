@@ -20,7 +20,10 @@ const devCode = ref<string | null>(null);
 const jeda = ref(0);
 const kirimErr = ref('');
 const kode = ref('');
-const ingat = ref(true);
+/** Alasan verifikasi: admin platform (mengelola akun klien) atau peran berdata bernama. */
+const alasanPlatform = computed(() => !!auth.me?.platform?.available && !(auth.me?.choices ?? []).some((c) => c.needsMfa));
+// Admin platform: "ingat perangkat" tidak dicentang otomatis (akun ini mengelola akun perusahaan klien).
+const ingat = ref(!auth.me?.platform?.available);
 const err = ref('');
 const terkunci = ref(false);
 const busy = ref(false);
@@ -98,8 +101,11 @@ async function akunLain() {
     <div class="flex flex-col gap-2">
       <h1 class="h2">Masukkan kode verifikasi</h1>
       <p class="b2 muted">
-        Kami mengirim kode 6 angka ke <strong>{{ tujuan || 'email Anda' }}</strong>. Kode berlaku 10 menit. Langkah ini diminta saat Anda masuk
-        dari perangkat baru, karena peran Anda bisa membuka data bernama.
+        Kami mengirim kode 6 angka ke <strong>{{ tujuan || 'email Anda' }}</strong>. Kode berlaku 10 menit. {{
+          alasanPlatform
+            ? 'Langkah ini diminta saat Anda masuk dari perangkat baru, karena akun Anda mengelola akun perusahaan klien.'
+            : 'Langkah ini diminta saat Anda masuk dari perangkat baru, karena peran Anda bisa membuka data bernama.'
+        }}
       </p>
     </div>
     <p v-if="devCode" class="b3 pill pill-info" style="align-self: flex-start">Kode uji lokal: {{ devCode }}</p>
@@ -126,10 +132,13 @@ async function akunLain() {
           @input="onKode"
         />
       </div>
-      <label class="b2 flex items-center gap-2" style="min-height: 44px; cursor: pointer">
-        <input v-model="ingat" class="check" type="checkbox" />
-        Ingat perangkat ini selama 30 hari
-      </label>
+      <div>
+        <label class="b2 flex items-center gap-2" style="min-height: 44px; cursor: pointer">
+          <input v-model="ingat" class="check" type="checkbox" aria-describedby="f-ingat-h" />
+          Ingat perangkat ini selama 30 hari
+        </label>
+        <div id="f-ingat-h" class="help" style="margin-top: 0">Jangan centang di komputer bersama.</div>
+      </div>
       <button type="submit" class="btn btn-primary a-utama" :aria-busy="busy">{{ busy ? 'Memeriksa…' : 'Verifikasi' }}</button>
     </form>
     <div class="flex flex-wrap gap-4">
@@ -138,6 +147,5 @@ async function akunLain() {
       </button>
       <button type="button" class="a-linkbtn" @click="akunLain">Masuk dengan akun lain</button>
     </div>
-    <p class="b3 muted">Jangan centang "Ingat perangkat" di komputer bersama.</p>
   </AuthLayout>
 </template>

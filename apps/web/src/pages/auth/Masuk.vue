@@ -64,7 +64,7 @@ onMounted(async () => {
   <AuthLayout>
     <div class="flex flex-col gap-2">
       <h1 class="h2">Masuk ke akun Anda</h1>
-      <p class="b2 muted">Untuk admin, kepala divisi, tim analis, dan HR manager.</p>
+      <p class="b2 muted">Masuk dengan email kerja Anda.</p>
     </div>
     <div v-if="err" ref="errBox" role="alert" tabindex="-1" class="error-summary flex gap-2 items-start">
       <i class="ri-error-warning-line" aria-hidden="true" style="font-size: 20px; color: var(--text-error); flex: none"></i>

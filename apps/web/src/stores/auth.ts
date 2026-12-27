@@ -10,6 +10,8 @@ export type Me = {
   termsVersion: string;
   active: Choice | null;
   choices: Choice[];
+  /** Admin platform (tim HCC, MVP-D1/D2): available = punya akses; active = sesi sedang dalam mode platform. */
+  platform: { available: boolean; active: boolean };
   next: 'mfa' | 'terms' | 'change_password' | 'pick' | 'home';
   home: string | null;
 };
@@ -27,6 +29,8 @@ export const useAuth = defineStore('auth', {
   state: () => ({ me: null as Me | null, loaded: false }),
   getters: {
     role: (s) => s.me?.active?.role ?? null,
+    /** Sesi sedang dalam mode admin platform. */
+    platformMode: (s) => !!s.me?.platform?.active,
     companyName: (s) => s.me?.active?.companyName ?? '',
     /** Rute tujuan berikutnya (langkah masuk atau beranda peran). */
     target: (s): string => {
@@ -58,6 +62,10 @@ export const useAuth = defineStore('auth', {
     },
     async select(companyId: string, role: Role) {
       this.set(await post<Me>('/auth/select', { companyId, role }));
+      return this.me!;
+    },
+    async selectPlatform() {
+      this.set(await post<Me>('/auth/select', { platform: true }));
       return this.me!;
     },
     async logout() {
