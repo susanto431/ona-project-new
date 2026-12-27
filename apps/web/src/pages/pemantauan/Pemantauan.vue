@@ -10,6 +10,7 @@ import PerpanjangTutup from './_komponen/PerpanjangTutup.vue';
 import GrafikHarian from './_komponen/GrafikHarian.vue';
 import DaftarAntreanWa from './_komponen/DaftarAntreanWa.vue';
 import UnduhDataMentah from './_komponen/UnduhDataMentah.vue';
+import CaraMembaca from '@/components/ui/CaraMembaca.vue';
 import { ApiError, get, post, put } from '@/lib/api';
 import { useAuth } from '@/stores/auth';
 import { useToast } from '@/stores/toast';
@@ -117,7 +118,7 @@ const infoIsi = computed(() => {
   const M: Record<InfoKey, [string, string, string]> = {
     selesai: [
       'Tingkat selesai',
-      `Orang yang sudah menjawab keenam pertanyaan dan menekan Kirim, dibagi ${n.diundang} orang yang diundang. "Tidak ada yang sesuai" dihitung sudah dijawab.`,
+      `Orang yang sudah menjawab semua pertanyaan dan menekan Kirim, dibagi ${n.diundang} orang yang diundang. "Tidak ada yang sesuai" dihitung sudah dijawab.`,
       `Baik: ${r.ambang.total}% atau lebih. Perlu perhatian: ${r.ambang.total - 10}–${r.ambang.total - 1}%. Alert: di bawah ${r.ambang.total - 10}%. Pembandingnya ambang tutup perusahaan.`,
     ],
     belumSelesai: [
@@ -484,6 +485,14 @@ const grafikAria = computed(() => {
         <div class="flex flex-col gap-1">
           <h2 id="judul-orang" class="h2">Per orang</h2>
           <p class="b3 muted m-0 flex items-center gap-1"><i class="ri-lock-line" aria-hidden="true" style="font-size: 16px"></i>Hanya status kelengkapan. Isi jawaban tidak pernah ditampilkan ke admin.</p>
+          <CaraMembaca
+            judul="Per orang"
+            :isi="[
+              ['Apa yang ditampilkan', 'Status kelengkapan tiap orang yang diundang: Selesai, Sebagian (sudah menjawab sebagian, belum menekan Kirim), atau Belum mulai, beserta cara masuknya.'],
+              ['Tanpa warna kategori', 'Status ini netral. Pakai filter untuk memilih siapa yang perlu diingatkan.'],
+              ['Yang tidak tampil', 'Isi jawaban tidak pernah ditampilkan. Orang yang memilih tidak ikut tidak muncul di daftar ini.'],
+            ]"
+          />
         </div>
         <div class="flex flex-wrap items-end gap-3">
           <div style="flex: 2 1 220px; min-width: 0">
@@ -671,6 +680,15 @@ const grafikAria = computed(() => {
                 : `Semua divisi sudah mencapai batas minimal ${rk.ambang.unit}%.`
             }}
           </p>
+          <CaraMembaca
+            judul="Per divisi"
+            :isi="[
+              ['Apa yang diukur', 'Persentase orang yang sudah selesai di tiap divisi, dibanding orang yang diundang di divisi itu.'],
+              ['Batas warna', `Baik: ${rk.ambang.unit}% atau lebih. Perlu perhatian: ${rk.ambang.unit - 10}–${rk.ambang.unit - 1}%. Alert: di bawah ${rk.ambang.unit - 10}%. Selalu ditulis dengan label.`],
+              ['Divisi kecil', 'Divisi dengan kurang dari 5 orang digabung menjadi Lainnya agar tidak bisa ditebak siapa yang sudah mengisi.'],
+              ['Bukan ukuran kinerja', 'Angka ini hanya kelengkapan data, bukan penilaian divisi atau pimpinannya.'],
+            ]"
+          />
         </div>
         <div class="table-scroll">
           <table class="t t-unit" style="min-width: 1000px">
@@ -740,6 +758,14 @@ const grafikAria = computed(() => {
           <div class="flex flex-col gap-1">
             <h2 id="judul-progres" class="h2">Progres harian</h2>
             <p class="b2 muted m-0">Persentase orang yang sudah selesai, dijumlah sampai akhir tiap hari.</p>
+            <CaraMembaca
+              judul="Progres harian"
+              :isi="[
+                ['Apa yang ditampilkan', 'Tiap batang = persentase orang yang sudah selesai sampai akhir hari itu. Batang hari ini diperbarui terus.'],
+                ['Garis ambang', `Garis putus-putus = ambang tutup ${rk.ambang.total}%. Batang yang melewatinya berarti ambang tercapai pada hari itu.`],
+                ['Akhir pekan', 'Batang akhir pekan diberi warna lebih muda; biasanya pengisian melambat.'],
+              ]"
+            />
           </div>
           <GrafikHarian v-if="grafikItems.length" :items="grafikItems" :ambang="rk.ambang.total" :ambang-label="`Ambang ${rk.ambang.total}%`" :keterangan="grafikAria" />
           <p v-else class="b2 muted m-0">Belum ada progres harian.</p>

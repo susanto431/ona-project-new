@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/vue-query';
 import AppShell from '@/components/shell/AppShell.vue';
 import LoadState from '@/components/ui/LoadState.vue';
 import GrafikHarian from '@/pages/pemantauan/_komponen/GrafikHarian.vue';
+import CaraMembaca from '@/components/ui/CaraMembaca.vue';
 import { ApiError, get, post } from '@/lib/api';
 import { useToast } from '@/stores/toast';
 import { CATATAN_RILIS, KPI_TINGKAT, IKON_TINGKAT, LABEL_TINGKAT, PILL_TINGKAT, hariTglPendek, tingkatDari, jam, salin, tglPanjang, tglPendek, type Tingkat } from '@/pages/pemantauan/_komponen/tipe';
@@ -217,6 +218,14 @@ const grafikAria = computed(() => {
           <div class="flex flex-col gap-1">
             <h2 id="judul-progres" class="h2">Progres harian</h2>
             <p class="b2 muted m-0">Persentase anggota yang sudah selesai, keadaan tiap hari pukul 18.00.</p>
+            <CaraMembaca
+              judul="Progres harian"
+              :isi="[
+                ['Apa yang ditampilkan', `Tiap batang = persentase anggota Divisi ${u.unit} yang sudah selesai, keadaan pukul 18.00 hari itu.`],
+                ['Garis batas', `Garis putus-putus = batas minimal ${u.ambang}% yang ditetapkan admin perusahaan.`],
+                ['Tanpa nama', 'Anda hanya melihat persentase. Siapa yang sudah atau belum mengisi tidak ditampilkan.'],
+              ]"
+            />
           </div>
           <GrafikHarian
             :items="u.seri.map((s, i) => ({ ...s, sorot: i === u!.seri.length - 1 }))"
