@@ -37,7 +37,7 @@ async function masuk() {
   busy.value = true;
   try {
     const me = await auth.login(email.value.trim(), sandi.value);
-    await router.push(arahBerikut(me, lanjut.value, auth.target));
+    await router.push(await arahBerikut(me, lanjut.value, auth.target));
   } catch (e) {
     err.value = (e as Error).message;
     gagal.value = true;
@@ -54,7 +54,7 @@ onMounted(async () => {
   // Sudah masuk? Langsung ke langkah/beranda berikutnya.
   try {
     const me = await auth.load(true);
-    if (me) await router.replace(arahBerikut(me, lanjut.value, auth.target));
+    if (me) await router.replace(await arahBerikut(me, lanjut.value, auth.target));
   } catch {
     /* tetap tampilkan formulir */
   }

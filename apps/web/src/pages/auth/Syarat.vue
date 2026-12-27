@@ -62,7 +62,7 @@ async function setuju() {
   try {
     const me = await post<Me>('/auth/terms', { terms: true, dataProcessing: true });
     auth.set(me);
-    await router.push(arahBerikut(me, lanjut.value, auth.target));
+    await router.push(await arahBerikut(me, lanjut.value, auth.target));
   } catch (e) {
     err.value = (e as Error).message;
   } finally {

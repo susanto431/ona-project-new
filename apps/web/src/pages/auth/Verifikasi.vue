@@ -25,6 +25,10 @@ const codes = ref<string[]>([]);
 const after = ref<Me | null>(null);
 const errBox = ref<HTMLElement | null>(null);
 const panjang = computed(() => (pakaiCadangan.value ? 8 : 6));
+/** Batas ketik dilonggarkan agar kode yang ditempel dengan tanda hubung/spasi ("2535-6238") tidak terpotong; onKode membuang selain angka. */
+const batasKetik = computed(() => panjang.value + 4);
+/** Kode uji lokal saat masuk ulang (hanya bila alat pengembang aktif di server). */
+const devCodeVerify = computed(() => (auth.me?.mfa as { devCode?: string } | undefined)?.devCode ?? null);
 
 async function loadSetup() {
   setupErr.value = '';
@@ -64,7 +68,7 @@ async function kirim() {
       return;
     }
     auth.set(me as Me);
-    await router.push(arahBerikut(me as Me, lanjut.value, auth.target));
+    await router.push(await arahBerikut(me as Me, lanjut.value, auth.target));
   } catch (e) {
     terkunci.value = e instanceof ApiError && e.status === 429;
     err.value = terkunci.value ? 'Terlalu banyak percobaan. Coba lagi dalam 15 menit, atau pakai kode cadangan.' : (e as Error).message;
@@ -89,7 +93,7 @@ function unduh() {
 async function selesai() {
   const me = after.value!;
   auth.set(me);
-  await router.push(arahBerikut(me, lanjut.value, auth.target));
+  await router.push(await arahBerikut(me, lanjut.value, auth.target));
 }
 function gantiCadangan() {
   pakaiCadangan.value = !pakaiCadangan.value;
@@ -150,7 +154,7 @@ async function akunLain() {
       <form class="flex flex-col gap-5" novalidate @submit.prevent="kirim">
         <div>
           <label class="label" for="f-code">Kode 6 angka</label>
-          <input id="f-code" :value="kode" :class="['field', 'a-kode', err ? 'field-error' : '']" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" :aria-invalid="!!err" @input="onKode" />
+          <input id="f-code" :value="kode" :class="['field', 'a-kode', err ? 'field-error' : '']" type="text" inputmode="numeric" autocomplete="one-time-code" :maxlength="batasKetik" :aria-invalid="!!err" @input="onKode" />
         </div>
         <button type="submit" class="btn btn-primary a-utama" :aria-busy="busy">{{ busy ? 'Memeriksa…' : 'Lanjut' }}</button>
       </form>
@@ -164,6 +168,7 @@ async function akunLain() {
           {{ pakaiCadangan ? 'Ketik salah satu kode cadangan 8 angka yang Anda simpan.' : 'Buka aplikasi pembuat kode di ponsel Anda, lalu ketik 6 angka yang tampil.' }}
         </p>
       </div>
+      <p v-if="devCodeVerify && !pakaiCadangan" class="b3 pill pill-info" style="align-self: flex-start">Kode uji lokal: {{ devCodeVerify }}</p>
       <div v-if="err" ref="errBox" role="alert" tabindex="-1" class="error-summary flex gap-2 items-start">
         <i class="ri-error-warning-line" aria-hidden="true" style="font-size: 20px; color: var(--text-error); flex: none"></i>
         <p class="b2">{{ err }}</p>
@@ -178,7 +183,7 @@ async function akunLain() {
             type="text"
             inputmode="numeric"
             autocomplete="one-time-code"
-            :maxlength="panjang"
+            :maxlength="batasKetik"
             :aria-invalid="!!err"
             @input="onKode"
           />

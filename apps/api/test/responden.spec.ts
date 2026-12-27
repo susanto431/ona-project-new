@@ -50,6 +50,7 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     const b = t.agent();
     const x = await b.post('/api/r/buka').send({ token: 'token-yang-tidak-pernah-ada-123' }).expect(200);
     expect(x.body.state).toBe('replaced');
+    expect(x.body.reason).toBeUndefined();
     expect(x.headers['set-cookie']).toBeUndefined();
     await b.get('/api/r/saya').expect(401);
   });
@@ -93,6 +94,14 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     // Filter preset + filter saling menyaring
     const div = await a.get('/api/r/rekan').query({ preset: 'divisi' }).expect(200);
     expect(div.body.items.every((x: { division: string }) => x.division === 'Operasional')).toBe(true);
+    // "Tampilkan lagi": halaman berikutnya tanpa tumpang tindih, total sama
+    if (div.body.total > div.body.items.length) {
+      const lagi = await a.get('/api/r/rekan').query({ preset: 'divisi', mulai: div.body.items.length }).expect(200);
+      expect(lagi.body.total).toBe(div.body.total);
+      expect(lagi.body.items.length).toBe(Math.min(20, div.body.total - div.body.items.length));
+      const ids = new Set(div.body.items.map((x: { id: string }) => x.id));
+      expect(lagi.body.items.some((x: { id: string }) => ids.has(x.id))).toBe(false);
+    }
     const f = await a.get('/api/r/filter').query({ divisi: 'Operasional' }).expect(200);
     expect(f.body.departemen.map((x: { value: string }) => x.value)).toContain('Gudang & Logistik');
     expect(f.body.departemen.map((x: { value: string }) => x.value)).not.toContain('Lini Produksi');
@@ -217,6 +226,7 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(old.body.message).toMatch(/sudah diganti|berakhir/);
     const again = await t.agent().post('/api/r/buka').send({ token }).expect(200);
     expect(again.body.state).toBe('replaced');
+    expect(again.body.reason).toBe('diganti');
     expect(again.headers['set-cookie']).toBeUndefined();
     const b = t.agent();
     expect((await b.post('/api/r/buka').send({ token: fresh }).expect(200)).body.state).toBe('ok');
@@ -325,5 +335,13 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(me.body.wave.status).toBe('closed');
     const o = await t.agent().post('/api/r/buka').send({ token }).expect(200);
     expect(o.body.state).toBe('closed');
+    // Tutup sesuai jadwal → tanggal tutup = endsAt
+    const [w0] = await t.db.select().from(waves).where(eq(waves.id, t.ids.waveId));
+    expect(new Date(me.body.wave.closedAt).getTime()).toBe(w0.endsAt!.getTime());
+    // Ditutup manual lebih awal → tanggal tutup = closedAt, bukan jadwal
+    const manual = new Date(Date.now() - 3_600_000);
+    await t.db.update(waves).set({ endsAt: new Date(Date.now() + 5 * 86_400_000), status: 'closed', closedAt: manual }).where(eq(waves.id, t.ids.waveId));
+    expect(new Date((await a.get('/api/r/saya').expect(200)).body.wave.closedAt).getTime()).toBe(manual.getTime());
+    expect(new Date((await t.agent().post('/api/r/buka').send({ token }).expect(200)).body.closedAt).getTime()).toBe(manual.getTime());
   });
 });

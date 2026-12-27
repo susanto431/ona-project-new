@@ -16,6 +16,8 @@ type Buka = {
   channel?: 'email' | 'whatsapp' | 'account' | null;
   startsAt?: string | null;
   endsAt?: string | null;
+  closedAt?: string | null;
+  reason?: 'diganti';
 };
 
 const route = useRoute();
@@ -85,8 +87,12 @@ onMounted(buka);
       <InfoLayar
         icon="ri-error-warning-line"
         tone="warn"
-        title="Tautan ini sudah tidak berlaku"
-        text="Admin sudah mengirim tautan yang lebih baru, atau masa pengisian sudah lewat. Jawaban yang sudah tersimpan tidak hilang."
+        :title="res?.reason === 'diganti' ? 'Tautan ini sudah diganti dengan yang lebih baru' : 'Tautan ini sudah tidak berlaku'"
+        :text="
+          res?.reason === 'diganti'
+            ? 'Admin sudah mengirim tautan baru untuk Anda. Pakai tautan di pesan paling baru. Jawaban yang sudah tersimpan tidak hilang.'
+            : 'Admin sudah mengirim tautan yang lebih baru, atau masa pengisian sudah lewat. Jawaban yang sudah tersimpan tidak hilang.'
+        "
       />
       <div class="section flex flex-col gap-1" style="padding: 16px">
         <p class="b2s">Cari pesan terbaru dari admin</p>
@@ -122,7 +128,7 @@ onMounted(buka);
         :title="layar === 'closed' ? 'Pengisian sudah ditutup' : 'Survei belum dibuka'"
         :text="
           layar === 'closed'
-            ? `Pengisian ditutup${res?.endsAt ? ` ${tanggalPanjang(res.endsAt)}` : ''}. Jawaban tidak bisa diisi atau diubah lagi. Terima kasih atas waktu Anda.`
+            ? `Pengisian ditutup${res?.closedAt ?? res?.endsAt ? ` ${tanggalPanjang((res?.closedAt ?? res?.endsAt)!)}` : ''}. Jawaban tidak bisa diisi atau diubah lagi. Terima kasih atas waktu Anda.`
             : `Pengisian dibuka${res?.startsAt ? ` ${tanggalPanjang(res.startsAt)}` : ' sesuai jadwal dari admin'}. Buka lagi tautan ini mulai saat itu.`
         "
       />

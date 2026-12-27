@@ -46,8 +46,10 @@ const SearchDto = z.object({
   posisi: opt,
   cabang: opt,
   preset: z.enum(['divisi', 'cabang']).optional(),
+  /** "Tampilkan lagi": mulai dari urutan ke-n (kelipatan 20). */
+  mulai: z.coerce.number().int().min(0).max(5000).optional(),
 });
-const FilterDto = SearchDto.omit({ q: true, preset: true });
+const FilterDto = SearchDto.omit({ q: true, preset: true, mulai: true });
 const WithdrawDto = z.object({
   confirm: z.literal(true, { errorMap: () => ({ message: 'Konfirmasi penarikan persetujuan.' }) }),
 });
