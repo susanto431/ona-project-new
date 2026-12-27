@@ -1,0 +1,340 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { and, eq, sql } from 'drizzle-orm';
+import { testApp, type TestApp } from './helpers';
+import { accessTokens, auditLogs, dispatches, employees, outbox, respondentAccounts, respondents, units, waves } from '../src/db/schema';
+
+const CRON = 'Bearer dev-cron';
+
+async function rid(t: TestApp, code: string) {
+  const [r] = await t.db
+    .select({ id: respondents.id })
+    .from(respondents)
+    .innerJoin(employees, eq(employees.id, respondents.employeeId))
+    .where(and(eq(employees.code, code), eq(respondents.waveId, t.ids.waveId)))
+    .limit(1);
+  return r.id;
+}
+const outboxCount = async (t: TestApp) => ((await t.db.select({ n: sql<number>`count(*)::int` }).from(outbox)) as { n: number }[])[0].n;
+
+describe('pemantauan C1–C3 (admin)', () => {
+  let t: TestApp;
+  let rina: Awaited<ReturnType<TestApp['login']>>;
+  beforeAll(async () => {
+    t = await testApp();
+    rina = await t.login('rina@sinarcontoh.example');
+  });
+  afterAll(async () => t?.close());
+
+  it('ringkasan sesuai kanon: 97/140 = 69,3%, perlu 15', async () => {
+    const r = await rina.get('/api/admin/pemantauan/ringkasan').expect(200);
+    const b = r.body;
+    expect(b.angka).toMatchObject({ diundang: 140, selesai: 97, sebagian: 18, belumMulai: 25, belumSelesai: 43, persen: 69.3, pegawai: 142, dikeluarkan: 2, tidakIkut: 0 });
+    expect(b.ambang).toMatchObject({ total: 80, unit: 70, perlu: 15, tingkat: 'perhatian' });
+    expect(b.gelombang).toMatchObject({ status: 'running', hariKe: 8, totalHari: 15, sisaHari: 7 });
+    expect(b.kanalBelumSelesai).toEqual({ email: 14, whatsapp: 23, akun: 6 });
+    expect(b.antreanWa).toMatchObject({ total: 23, ditandai: 21, belum: 2 });
+    expect(b.otomatis.terakhir.email).toBe(14);
+    expect(b.bisaKirim).toBe(true);
+    expect(b.kesiapan).toBe('Untuk tim analis: belum siap dianalisis, karena total dan 2 divisi masih di bawah ambang.');
+    const div = Object.fromEntries(b.perDivisi.map((d: { nama: string }) => [d.nama, d]));
+    expect(div['Operasional']).toMatchObject({ kepala: 'Budi Santoso', diundang: 37, selesai: 24, sebagian: 5, belumMulai: 8, persen: 65, perlu: 2, tercapai: false, belumSelesai: 13 });
+    expect(div['Produksi']).toMatchObject({ diundang: 40, selesai: 24, sebagian: 6, belumMulai: 10, persen: 60, perlu: 4, tercapai: false });
+    expect(div['Pemasaran']).toMatchObject({ diundang: 22, selesai: 16, persen: 73, tercapai: true });
+    expect(div['Teknologi Informasi']).toMatchObject({ diundang: 18, selesai: 14, persen: 78, tercapai: true });
+    expect(div['Keuangan']).toMatchObject({ diundang: 14, selesai: 10, persen: 71, tercapai: true });
+    expect(div['SDM']).toMatchObject({ diundang: 9, selesai: 9, persen: 100, tercapai: true });
+    expect(b.ambang.divisiDiBawah).toEqual(['Operasional', 'Produksi']);
+    // Progres harian: 7 hari tersimpan + hari ini dihitung langsung
+    expect(b.harian).toHaveLength(8);
+    expect(b.harian[7]).toMatchObject({ persen: 69.3, hariIni: true });
+    expect(b.harian[0].persen).toBe(12.1);
+    // Dedi perlu dicek (WhatsApp, belum pernah dibuka)
+    expect(b.perluDicek[0].nama).toBe('Dedi Kurniawan');
+  });
+
+  it('daftar orang: 50 per halaman, tanpa declined, tanpa data jawaban', async () => {
+    // Satu orang memilih tidak ikut: tidak boleh muncul per orang.
+    const tini = await rid(t, 'SC-0603');
+    await t.db.update(respondents).set({ status: 'declined' }).where(eq(respondents.id, tini));
+    const r = await rina.get('/api/admin/pemantauan/orang').expect(200);
+    expect(r.body.total).toBe(139);
+    expect(r.body.baris).toHaveLength(50);
+    expect(r.body.baris.some((x: { kode: string }) => x.kode === 'SC-0603')).toBe(false);
+    const keys = Object.keys(r.body.baris[0]);
+    for (const bad of ['picks', 'jawaban', 'answers', 'items', 'pilihan']) expect(keys).not.toContain(bad);
+    expect(JSON.stringify(r.body)).not.toMatch(/KOL-1|INF-1|DUK-1|unanswered|picked/);
+    // Ringkasan: penyebut turun, jumlah tidak ikut naik, nama tidak dikirim
+    const s = await rina.get('/api/admin/pemantauan/ringkasan').expect(200);
+    expect(s.body.angka).toMatchObject({ diundang: 139, tidakIkut: 1 });
+    expect(JSON.stringify(s.body)).not.toContain('Tini');
+    // Detail orang yang menolak juga tidak bisa dibuka
+    await rina.get(`/api/admin/pemantauan/orang/${tini}`).expect(404);
+    await t.db.update(respondents).set({ status: 'not_started' }).where(eq(respondents.id, tini));
+
+    const f = await rina.get('/api/admin/pemantauan/orang?q=dedi&kanal=whatsapp').expect(200);
+    expect(f.body.baris.map((x: { nama: string }) => x.nama)).toContain('Dedi Kurniawan');
+    const dedi = f.body.baris.find((x: { nama: string }) => x.nama === 'Dedi Kurniawan');
+    expect(dedi).toMatchObject({ status: 'not_started', kanal: 'whatsapp', divisi: 'Operasional', departemen: 'Gudang & Logistik', perluDicek: true });
+    const st = await rina.get('/api/admin/pemantauan/orang?status=partial').expect(200);
+    expect(st.body.total).toBe(18);
+    await rina.get('/api/admin/pemantauan/orang?status=apa').expect(400);
+  });
+
+  it('pengingat: email ke outbox, WhatsApp ke antrean, akun dikembalikan; catatan bertautan ditolak', async () => {
+    const bad = await rina.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'semua', catatan: 'Isi di www.contoh.com ya' }).expect(400);
+    expect(bad.body.fields.catatan).toMatch(/tautan/);
+    const bad2 = await rina.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'semua', catatan: 'lihat https://x' }).expect(400);
+    expect(bad2.body.fields.catatan).toBeTruthy();
+    await rina.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'semua', catatan: 'x'.repeat(301) }).expect(400);
+
+    const [ops] = await t.db.select({ id: units.id }).from(units).where(and(eq(units.name, 'Operasional'), eq(units.companyId, t.ids.sinarId)));
+    const before = await outboxCount(t);
+    const r = await rina.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'divisi', divisiId: ops.id, catatan: 'Terima kasih untuk yang sudah mengisi.' }).expect(200);
+    expect(r.body.jumlah).toBe(13);
+    expect(r.body.email + r.body.whatsapp + r.body.akun.length).toBe(13);
+    expect(r.body.whatsapp).toBeGreaterThan(0);
+    expect(await outboxCount(t)).toBe(before + r.body.email);
+    const [mail] = await t.db.select().from(outbox).orderBy(sql`${outbox.createdAt} desc`).limit(1);
+    expect(mail.text).toContain('Catatan dari admin: Terima kasih');
+    expect(typeof r.body.pesanUmum).toBe('string');
+
+    const yusuf = await rid(t, 'SC-0242');
+    const rudi = await rid(t, 'SC-0305');
+    const andi = await rid(t, 'SC-0218'); // selesai → dilewati
+    const sel = await rina.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'terpilih', respondentIds: [rudi, andi, yusuf] }).expect(200);
+    expect(sel.body.jumlah).toBe(2);
+    expect(sel.body.akun).toEqual([{ id: rudi, nama: 'Rudi Hartono', username: 'rudi.hartono' }]);
+    expect(sel.body.whatsapp).toBe(1);
+
+    // Antrean WA: ada yang belum dikirim, nomor disamarkan, tautan wa.me tersedia; tandai terkirim
+    const q = await rina.get('/api/admin/pemantauan/antrean-wa').expect(200);
+    const row = q.body.baris.find((b: { respondentId: string }) => b.respondentId === yusuf);
+    expect(row.status).toBe('queued');
+    expect(row.nomor).toMatch(/••••/);
+    expect(row.waUrl).toMatch(/^https:\/\/wa\.me\/62/);
+    const m = await rina.post(`/api/admin/pemantauan/antrean-wa/${row.dispatchId}/tandai`).expect(200);
+    expect(m.body.status).toBe('marked_sent');
+    const [d] = await t.db.select().from(dispatches).where(eq(dispatches.id, row.dispatchId));
+    expect(d.status).toBe('marked_sent');
+    expect(d.sentAt).toBeTruthy();
+  });
+
+  it('detail responden: kontak, status, riwayat; tanpa isi jawaban', async () => {
+    const dedi = await rid(t, 'SC-0217');
+    const r = await rina.get(`/api/admin/pemantauan/orang/${dedi}`).expect(200);
+    expect(r.body).toMatchObject({ nama: 'Dedi Kurniawan', kanal: 'whatsapp', whatsapp: '0812-3456-4471', status: 'not_started', langkah: 0, kepalaDivisi: 'Budi Santoso' });
+    expect(r.body.riwayat.length).toBeGreaterThanOrEqual(6);
+    expect(JSON.stringify(r.body)).not.toMatch(/KOL-1|picked|unanswered/);
+  });
+
+  it('ubah kontak + kirim ulang akses: tautan lama dicabut, nilai lama/baru tercatat', async () => {
+    const dedi = await rid(t, 'SC-0217');
+    const [oldTok] = await t.db.select().from(accessTokens).where(and(eq(accessTokens.respondentId, dedi), eq(accessTokens.isActive, true)));
+    const same = await rina.patch(`/api/admin/pemantauan/orang/${dedi}/kontak`).send({ whatsapp: '0812-3456-4471' }).expect(400);
+    expect(same.body.fields.whatsapp).toMatch(/sama/);
+    const short = await rina.patch(`/api/admin/pemantauan/orang/${dedi}/kontak`).send({ whatsapp: '0812-3456-4' }).expect(400);
+    expect(short.body.fields.whatsapp).toMatch(/belum lengkap/);
+    const r = await rina.patch(`/api/admin/pemantauan/orang/${dedi}/kontak`).send({ whatsapp: '081234564417', kirimUlang: true }).expect(200);
+    expect(r.body.whatsapp).toBe('0812-3456-4417');
+    expect(r.body.akses.waUrl).toMatch(/^https:\/\/wa\.me\/6281234564417/);
+    const [o] = await t.db.select().from(accessTokens).where(eq(accessTokens.id, oldTok.id));
+    expect(o.isActive).toBe(false);
+    expect(o.revokedAt).toBeTruthy();
+    const active = await t.db.select().from(accessTokens).where(and(eq(accessTokens.respondentId, dedi), eq(accessTokens.isActive, true)));
+    expect(active).toHaveLength(1);
+    expect(active[0].id).not.toBe(oldTok.id);
+    const [resp] = await t.db.select().from(respondents).where(eq(respondents.id, dedi));
+    expect(resp.accessReissuedAt).toBeTruthy();
+    const logs = await t.db.select().from(auditLogs).where(eq(auditLogs.action, 'ubah_kontak'));
+    expect(logs.at(-1)?.oldValue).toEqual({ whatsapp: '0812-3456-4471' });
+    expect(logs.at(-1)?.newValue).toEqual({ whatsapp: '0812-3456-4417' });
+    const det = await rina.get(`/api/admin/pemantauan/orang/${dedi}`).expect(200);
+    expect(det.body.riwayat.some((h: { nilai: string | null }) => h.nilai === '0812-3456-4471 → 0812-3456-4417')).toBe(true);
+    expect(det.body.antreanWa?.waUrl).toMatch(/wa\.me/);
+
+    // Email: kirim ulang akses langsung terkirim
+    const tini = await rid(t, 'SC-0603');
+    const before = await outboxCount(t);
+    const e = await rina.post(`/api/admin/pemantauan/orang/${tini}/kirim-ulang-akses`).expect(200);
+    expect(e.body.kanal).toBe('email');
+    expect(await outboxCount(t)).toBe(before + 1);
+  });
+
+  it('kirim ulang akses ditolak untuk yang sudah selesai', async () => {
+    const andi = await rid(t, 'SC-0218');
+    const r = await rina.post(`/api/admin/pemantauan/orang/${andi}/kirim-ulang-akses`).expect(409);
+    expect(r.body.message).toMatch(/sudah selesai/);
+  });
+
+  it('atur ulang kata sandi akun: minta kata sandi admin, tampil sekali, wajib ganti', async () => {
+    const rudi = await rid(t, 'SC-0305');
+    const bad = await rina.post(`/api/admin/pemantauan/orang/${rudi}/atur-ulang-sandi`).send({ password: 'salah' }).expect(400);
+    expect(bad.body.fields.password).toBeTruthy();
+    const r = await rina.post(`/api/admin/pemantauan/orang/${rudi}/atur-ulang-sandi`).send({ password: 'OnaDemo2026' }).expect(200);
+    expect(r.body.kataSandi).toMatch(/^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{3}$/);
+    expect(r.body.username).toBe('rudi.hartono');
+    const [acc] = await t.db.select().from(respondentAccounts).where(eq(respondentAccounts.respondentId, rudi));
+    expect(acc.mustChangePassword).toBe(true);
+    const days = (acc.initialPasswordExpiresAt!.getTime() - Date.now()) / 86400000;
+    expect(days).toBeGreaterThan(6.9);
+    const det = await rina.get(`/api/admin/pemantauan/orang/${rudi}`).expect(200);
+    expect(JSON.stringify(det.body)).not.toContain(r.body.kataSandi);
+    const dedi = await rid(t, 'SC-0217');
+    await rina.post(`/api/admin/pemantauan/orang/${dedi}/atur-ulang-sandi`).send({ password: 'OnaDemo2026' }).expect(409);
+  });
+
+  it('perpanjang: harus setelah tutup sekarang, maks 30 hari', async () => {
+    const [w] = await t.db.select().from(waves).where(eq(waves.id, t.ids.waveId));
+    const end = w.endsAt!.getTime();
+    const early = await rina.post('/api/admin/pemantauan/perpanjang').send({ tutupBaru: new Date(end - 86400000).toISOString() }).expect(400);
+    expect(early.body.fields.tutupBaru).toBeTruthy();
+    await rina.post('/api/admin/pemantauan/perpanjang').send({ tutupBaru: new Date(end + 31 * 86400000).toISOString() }).expect(400);
+    const ok = await rina.post('/api/admin/pemantauan/perpanjang').send({ tutupBaru: new Date(end + 3 * 86400000).toISOString(), beriTahu: true }).expect(200);
+    expect(ok.body.pemberitahuan.email).toBeGreaterThan(0);
+    const s = await rina.get('/api/admin/pemantauan/ringkasan').expect(200);
+    expect(s.body.gelombang.sisaHari).toBe(10);
+  });
+
+  it('kepala unit tidak bisa memanggil /admin/*; tanpa sesi ditolak', async () => {
+    const budi = await t.login('budi@sinarcontoh.example');
+    await budi.get('/api/admin/pemantauan/ringkasan').expect(403);
+    await budi.get('/api/admin/pemantauan/orang').expect(403);
+    await budi.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'semua' }).expect(403);
+    await t.agent().get('/api/admin/pemantauan/ringkasan').expect(401);
+    await rina.get('/api/unit/ringkasan').expect(403);
+  });
+
+  it('admin perusahaan lain tidak bisa membuka responden PT Sinar Contoh (IDOR)', async () => {
+    const sari = await t.login('sari@contohnusantara.example');
+    const dedi = await rid(t, 'SC-0217');
+    await sari.get(`/api/admin/pemantauan/orang/${dedi}`).expect(404);
+    await sari.patch(`/api/admin/pemantauan/orang/${dedi}/kontak`).send({ whatsapp: '081299990000' }).expect(404);
+    await sari.post(`/api/admin/pemantauan/orang/${dedi}/kirim-ulang-akses`).expect(404);
+    const [d] = await t.db.select().from(dispatches).where(eq(dispatches.companyId, t.ids.sinarId)).limit(1);
+    await sari.post(`/api/admin/pemantauan/antrean-wa/${d.id}/tandai`).expect(404);
+    const s = await sari.get('/api/admin/pemantauan/orang').expect(200);
+    expect(s.body.total).toBe(0);
+  });
+
+  it('analis boleh melihat ringkasan tanpa aksi kirim', async () => {
+    const a = t.agent();
+    await a.post('/api/auth/login').send({ email: 'fajar@mitra-analis.example', password: 'OnaDemo2026' }).expect(200);
+    const setup = await a.post('/api/auth/mfa/setup').expect(200);
+    await a.post('/api/auth/mfa/verify').send({ code: setup.body.devCode }).expect(200);
+    await a.post('/api/auth/terms').send({ terms: true, dataProcessing: true }).expect(200);
+    await a.post('/api/auth/select').send({ companyId: t.ids.sinarId, role: 'analyst' }).expect(200);
+    const r = await a.get('/api/admin/pemantauan/ringkasan').expect(200);
+    expect(r.body.bisaKirim).toBe(false);
+    await a.get('/api/admin/pemantauan/orang').expect(200);
+    await a.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'semua' }).expect(403);
+    const dedi = await rid(t, 'SC-0217');
+    await a.get(`/api/admin/pemantauan/orang/${dedi}`).expect(403);
+    await a.get('/api/admin/pemantauan/antrean-wa').expect(403);
+  });
+});
+
+describe('kepala unit (C5)', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await testApp();
+  });
+  afterAll(async () => t?.close());
+
+  it('hanya unitnya, dari gambar harian, tanpa nama/departemen/sebagian', async () => {
+    const budi = await t.login('budi@sinarcontoh.example');
+    const r = await budi.get('/api/unit/ringkasan').expect(200);
+    expect(r.body.unit).toBe('Operasional');
+    expect(r.body.keadaan).toMatchObject({ persen: 65, diundang: 37, selesai: 24, perlu: 2, pukul: '18.00' });
+    expect(r.body.seri).toHaveLength(7);
+    expect(r.body.anda).toMatchObject({ status: 'selesai' });
+    expect(r.body.anda.tautan).toMatch(/\/r\//);
+    const s = JSON.stringify(r.body);
+    for (const bad of ['Produksi', 'Gudang', 'Dedi', 'sebagian', 'partial', 'Kantor Divisi']) expect(s).not.toContain(bad);
+    expect(r.body.pesanAjakan).toContain('Rekan-rekan Divisi Operasional');
+  });
+
+  it('unit < 5 orang: terlalu kecil', async () => {
+    const budi = await t.login('budi@sinarcontoh.example');
+    const [ops] = await t.db.select({ id: units.id }).from(units).where(eq(units.name, 'Operasional'));
+    await t.db.execute(sql`update unit_daily_snapshots set invited = 4 where unit_id = ${ops.id}`);
+    const r = await budi.get('/api/unit/ringkasan').expect(200);
+    expect(r.body.terlaluKecil).toBe(true);
+    expect(r.body.keadaan).toBeNull();
+    expect(r.body.seri).toEqual([]);
+    await t.db.execute(sql`update unit_daily_snapshots set invited = 37 where unit_id = ${ops.id}`);
+  });
+
+  it('minta pengingat: email ke admin, maks 1 per hari', async () => {
+    const budi = await t.login('budi@sinarcontoh.example');
+    await budi.post('/api/unit/minta-pengingat').expect(200);
+    const [m] = await t.db.select().from(outbox).where(eq(outbox.to, 'rina@sinarcontoh.example')).orderBy(sql`${outbox.createdAt} desc`).limit(1);
+    expect(m.subject).toBe('Kepala divisi Operasional meminta pengingat untuk unitnya');
+    await budi.post('/api/unit/minta-pengingat').expect(429);
+  });
+});
+
+describe('cron dan tutup pengumpulan', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await testApp();
+  });
+  afterAll(async () => t?.close());
+
+  it('cron tanpa header ditolak', async () => {
+    await t.agent().get('/api/cron/pengingat').expect(401);
+    await t.agent().get('/api/cron/gambar-harian').expect(401);
+    await t.agent().get('/api/cron/pengingat').set('Authorization', 'Bearer salah').expect(401);
+  });
+
+  it('cron pengingat dengan header berhasil dan idempoten', async () => {
+    // Jadikan hari ini hari kirim dan belum dijalankan.
+    await t.db.update(waves).set({ reminderDays: [0, 1, 2, 3, 4, 5, 6, 7], reminderTime: '00:00', lastReminderRunAt: null }).where(eq(waves.id, t.ids.waveId));
+    const before = await outboxCount(t);
+    const a = await t.agent().get('/api/cron/pengingat').set('Authorization', CRON).expect(200);
+    const g = a.body.gelombang.find((x: { waveId: string }) => x.waveId === t.ids.waveId);
+    expect(g.pengingatDijalankan).toBe(true);
+    expect(g.email).toBe(14);
+    expect(g.akunDilewati).toBe(6);
+    // 14 email pengingat + 1 email ringkasan antrean WhatsApp ke admin
+    expect(await outboxCount(t)).toBe(before + 15);
+    const [summary] = await t.db.select().from(outbox).where(sql`${outbox.subject} like 'Antrean WhatsApp hari ini:%'`);
+    expect(summary.to).toBe('rina@sinarcontoh.example');
+    const mid = await outboxCount(t);
+    const b = await t.agent().get('/api/cron/pengingat').set('Authorization', CRON).expect(200);
+    expect(b.body.gelombang.find((x: { waveId: string }) => x.waveId === t.ids.waveId).pengingatDijalankan).toBe(false);
+    expect(await outboxCount(t)).toBe(mid);
+  });
+
+  it('cron gambar harian idempoten (upsert)', async () => {
+    await t.agent().get('/api/cron/gambar-harian').set('Authorization', CRON).expect(200);
+    await t.agent().get('/api/cron/gambar-harian').set('Authorization', CRON).expect(200);
+    const rows = (await t.db.execute(sql`select count(*)::int as n from unit_daily_snapshots where wave_id = ${t.ids.waveId}`)).rows as { n: number }[];
+    expect(rows[0].n).toBe(6 * 8);
+    const budi = await t.login('budi@sinarcontoh.example');
+    const r = await budi.get('/api/unit/ringkasan').expect(200);
+    expect(r.body.seri).toHaveLength(8);
+  });
+
+  it('tutup di bawah ambang butuh alasan; setelah ditutup status closed dan antrean berhenti', async () => {
+    const rina = await t.login('rina@sinarcontoh.example');
+    const noReason = await rina.post('/api/admin/pemantauan/tutup').send({ konfirmasi: true }).expect(400);
+    expect(noReason.body.fields.alasan).toBeTruthy();
+    await rina.post('/api/admin/pemantauan/tutup').send({ alasan: 'Analisis harus mulai minggu ini.' }).expect(400);
+    const before = await outboxCount(t);
+    const r = await rina.post('/api/admin/pemantauan/tutup').send({ alasan: 'Analisis harus mulai minggu ini.', konfirmasi: true }).expect(200);
+    expect(r.body.diBawahAmbang).toBe(true);
+    expect(r.body.analis).toContain('Fajar Nugroho');
+    expect(await outboxCount(t)).toBe(before + 1);
+    const [w] = await t.db.select().from(waves).where(eq(waves.id, t.ids.waveId));
+    expect(w.status).toBe('closed');
+    expect(w.closedAt).toBeTruthy();
+    expect(w.closeNote).toBe('Analisis harus mulai minggu ini.');
+    const q = await t.db.select().from(dispatches).where(and(eq(dispatches.waveId, t.ids.waveId), eq(dispatches.status, 'queued')));
+    expect(q).toHaveLength(0);
+    await rina.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'semua' }).expect(409);
+    await rina.post('/api/admin/pemantauan/tutup').send({ alasan: 'Analisis harus mulai minggu ini.', konfirmasi: true }).expect(409);
+    const s = await rina.get('/api/admin/pemantauan/ringkasan').expect(200);
+    expect(s.body.gelombang.status).toBe('closed');
+    expect(s.body.otomatis.berikutnya).toBeNull();
+  });
+});
