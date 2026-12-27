@@ -1,0 +1,23 @@
+import { createParamDecorator, ExecutionContext, SetMetadata } from '@nestjs/common';
+import type { Role } from './context';
+
+export const ACCESS_KEY = 'ona_access';
+export type Access =
+  | { type: 'public' }
+  | { type: 'user'; roles: Role[] | 'any'; needCompany: boolean }
+  | { type: 'respondent' }
+  | { type: 'cron' };
+
+/** Tanpa masuk (halaman masuk, tautan pribadi, kesehatan). */
+export const Public = () => SetMetadata(ACCESS_KEY, { type: 'public' } satisfies Access);
+/** Pengguna platform dengan salah satu peran aktif ini di perusahaan aktif. */
+export const Roles = (...roles: Role[]) => SetMetadata(ACCESS_KEY, { type: 'user', roles, needCompany: true } satisfies Access);
+/** Pengguna yang sudah masuk, apa pun perannya (mis. /auth/me, pilih perusahaan). */
+export const AnyUser = () => SetMetadata(ACCESS_KEY, { type: 'user', roles: 'any', needCompany: false } satisfies Access);
+/** Responden dengan sesi dari tautan pribadi atau akun responden. */
+export const RespondentOnly = () => SetMetadata(ACCESS_KEY, { type: 'respondent' } satisfies Access);
+/** Dipanggil Vercel Cron dengan header Authorization: Bearer CRON_SECRET. */
+export const CronOnly = () => SetMetadata(ACCESS_KEY, { type: 'cron' } satisfies Access);
+
+/** Ambil konteks sesi dari request. */
+export const CurrentCtx = createParamDecorator((_: unknown, ec: ExecutionContext) => ec.switchToHttp().getRequest().ona);

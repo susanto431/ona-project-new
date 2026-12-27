@@ -1,0 +1,16 @@
+import { Global, Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { AuditService } from './audit.service';
+import { MailService } from './mail.service';
+import { RateLimitService } from './rate-limit.service';
+import { SessionService } from './auth/session.service';
+import { AuthGuard } from './auth/auth.guard';
+import { WaveService } from './wave.service';
+import { AccessService } from './access.service';
+
+@Global()
+@Module({
+  providers: [AuditService, MailService, RateLimitService, SessionService, WaveService, AccessService, { provide: APP_GUARD, useClass: AuthGuard }],
+  exports: [AuditService, MailService, RateLimitService, SessionService, WaveService, AccessService],
+})
+export class CommonModule {}

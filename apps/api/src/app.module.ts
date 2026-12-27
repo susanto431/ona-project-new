@@ -1,0 +1,21 @@
+import { DynamicModule, Module } from '@nestjs/common';
+import type { DbHandle } from './db/client';
+import { DbModule } from './common/db.module';
+import { CommonModule } from './common/common.module';
+import { AuthModule } from './modules/auth/auth.module';
+import { PersiapanModule } from './modules/persiapan/persiapan.module';
+import { RespondenModule } from './modules/responden/responden.module';
+import { PemantauanModule } from './modules/pemantauan/pemantauan.module';
+import { DevController } from './modules/dev/dev.controller';
+import { HealthController } from './modules/dev/health.controller';
+
+@Module({})
+export class AppModule {
+  static register(handle: DbHandle): DynamicModule {
+    return {
+      module: AppModule,
+      imports: [DbModule.forRoot(handle), CommonModule, AuthModule, PersiapanModule, RespondenModule, PemantauanModule],
+      controllers: [HealthController, DevController],
+    };
+  }
+}

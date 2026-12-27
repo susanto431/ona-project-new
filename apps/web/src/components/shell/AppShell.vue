@@ -1,0 +1,192 @@
+<script setup lang="ts">
+/**
+ * App shell bersama (BRIEF-BERSAMA §6): menu samping per peran, header dengan perusahaan aktif,
+ * dan menu profil berisi pengalih peran ("Masuk sebagai"). Menu yang bukan hak peran tidak ditampilkan.
+ */
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { useAuth, type Choice } from '@/stores/auth';
+import { ROLE_LABEL, initials } from '@/lib/format';
+
+const props = defineProps<{ breadcrumb?: { label: string; to?: string }[] }>();
+const auth = useAuth();
+const route = useRoute();
+const router = useRouter();
+const profileOpen = ref(false);
+const profileRef = ref<HTMLElement | null>(null);
+
+type Item = { label: string; to?: string; icon: string; note?: string };
+const menu = computed<{ main: Item[]; settings: Item[] }>(() => {
+  switch (auth.role) {
+    case 'company_admin':
+      return {
+        main: [
+          { label: 'Beranda', to: '/admin', icon: 'home' },
+          { label: 'Data pegawai', to: '/admin/pegawai', icon: 'team' },
+          { label: 'Kuesioner', to: '/admin/kuesioner', icon: 'survey' },
+          { label: 'Jadwal & akses', to: '/admin/jadwal', icon: 'calendar' },
+          { label: 'Pemantauan', to: '/admin/pemantauan', icon: 'bar-chart-box' },
+        ],
+        settings: [
+          { label: 'Pengguna & peran', to: '/admin/pengguna', icon: 'user-settings' },
+          { label: 'Riwayat perubahan', to: '/admin/riwayat', icon: 'history' },
+        ],
+      };
+    case 'analyst':
+      return {
+        main: [
+          { label: 'Kuesioner', to: '/admin/kuesioner', icon: 'survey' },
+          { label: 'Pemantauan', to: '/admin/pemantauan', icon: 'bar-chart-box' },
+          { label: 'Analisis', icon: 'pie-chart-2', note: 'Setelah pengumpulan' },
+        ],
+        settings: [],
+      };
+    case 'unit_head':
+      return { main: [{ label: 'Beranda unit', to: '/unit', icon: 'home' }], settings: [] };
+    default:
+      return { main: [{ label: 'Beranda', to: '/admin', icon: 'home' }], settings: [] };
+  }
+});
+
+const isActive = (to?: string) => !!to && (to === route.path || (to !== '/admin' && to !== '/unit' && route.path.startsWith(to)));
+
+const otherChoices = computed(() =>
+  (auth.me?.choices ?? []).filter((c) => !(c.companyId === auth.me?.active?.companyId && c.role === auth.me?.active?.role)),
+);
+const companies = computed(() => new Set((auth.me?.choices ?? []).map((c) => c.companyId)).size);
+
+async function switchTo(c: Choice) {
+  profileOpen.value = false;
+  if (c.needsMfa && !auth.me?.mfa.passed) {
+    router.push('/masuk/verifikasi');
+    return;
+  }
+  const me = await auth.select(c.companyId, c.role);
+  router.push(me.home ?? '/');
+}
+async function logout() {
+  await auth.logout();
+  router.push('/masuk');
+}
+function onDoc(e: MouseEvent) {
+  if (profileRef.value && !profileRef.value.contains(e.target as Node)) profileOpen.value = false;
+}
+function onKey(e: KeyboardEvent) {
+  if (e.key === 'Escape') profileOpen.value = false;
+}
+onMounted(() => {
+  document.addEventListener('click', onDoc);
+  document.addEventListener('keydown', onKey);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener('click', onDoc);
+  document.removeEventListener('keydown', onKey);
+});
+</script>
+
+<template>
+  <div class="min-h-screen flex flex-wrap" style="background: var(--bg-light-secondary)">
+    <a href="#konten" class="sr-only">Lewati ke konten</a>
+    <aside
+      aria-label="Menu utama"
+      class="flex flex-col gap-1 px-3 py-5"
+      style="flex: 1 1 248px; max-width: 100%; background: var(--bg-light); border-right: 1px solid var(--line-grey)"
+    >
+      <div class="flex items-center gap-3 px-2 pt-1 pb-5">
+        <div aria-hidden="true" class="flex items-center justify-center" style="width: 32px; height: 32px; border-radius: 8px; background: var(--bg-primary)">
+          <i class="ri-git-merge-line" style="font-size: 20px; color: var(--text-black)"></i>
+        </div>
+        <div><div class="b2s">ONA</div><div class="b3 muted">Analisis jaringan organisasi</div></div>
+      </div>
+      <nav class="flex flex-col gap-1" aria-label="Navigasi">
+        <template v-for="it in menu.main" :key="it.label">
+          <RouterLink v-if="it.to" :to="it.to" class="nav-item" :class="{ active: isActive(it.to) }" :aria-current="isActive(it.to) ? 'page' : undefined">
+            <i :class="`ri-${it.icon}-${isActive(it.to) ? 'fill' : 'line'}`" aria-hidden="true"></i>{{ it.label }}
+          </RouterLink>
+          <span v-else class="nav-item" style="color: var(--text-black-secondary); cursor: default" :title="it.note">
+            <i :class="`ri-${it.icon}-line`" aria-hidden="true"></i>{{ it.label }}
+            <span class="pill pill-neutral" style="margin-left: auto">{{ it.note }}</span>
+          </span>
+        </template>
+        <template v-if="menu.settings.length">
+          <div style="height: 1px; background: var(--line-grey); margin: 12px 4px"></div>
+          <div class="h3 px-3 pb-1">Pengaturan</div>
+          <RouterLink v-for="it in menu.settings" :key="it.label" :to="it.to!" class="nav-item" :class="{ active: isActive(it.to) }">
+            <i :class="`ri-${it.icon}-${isActive(it.to) ? 'fill' : 'line'}`" aria-hidden="true"></i>{{ it.label }}
+          </RouterLink>
+        </template>
+      </nav>
+    </aside>
+
+    <div class="flex flex-col" style="flex: 999 1 560px; min-width: 0">
+      <header
+        class="flex flex-wrap items-center justify-between gap-3 px-6 py-3"
+        style="background: var(--bg-light); border-bottom: 1px solid var(--line-grey)"
+      >
+        <div class="flex items-center gap-3 flex-wrap">
+          <span class="b2s flex items-center gap-2"><i class="ri-building-2-line" aria-hidden="true" style="font-size: 20px"></i>{{ auth.companyName }}</span>
+          <RouterLink v-if="companies > 1" to="/masuk/pilih-perusahaan" class="link b2">Ganti perusahaan</RouterLink>
+          <slot name="header-extra" />
+        </div>
+        <div ref="profileRef" class="relative">
+          <button
+            class="btn btn-ghost btn-sm"
+            type="button"
+            :aria-expanded="profileOpen"
+            aria-haspopup="menu"
+            style="min-height: 44px"
+            @click.stop="profileOpen = !profileOpen"
+          >
+            <span
+              class="b3s"
+              style="width: 28px; height: 28px; border-radius: 50%; background: var(--action-soft); color: var(--action); display: inline-flex; align-items: center; justify-content: center"
+              >{{ initials(auth.me?.user.name ?? '') }}</span
+            >
+            <span class="b2" style="color: var(--text-black)">Masuk sebagai: <strong>{{ ROLE_LABEL[auth.role ?? ''] }}</strong></span>
+            <i class="ri-arrow-down-s-line" aria-hidden="true"></i>
+          </button>
+          <div
+            v-if="profileOpen"
+            role="menu"
+            class="modal absolute right-0 mt-2 p-2 flex flex-col gap-1"
+            style="width: 300px; z-index: 40; max-height: none"
+          >
+            <div class="px-3 py-2">
+              <div class="b2s">{{ auth.me?.user.name }}</div>
+              <div class="b3 muted">{{ auth.me?.user.email }}</div>
+            </div>
+            <template v-if="otherChoices.length">
+              <div class="b3s muted px-3 pt-2">Masuk sebagai peran lain</div>
+              <button
+                v-for="c in otherChoices"
+                :key="c.companyId + c.role"
+                role="menuitem"
+                type="button"
+                class="nav-item"
+                style="border: 0; background: transparent; text-align: left; cursor: pointer; width: 100%"
+                @click="switchTo(c)"
+              >
+                <i class="ri-user-shared-line" aria-hidden="true"></i>
+                <span>{{ ROLE_LABEL[c.role] }}<span v-if="companies > 1" class="b3 muted"> · {{ c.companyName }}</span></span>
+              </button>
+            </template>
+            <div style="height: 1px; background: var(--line-grey); margin: 4px 0"></div>
+            <button role="menuitem" type="button" class="nav-item" style="border: 0; background: transparent; cursor: pointer; width: 100%" @click="logout">
+              <i class="ri-logout-box-r-line" aria-hidden="true"></i>Keluar
+            </button>
+          </div>
+        </div>
+      </header>
+      <main id="konten" class="w-full mx-auto flex flex-col gap-6 p-6" style="max-width: 1360px">
+        <nav v-if="props.breadcrumb?.length" aria-label="Breadcrumb" class="b3 muted">
+          <template v-for="(b, i) in props.breadcrumb" :key="i">
+            <RouterLink v-if="b.to" :to="b.to" class="muted" style="text-decoration: none">{{ b.label }}</RouterLink>
+            <span v-else class="b3s" style="color: var(--text-black)">{{ b.label }}</span>
+            <span v-if="i < props.breadcrumb.length - 1"> / </span>
+          </template>
+        </nav>
+        <slot />
+      </main>
+    </div>
+  </div>
+</template>

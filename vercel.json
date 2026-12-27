@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "installCommand": "npm ci",
+  "buildCommand": "npm run build && npm run db:migrate",
+  "outputDirectory": "apps/web/dist",
+  "functions": {
+    "api/index.js": { "includeFiles": "apps/api/dist/**", "maxDuration": 30 }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/((?!api/).*)", "destination": "/index.html" }
+  ],
+  "crons": [
+    { "path": "/api/cron/pengingat", "schedule": "0 2 * * 1-5" },
+    { "path": "/api/cron/gambar-harian", "schedule": "0 11 * * *" }
+  ]
+}

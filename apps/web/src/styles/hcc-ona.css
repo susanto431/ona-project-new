@@ -1,0 +1,382 @@
+/* ============================================================================
+   HCC MASTER ACUAN — DESIGN TOKENS (UI APLIKASI)
+   ----------------------------------------------------------------------------
+   Sumber nilai : Design System Capture 2.0 (Figma CAPTURE DESIGN SYSTEM 2.0),
+                  versi 2 · 2 November 2026 · pemilik UI/UX.
+                  Lihat 01-master-design.md Bagian A §10 dan §11.
+   Berlaku untuk: aplikasi web, dashboard, mockup, prototype (Inter, light mode).
+   TIDAK untuk  : dokumen/PDF/deck. Itu memakai Bagian C (Arial).
+
+   Aturan:
+   1. Komponen memakai SEMANTIC token (--text-*, --bg-*, --line-*, --field-*,
+      --card-*, --overlays-*, --padding-*, --radius-*, --gap-*, --font-*).
+      Primitive (--color-*) hanya untuk direferensikan, bukan dipakai langsung.
+   2. Jangan menambah nilai baru di file ini. Kebutuhan yang tidak tercakup
+      dicatat sebagai celah di 03-keputusan-terbuka.md.
+   3. Bila Figma berbeda dengan file ini, Figma yang menang; perbarui file ini
+      dan 01-master-design.md bersamaan.
+   ========================================================================= */
+
+:root {
+  /* --------------------------------------------------------------------------
+     1. PRIMITIVE — warna (Bagian A §11). Referensi saja.
+     ---------------------------------------------------------------------- */
+  --color-green-light-000: #EFFAF5;
+  --color-green-light-100: #D0F1E2;
+  --color-green-light-200: #B1E7CF;
+  --color-green-light-300: #92DDBB;
+  --color-green-light-400: #81D9B3;
+  --color-green-light-500: #62CF9D;
+  --color-green-light-600: #49C78E;
+  --color-green-light-700: #3ABB80;
+  --color-green-light-800: #2F9C6B;
+  --color-green-light-900: #236D4B;
+  --color-green-light-1000: #184E36;
+
+  --color-green-tint-000: #F2FDFC;
+  --color-green-tint-050: #CCF5F1;
+  --color-green-tint-100: #8BDDD9;
+  --color-green-tint-200: #67D0C8;
+  --color-green-tint-400: #34C0B6;
+  --color-green-tint-500: #1BB8AD;
+  --color-green-tint-600: #01B0A4;
+  --color-green-tint-700: #029E94;
+  --color-green-tint-800: #018D83;
+  --color-green-tint-900: #016A62;
+  --color-green-tint-1000: #004D47;
+
+  --color-green-shade-000: #EBF8FB;
+  --color-green-shade-050: #DDF3F7;
+  --color-green-shade-100: #B1E1EC;
+  --color-green-shade-200: #68BDCA;
+  --color-green-shade-400: #35A7B9;
+  --color-green-shade-500: #2F97A7;
+  --color-green-shade-600: #1B8697;
+  --color-green-shade-700: #027486;
+  --color-green-shade-800: #145F6B;
+  --color-green-shade-900: #015764;
+  --color-green-shade-1000: #00353D;
+
+  --color-monochrome-000: #FFFFFF;
+  --color-monochrome-025: #F9FAFB;
+  --color-monochrome-050: #F0F1F2;
+  --color-monochrome-100: #EDEDED;
+  --color-monochrome-150: #E5E5E5;
+  --color-monochrome-200: #D9D9D9;
+  --color-monochrome-300: #CFCFCF;
+  --color-monochrome-400: #BDBCBC;
+  --color-monochrome-500: #9F9F9F;
+  --color-monochrome-600: #6F6F6F;
+  --color-monochrome-700: #616161;
+  --color-monochrome-800: #3F3F3F;
+  --color-monochrome-1000: #212121;
+
+  --color-accent-yellow-000: #FFFCF0;
+  --color-accent-yellow-150: #FEF7DA;
+  --color-accent-yellow-200: #F8E4A8;
+  --color-accent-yellow-300: #F7DE98;
+  --color-accent-yellow-400: #F6D98D;
+  --color-accent-yellow-500: #F5D57E;
+  --color-accent-yellow-600: #F4D06E;
+  --color-accent-yellow-700: #DFBE66;
+  --color-accent-yellow-800: #C3A65A;
+  --color-accent-yellow-900: #927E42;
+  --color-accent-yellow-1000: #736A45;
+
+  --color-additional-blue-000: #EDF1FF;
+  --color-additional-blue-100: #E3E9FF;
+  --color-additional-blue-200: #D3D9F8;
+  --color-additional-blue-300: #D0D9F6;
+  --color-additional-blue-400: #A3B5D9;
+  --color-additional-blue-500: #7A93C6;
+  --color-additional-blue-600: #5E7CB8;
+  --color-additional-blue-700: #4668AA;
+  --color-additional-blue-800: #2C539B;
+  --color-additional-blue-900: #103D8C;
+  --color-additional-blue-1000: #042149;
+
+  --color-additional-red-000: #FFF7F7;
+  --color-additional-red-100: #F8DEDE;
+  --color-additional-red-150: #FFDCDD;
+  --color-additional-red-200: #EDC5C6;
+  --color-additional-red-300: #F2B6B7;
+  --color-additional-red-400: #F29FAF;
+  --color-additional-red-500: #EE9192;
+  --color-additional-red-600: #E78181;
+  --color-additional-red-700: #D65C5E;
+  --color-additional-red-800: #D84747;
+  --color-additional-red-900: #CC0909;
+  --color-additional-red-1000: #89201F;
+
+  --color-accent-orange-000: #FFF9EB;
+  --color-accent-orange-150: #FFEEC2;
+  --color-accent-orange-200: #FFE299;
+  --color-accent-orange-300: #FFD86F;
+  --color-accent-orange-400: #FFCB47;
+  --color-accent-orange-500: #FFBF1E;
+  --color-accent-orange-600: #FFB800;
+  --color-accent-orange-700: #E0A100;
+  --color-accent-orange-800: #B88401;
+  --color-accent-orange-900: #7A5800;
+  --color-accent-orange-1000: #3D2C00;
+
+  --color-blue-assessorhub-000: #D8F9FF;
+  --color-blue-assessorhub-100: #AEF4FE;
+  --color-blue-assessorhub-200: #73EBFE;
+  --color-blue-assessorhub-300: #21DFFD;
+  --color-blue-assessorhub-400: #00D2F2;
+  --color-blue-assessorhub-500: #03C1DE;
+  --color-blue-assessorhub-600: #0290A6;
+  --color-blue-assessorhub-700: #027B8D;
+  --color-blue-assessorhub-800: #015865;
+  --color-blue-assessorhub-900: #01353D;
+  --color-blue-assessorhub-1000: #002328;
+
+  /* --------------------------------------------------------------------------
+     2. SPACING SCALE (Bagian A §5.1)
+     ---------------------------------------------------------------------- */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 10px;
+  --space-lg: 12px;
+  --space-xl: 16px;
+  --space-2xl: 20px;
+  --space-3xl: 24px;
+  --space-4xl: 32px;
+  --space-5xl: 48px;
+  --space-6xl: 64px;
+  --space-full: 999px;
+
+  /* Padding (§5.2) */
+  --padding-field-y: var(--space-md);          /* 10px */
+  --padding-field-x: var(--space-lg);          /* 12px */
+  --padding-field-x-icon: var(--space-sm);     /*  8px */
+  --padding-card-main: var(--space-2xl);       /* 20px */
+  --padding-card-secondary-x: var(--space-xl); /* 16px */
+  --padding-card-secondary-y: var(--space-lg); /* 12px */
+  --padding-button-x: var(--space-sm);         /*  8px */
+  --padding-button-y: var(--space-sm);         /*  8px */
+  --padding-cell-y: var(--space-lg);           /* 12px */
+  --padding-cell-x: var(--space-sm);           /*  8px */
+  --padding-table-header-x: var(--space-sm);   /*  8px */
+  --padding-table-header-y: var(--space-lg);   /* 12px */
+  --padding-pills-x: var(--space-lg);          /* 12px */
+  --padding-pills-y: var(--space-xs);          /*  4px */
+
+  /* Radius (§5.3) */
+  --radius-button: var(--space-sm);            /*  8px */
+  --radius-cards: var(--space-lg);             /* 12px */
+  --radius-isolated-section: var(--space-lg);  /* 12px */
+  --radius-field: var(--space-sm);             /*  8px */
+  --radius-dropdown: var(--space-lg);          /* 12px */
+
+  /* Gap (§5.4) */
+  --gap-paragraph: var(--space-sm);            /*  8px */
+  --gap-icons: var(--space-sm);                /*  8px */
+  --gap-icon-label: var(--space-lg);           /* 12px */
+  --gap-toggle-label: var(--space-lg);         /* 12px */
+  --gap-line: var(--space-lg);                 /* 12px */
+  --gap-sections: var(--space-3xl);            /* 24px */
+  --gap-text-x: var(--space-xs);               /*  4px */
+
+  /* Grid (§5.5) */
+  --grid-amount: 20;
+  --grid-margin: var(--space-3xl);             /* 24px */
+  --grid-gutter: var(--space-3xl);             /* 24px */
+
+  /* Border (§5.6) */
+  --border-width: 1px;
+  --border-width-bold: 2px;                    /* belum ada aturan pakai — konfirmasi UI/UX */
+
+  /* Effect (§6.7) */
+  --focus-ring: 0 0 0 3px var(--color-additional-blue-400); /* #A3B5D9 */
+
+  /* --------------------------------------------------------------------------
+     3. TIPOGRAFI (§4) — Inter, 400 & 600, letter-spacing 0
+     ---------------------------------------------------------------------- */
+  --font-family: 'Inter', sans-serif;
+  --font-h1-size: 24px;        --font-h1-line: 32px;        --font-h1-weight: 600;
+  --font-h2-size: 20px;        --font-h2-line: 28px;        --font-h2-weight: 600;
+  --font-h3-size: 16px;        --font-h3-line: 24px;        --font-h3-weight: 600;
+  --font-b1-size: 16px;        --font-b1-line: 24px;        --font-b1-weight: 400; /* reserved */
+  --font-b2-size: 14px;        --font-b2-line: 20px;        --font-b2-weight: 400;
+  --font-b2-strong-size: 14px; --font-b2-strong-line: 20px; --font-b2-strong-weight: 600;
+  --font-b3-size: 12px;        --font-b3-line: 16px;        --font-b3-weight: 400;
+  --font-b3-strong-size: 12px; --font-b3-strong-line: 16px; --font-b3-strong-weight: 600;
+  --font-buttons-size: 15px;   --font-buttons-line: 24px;   --font-buttons-weight: 600;
+  --font-overline-size: 10px;  --font-overline-line: 12px;  --font-overline-weight: 600; /* reserved */
+
+  /* --------------------------------------------------------------------------
+     4. SEMANTIC — warna (§6)
+     ---------------------------------------------------------------------- */
+  /* Text */
+  --text-black: var(--color-monochrome-1000);            /* #212121 */
+  --text-light: var(--color-monochrome-025);             /* #F9FAFB */
+  --text-placeholder: var(--color-monochrome-400);       /* #BDBCBC */
+  --text-disabled: var(--color-monochrome-300);          /* #CFCFCF */
+  --text-error: var(--color-additional-red-800);         /* #D84747 */
+  --text-warning: var(--color-accent-orange-600);        /* #FFB800 */
+  --text-inactive: var(--color-monochrome-400);          /* DEPRECATED → pakai --text-placeholder */
+  --text-black-secondary: var(--color-monochrome-600);   /* #6F6F6F */
+
+  /* Background */
+  --bg-dark: var(--color-monochrome-1000);               /* reserved — light mode only */
+  --bg-light: var(--color-monochrome-000);               /* #FFFFFF */
+  --bg-light-secondary: var(--color-monochrome-025);     /* #F9FAFB */
+  --bg-primary-capture: var(--color-green-shade-900);    /* #015764 */
+  --bg-primary-hcc: var(--color-green-tint-400);         /* #34C0B6 */
+  --bg-primary-navigather: var(--color-green-tint-200);  /* #67D0C8 */
+  --bg-primary-assessorhub: var(--color-blue-assessorhub-600); /* #0290A6 */
+  --bg-primary-accent: var(--color-green-tint-600);      /* #01B0A4 — hover/active, bukan brand */
+  --bg-error: var(--color-additional-red-800);           /* #D84747 */
+  --bg-check: var(--color-green-light-600);              /* #49C78E */
+  --bg-disabled: var(--color-monochrome-100);            /* #EDEDED */
+  --bg-warning: var(--color-accent-orange-600);          /* #FFB800 — konfirmasi pemakaian ke UI/UX */
+  --bg-info: var(--color-accent-yellow-150);             /* #FEF7DA */
+  --bg-modality: rgba(33, 33, 33, 0.5);                  /* #212121 @ 50% */
+
+  /* Line */
+  --line-grey: var(--color-monochrome-200);              /* #D9D9D9 */
+
+  /* Field */
+  --field-stroke: var(--color-monochrome-400);           /* #BDBCBC */
+  --field-fill: var(--bg-light);                         /* #FFFFFF */
+  --field-stroke-error: var(--color-additional-red-800); /* #D84747 */
+  --field-stroke-disabled: var(--color-monochrome-150);  /* #E5E5E5 */
+
+  /* Card */
+  --card-bg: var(--bg-light);                            /* #FFFFFF */
+  --card-stroke: var(--line-grey);                       /* #D9D9D9 */
+
+  /* Overlays */
+  --overlays-modal-bg: var(--bg-light);                  /* #FFFFFF */
+  --overlays-modal-stroke: var(--color-monochrome-400);  /* #BDBCBC */
+  --overlays-bg: var(--bg-modality);                     /* #212121 @ 50% */
+
+  /* --------------------------------------------------------------------------
+     5. ALIAS IMPLEMENTASI — BUKAN token desain baru.
+     --bg-primary menunjuk ke SATU brand yang dipilih aplikasi (Bagian A §3).
+     Default Capture; ganti dengan atribut data-brand di <html>.
+     ---------------------------------------------------------------------- */
+  --bg-primary: var(--bg-primary-capture);
+}
+
+[data-brand="capture"]     { --bg-primary: var(--bg-primary-capture); }
+[data-brand="hcc"]         { --bg-primary: var(--bg-primary-hcc); }
+[data-brand="navigather"]  { --bg-primary: var(--bg-primary-navigather); }
+[data-brand="assessorhub"] { --bg-primary: var(--bg-primary-assessorhub); }
+
+/* ============================================================================
+   ONA · ALIAS & KOMPONEN (bagian bersama, dijaga Mandor)
+   Brand ONA = keluarga HCC. #34C0B6 hanya 2,24:1 di atas putih (Master C.3),
+   jadi aksi berisi teks memakai "teal teks" green-tint-900. CELAH Q-UX-ONA-01.
+   Warna status kartu (baik/perhatian/alert) memakai primitive. CELAH Q-UX-ONA-02.
+   ========================================================================= */
+:root {
+  --bg-primary: var(--bg-primary-hcc);                 /* isian, garis, batang chart */
+  --action: var(--color-green-tint-900);               /* #016A62 tombol utama, tautan */
+  --action-hover: var(--color-green-tint-1000);        /* #004D47 */
+  --action-soft: var(--color-green-tint-000);          /* #F2FDFC latar terpilih */
+  --action-soft-line: var(--color-green-tint-100);     /* #8BDDD9 */
+  --status-good-bg: var(--color-green-light-000);      /* #EFFAF5 */
+  --status-good-line: var(--color-green-light-600);    /* #49C78E */
+  --status-good-text: var(--color-green-light-1000);   /* #184E36 */
+  --status-warn-bg: var(--color-accent-yellow-150);    /* #FEF7DA */
+  --status-warn-line: var(--color-accent-yellow-600);  /* #F4D06E */
+  --status-warn-text: var(--color-accent-yellow-1000); /* #736A45 */
+  --status-alert-bg: var(--color-additional-red-000);  /* #FFF7F7 merah muda */
+  --status-alert-line: var(--color-additional-red-400);/* #F29FAF */
+  --status-alert-text: var(--color-additional-red-1000);/* #89201F */
+  --status-info-bg: var(--color-additional-blue-000);  /* #EDF1FF */
+  --status-info-text: var(--color-additional-blue-800);/* #2C539B */
+  --shadow-pop: 0 8px 24px rgba(33,33,33,.12);
+}
+html, body { font-family: var(--font-family); color: var(--text-black); background: var(--bg-light); }
+*, *::before, *::after { box-sizing: border-box; }
+
+/* Tipografi */
+.h1 { font-size: 24px; line-height: 32px; font-weight: 600; margin: 0; }
+.h2 { font-size: 20px; line-height: 28px; font-weight: 600; margin: 0; }
+.h3 { font-size: 16px; line-height: 24px; font-weight: 600; margin: 0; }
+.b2 { font-size: 14px; line-height: 20px; font-weight: 400; }
+.b2s { font-size: 14px; line-height: 20px; font-weight: 600; }
+.b3 { font-size: 12px; line-height: 16px; font-weight: 400; }
+.b3s { font-size: 12px; line-height: 16px; font-weight: 600; }
+.muted { color: var(--text-black-secondary); }
+
+/* Tombol */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 8px 16px; border-radius: var(--radius-button); font: 600 15px/24px var(--font-family); border: 1px solid transparent; cursor: pointer; text-decoration: none; white-space: nowrap; }
+.btn i { font-size: 20px; line-height: 1; }
+.btn-primary { background: var(--action); color: var(--text-light); }
+.btn-primary:hover { background: var(--action-hover); }
+.btn-secondary { background: var(--bg-light); color: var(--action); border-color: var(--field-stroke); }
+.btn-secondary:hover { border-color: var(--action); background: var(--action-soft); }
+.btn-ghost { background: transparent; color: var(--action); }
+.btn-ghost:hover { background: var(--action-soft); }
+.btn-danger { background: var(--bg-error); color: var(--text-light); }
+.btn-disabled, .btn[disabled] { background: var(--bg-disabled); color: var(--text-black-secondary); cursor: not-allowed; border-color: transparent; }
+.btn-sm { min-height: 32px; padding: 4px 12px; font-size: 14px; line-height: 20px; }
+.btn-icon { width: 40px; padding: 8px; }
+.btn:focus-visible, .field:focus-visible, a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.link { color: var(--action); font-weight: 600; text-decoration: none; }
+.link:hover { text-decoration: underline; }
+
+/* Field */
+.label { display: block; font-size: 16px; line-height: 24px; font-weight: 600; margin-bottom: 6px; }
+.field { width: 100%; min-height: 40px; padding: 10px 12px; border: 1px solid var(--field-stroke); border-radius: var(--radius-field); background: var(--field-fill); font: 400 14px/20px var(--font-family); color: var(--text-black); }
+.field::placeholder { color: var(--text-placeholder); }
+.field-error { border-color: var(--field-stroke-error); }
+.help { font-size: 12px; line-height: 16px; color: var(--text-black-secondary); margin-top: 4px; }
+.error-text { font-size: 12px; line-height: 16px; color: var(--status-alert-text); margin-top: 4px; } /* celah DS: --text-error 4,28:1 untuk teks kecil; dipakai untuk garis & ikon saja */
+strong, b { font-weight: 600; }
+.t td.num, .t th.num, .num { font-variant-numeric: tabular-nums; text-align: right; }
+.modal { max-height: calc(100vh - 64px); overflow-y: auto; }
+
+/* Kartu & section */
+.card { background: var(--card-bg); border: 1px solid var(--card-stroke); border-radius: var(--radius-cards); padding: 20px; }
+.section { background: var(--bg-light-secondary); border: 1px solid var(--line-grey); border-radius: var(--radius-isolated-section); padding: 12px 16px; }
+.info { background: var(--bg-info); border-radius: var(--radius-isolated-section); padding: 12px 16px; font-size: 14px; line-height: 20px; }
+
+/* Pill */
+.pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border-radius: 999px; font-size: 12px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.pill i { font-size: 16px; line-height: 1; }
+.pill-good { background: var(--status-good-bg); color: var(--status-good-text); }
+.pill-warn { background: var(--status-warn-bg); color: var(--status-warn-text); }
+.pill-alert { background: var(--status-alert-bg); color: var(--status-alert-text); }
+.pill-info { background: var(--status-info-bg); color: var(--status-info-text); }
+.pill-neutral { background: var(--color-monochrome-050); color: var(--color-monochrome-800); }
+.pill-brand { background: var(--action-soft); color: var(--action); border: 1px solid var(--action-soft-line); }
+
+/* Kartu angka berwarna (baik / perhatian / alert / netral) */
+.kpi { border-radius: var(--radius-cards); padding: 16px 20px; border: 1px solid var(--card-stroke); background: var(--card-bg); }
+.kpi-good { background: var(--status-good-bg); border-color: var(--status-good-line); }
+.kpi-warn { background: var(--status-warn-bg); border-color: var(--status-warn-line); }
+.kpi-alert { background: var(--status-alert-bg); border-color: var(--status-alert-line); }
+
+/* Tabel */
+.t { width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip; border: 1px solid var(--line-grey); border-radius: var(--radius-cards); font-size: 14px; line-height: 20px; }
+.t th { text-align: left; font-weight: 600; padding: 12px 8px; background: var(--bg-light-secondary); border-bottom: 1px solid var(--line-grey); }
+.t td { padding: 12px 8px; border-bottom: 1px solid var(--line-grey); vertical-align: middle; }
+.t tbody tr:last-child td { border-bottom: 0; }
+.t tbody tr:hover td { background: var(--bg-light-secondary); }
+
+/* Progress bar */
+.bar { height: 8px; border-radius: 999px; background: var(--color-monochrome-050); overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--bg-primary); border-radius: 999px; }
+
+/* Checkbox & toggle */
+.check { width: 18px; height: 18px; accent-color: var(--action); }
+.toggle { appearance: none; width: 40px; height: 24px; border-radius: 999px; background: var(--color-monochrome-400); position: relative; cursor: pointer; flex: none; }
+.toggle::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--bg-light); transition: left .15s; }
+.toggle:checked { background: var(--action); }
+.toggle:checked::after { left: 18px; }
+
+/* Modal */
+.backdrop { background: var(--overlays-bg); }
+.modal { background: var(--overlays-modal-bg); border: 1px solid var(--overlays-modal-stroke); border-radius: var(--radius-cards); box-shadow: var(--shadow-pop); }
+
+/* Anotasi desain (dimatikan lewat tweak) */
+.anno { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px dashed var(--color-additional-blue-600); color: var(--color-additional-blue-800); background: var(--status-info-bg); border-radius: 6px; font-size: 11px; line-height: 16px; font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) { .toggle::after { transition: none; } }
+

@@ -1,0 +1,145 @@
+import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { z } from 'zod';
+import { AuthService } from './auth.service';
+import { AnyUser, CurrentCtx, Public } from '../../common/auth/decorators';
+import type { Role, UserCtx } from '../../common/auth/context';
+import { SessionService, USER_COOKIE } from '../../common/auth/session.service';
+import { ZodPipe } from '../../common/zod.pipe';
+import { AuditService } from '../../common/audit.service';
+import { badRequest } from '../../common/errors';
+
+const LoginDto = z.object({
+  email: z.string().trim().min(1, 'Isi email atau username.'),
+  password: z.string().min(1, 'Isi kata sandi.'),
+});
+const CodeDto = z.object({ code: z.string().trim().min(6, 'Isi 6 angka dari aplikasi pembuat kode.') });
+const SelectDto = z.object({
+  companyId: z.string().uuid(),
+  role: z.enum(['company_admin', 'unit_head', 'analyst', 'hr_manager', 'operator']),
+});
+const TermsDto = z.object({
+  terms: z.literal(true, { errorMap: () => ({ message: 'Centang persetujuan syarat dan ketentuan serta kebijakan privasi.' }) }),
+  dataProcessing: z.literal(true, { errorMap: () => ({ message: 'Centang persetujuan pemrosesan data.' }) }),
+});
+const strongPassword = z
+  .string()
+  .min(10, 'Minimal 10 karakter.')
+  .regex(/[A-Za-z]/, 'Gunakan huruf.')
+  .regex(/\d/, 'Gunakan minimal satu angka.');
+const ChangeDto = z.object({ current: z.string().min(1, 'Isi kata sandi saat ini.'), password: strongPassword });
+const ForgotDto = z.object({ email: z.string().trim().min(1, 'Isi email Anda.') });
+const ResetDto = z.object({ token: z.string().min(10), password: strongPassword });
+
+@Controller('auth')
+export class AuthController {
+  constructor(
+    private readonly auth: AuthService,
+    private readonly sessions: SessionService,
+    private readonly audit: AuditService,
+  ) {}
+
+  @Public()
+  @Post('login')
+  @HttpCode(200)
+  async login(@Body(new ZodPipe(LoginDto)) dto: z.infer<typeof LoginDto>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const u = await this.auth.checkPassword(dto.email, dto.password, req.ip ?? null);
+    const old = (req as Request & { cookies?: Record<string, string> }).cookies?.[USER_COOKIE];
+    if (old) {
+      const s = await this.sessions.find(old, 'user');
+      if (s) await this.sessions.revoke(s.id);
+    }
+    const sid = await this.sessions.createUserSession(res, req, { userId: u.id, mfaPassed: false });
+    const ctx: UserCtx = {
+      kind: 'user', sessionId: sid, userId: u.id, userName: u.name, email: u.email,
+      companyId: null, role: null, unitId: null, employeeId: null, mfaPassed: false, ip: req.ip ?? null,
+    };
+    const ch = await this.auth.choices(u.id);
+    if (ch.length === 0) {
+      await this.sessions.revoke(sid);
+      throw badRequest('no_role', 'Akun Anda belum punya peran aktif. Hubungi admin perusahaan.');
+    }
+    // Tanpa peran berdata bernama → verifikasi dua langkah tidak diperlukan.
+    if (!this.auth.needsMfa(ch)) {
+      await this.sessions.update(sid, { mfaPassed: true });
+      ctx.mfaPassed = true;
+    }
+    await this.auth.autoSelect(ctx);
+    await this.audit.log(ctx, 'masuk', { type: 'user', id: u.id });
+    return this.auth.state(ctx);
+  }
+
+  @AnyUser()
+  @Get('me')
+  me(@CurrentCtx() ctx: UserCtx) {
+    return this.auth.state(ctx);
+  }
+
+  @AnyUser()
+  @Post('mfa/setup')
+  @HttpCode(200)
+  mfaSetup(@CurrentCtx() ctx: UserCtx) {
+    return this.auth.mfaSetup(ctx);
+  }
+
+  @AnyUser()
+  @Post('mfa/verify')
+  @HttpCode(200)
+  async mfaVerify(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(CodeDto)) dto: z.infer<typeof CodeDto>) {
+    const r = await this.auth.mfaVerify(ctx, dto.code);
+    await this.auth.autoSelect(ctx);
+    return { ...(await this.auth.state(ctx)), backupCodes: r.backupCodes };
+  }
+
+  @AnyUser()
+  @Post('terms')
+  @HttpCode(200)
+  async terms(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(TermsDto)) _dto: z.infer<typeof TermsDto>) {
+    await this.auth.acceptTerms(ctx);
+    return this.auth.state(ctx);
+  }
+
+  @AnyUser()
+  @Post('select')
+  @HttpCode(200)
+  async select(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(SelectDto)) dto: z.infer<typeof SelectDto>) {
+    const home = await this.auth.select(ctx, dto.companyId, dto.role as Role);
+    ctx.companyId = dto.companyId;
+    ctx.role = dto.role as Role;
+    return { ...(await this.auth.state(ctx)), home };
+  }
+
+  @AnyUser()
+  @Post('password')
+  @HttpCode(200)
+  async changePassword(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(ChangeDto)) dto: z.infer<typeof ChangeDto>) {
+    await this.auth.changePassword(ctx, dto.current, dto.password);
+    return this.auth.state(ctx);
+  }
+
+  @AnyUser()
+  @Post('logout')
+  @HttpCode(200)
+  async logout(@CurrentCtx() ctx: UserCtx, @Res({ passthrough: true }) res: Response) {
+    await this.sessions.revoke(ctx.sessionId);
+    this.sessions.clearUserCookie(res);
+    await this.audit.log(ctx, 'keluar', { type: 'user', id: ctx.userId });
+    return { ok: true };
+  }
+
+  @Public()
+  @Post('forgot')
+  @HttpCode(200)
+  async forgot(@Body(new ZodPipe(ForgotDto)) dto: z.infer<typeof ForgotDto>, @Req() req: Request) {
+    await this.auth.forgot(dto.email, req.ip ?? null);
+    return { message: 'Bila email terdaftar, tautan atur ulang sudah dikirim. Periksa kotak masuk dalam beberapa menit.' };
+  }
+
+  @Public()
+  @Post('reset')
+  @HttpCode(200)
+  async reset(@Body(new ZodPipe(ResetDto)) dto: z.infer<typeof ResetDto>) {
+    await this.auth.reset(dto.token, dto.password);
+    return { message: 'Kata sandi baru tersimpan. Silakan masuk.' };
+  }
+}

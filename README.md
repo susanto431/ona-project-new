@@ -1,0 +1,58 @@
+# ONA · Analisis Jaringan Organisasi (MVP pengumpulan data)
+
+MVP untuk peluncuran: **penjadwalan → pengisian responden → pemantauan progres**.
+Desain acuan: canvas "Prototipe Revamp Aplikasi ONA", halaman **MVP v2 · untuk disetujui**.
+
+Stack: Vue 3 + Vite + TypeScript (Pinia, Vue Router, TanStack Query, Tailwind untuk tata letak, token HCC) · NestJS + TypeScript · Zod · Drizzle ORM · PostgreSQL (NeonDB) · Vercel.
+
+## Menjalankan di komputer lokal
+
+Butuh Node.js 20 atau lebih baru.
+
+```bash
+npm install
+cp .env.example .env.local      # isi SESSION_SECRET; DATABASE_URL boleh kosong (pakai PGlite lokal)
+npm run db:seed                 # buat tabel + data contoh PT Sinar Contoh (fiktif)
+npm run dev                     # API di http://localhost:3000, aplikasi di http://localhost:5173
+```
+
+Buka http://localhost:5173. Akun contoh dan tautan responden contoh tercetak saat seed, dan tersimpan di `.data/akun-demo.txt`.
+Kata sandi semua akun contoh: `OnaDemo2026`.
+
+| Peran | Email | Yang bisa dicoba |
+|---|---|---|
+| Admin perusahaan (gelombang berjalan) | rina@sinarcontoh.example | Pemantauan, pengingat, detail responden, perpanjang/tutup |
+| Admin perusahaan (gelombang draf) | sari@contohnusantara.example | Unggah data pegawai, kuesioner, jadwal, tinjau & jadwalkan |
+| Kepala divisi Operasional | budi@sinarcontoh.example | Beranda unit (persen saja, tanpa nama) |
+| Tim analis (mitra) | fajar@mitra-analis.example | Verifikasi dua langkah, pilih perusahaan, kunci kuesioner |
+
+Email tidak benar-benar dikirim saat lokal. Semua email tercatat di **http://localhost:5173/dev/kotak-surat**.
+
+Perintah lain:
+
+```bash
+npm run db:reset && npm run db:seed   # kosongkan dan isi ulang data contoh
+npm test                              # tes API (PGlite di memori, tidak menyentuh database Anda)
+npm run typecheck
+npm run cek-rahasia                   # wajib sebelum commit: repo ini PUBLIK
+```
+
+### Memakai NeonDB saat lokal
+Isi `DATABASE_URL` di `.env.local` dengan connection string Neon, lalu `npm run db:migrate && npm run db:seed`.
+Jangan pernah menulis connection string di berkas yang di-commit.
+
+## Deploy ke Vercel (dikerjakan pemilik)
+1. Impor repo ini di Vercel. Pengaturan build sudah ada di `vercel.json` (build web + API, migrasi database, cron).
+2. Environment Variables: `DATABASE_URL` (Neon, sebaiknya peran DB khusus aplikasi, bukan owner), `SESSION_SECRET`, `CRON_SECRET`, `APP_URL` (alamat Vercel), opsional `RESEND_API_KEY` + `MAIL_FROM`.
+3. Cron: pengingat email Senin–Jumat 09.00 WIB (`/api/cron/pengingat`) dan gambar keadaan unit 18.00 WIB (`/api/cron/gambar-harian`).
+4. **Rotasi kata sandi Neon** sebelum produksi (string lama pernah dibagikan di chat).
+5. Data contoh tidak diisi di produksi. Perusahaan pertama dibuat lewat skrip operator (lihat `apps/api/src/db/`).
+
+## Struktur
+```
+apps/api   NestJS: src/modules/{auth,persiapan,responden,pemantauan}, src/db (skema, migrasi, seed), test/
+apps/web   Vue 3: src/pages/{auth,admin,pemantauan,unit,responden}, src/components, src/stores, src/lib
+api/       fungsi serverless Vercel yang memuat apps/api/dist
+```
+
+Aturan kerja tim ada di [KONTRIBUSI.md](KONTRIBUSI.md).
