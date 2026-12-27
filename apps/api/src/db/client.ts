@@ -8,6 +8,14 @@ import * as schema from './schema';
 export type Db = PgDatabase<any, typeof schema>;
 export type DbHandle = { db: Db; kind: 'pg' | 'pglite'; close: () => Promise<void> };
 
+/** SSL diatur lewat opsi `ssl` di bawah; parameter sslmode/channel_binding di URL dibuang agar tidak bentrok. */
+function stripSslParams(url: string) {
+  const u = new URL(url);
+  u.searchParams.delete('sslmode');
+  u.searchParams.delete('channel_binding');
+  return u.toString();
+}
+
 export const MIGRATIONS_DIR = path.join(__dirname, 'migrations');
 
 export async function createDb(opts: { url?: string; memory?: boolean } = {}): Promise<DbHandle> {
@@ -17,7 +25,7 @@ export async function createDb(opts: { url?: string; memory?: boolean } = {}): P
     const { drizzle } = await import('drizzle-orm/node-postgres');
     const needsSsl = /sslmode=require|neon\.tech/.test(url);
     const pool = new Pool({
-      connectionString: url.replace(/[?&]channel_binding=require/, ''),
+      connectionString: stripSslParams(url),
       ssl: needsSsl ? { rejectUnauthorized: true } : undefined,
       max: config.isProd ? 3 : 5,
     });
