@@ -183,6 +183,8 @@ export class AuthService {
       .update(users)
       .set({ termsAcceptedVersion: TERMS_VERSION, termsAcceptedAt: new Date(), dataProcessingAcceptedAt: new Date() })
       .where(eq(users.id, ctx.userId));
+    // Undangan peran dianggap diterima saat pengguna pertama kali menyetujui syarat.
+    await this.db.update(userRoles).set({ acceptedAt: new Date() }).where(and(eq(userRoles.userId, ctx.userId), isNull(userRoles.acceptedAt)));
     await this.audit.log(ctx, 'setujui_syarat', { type: 'user', id: ctx.userId, new: { version: TERMS_VERSION } });
   }
 
