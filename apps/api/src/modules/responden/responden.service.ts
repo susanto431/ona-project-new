@@ -529,7 +529,7 @@ export class RespondenService {
   ) {
     const ok = await this.rl.hit(`rekan:${ctx.respondentId}`, 240, 60);
     if (!ok) throw tooMany('Terlalu banyak pencarian. Tunggu sebentar, lalu coba lagi.');
-    const all = (await this.employeesOf(ctx.companyId));
+    const all = await this.employeesOf(ctx.companyId);
     const me = all.find((e) => e.id === ctx.employeeId);
     const others = all.filter((e) => e.id !== ctx.employeeId);
     const f = { divisi: qy.divisi, departemen: qy.departemen, posisi: qy.posisi, cabang: qy.cabang };
@@ -550,8 +550,9 @@ export class RespondenService {
   }
 
   async filters(ctx: RespondentCtx, f: { divisi?: string; departemen?: string; posisi?: string; cabang?: string }) {
-    const all = (await this.employeesOf(ctx.companyId)).filter((e) => e.id !== ctx.employeeId);
-    const me = (await this.employeesOf(ctx.companyId)).find((e) => e.id === ctx.employeeId);
+    const everyone = await this.employeesOf(ctx.companyId);
+    const all = everyone.filter((e) => e.id !== ctx.employeeId);
+    const me = everyone.find((e) => e.id === ctx.employeeId);
     const group = (key: 'divisi' | 'departemen' | 'posisi' | 'cabang', field: 'division' | 'department' | 'position' | 'branch', scope: Emp[]) => {
       const values = Array.from(new Set(scope.map((e) => e[field]).filter((v): v is string => !!v))).sort((a, b) => a.localeCompare(b, 'id'));
       return values.map((v) => ({ value: v, count: this.applyFilter(all, { ...f, [key]: v }).length }));

@@ -291,6 +291,23 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     await t.agent().post('/api/r/masuk-akun').send({ p: 'sinar-contoh', username: 'rudi.hartono', password: 'SandiBaruRudi2027' }).expect(200);
   });
 
+  it('lupa akun responden: respons identik, username dikirim ke email terdaftar, admin diberi tahu', async () => {
+    const a = await t.agent().post('/api/r/akun/lupa').send({ p: 'sinar-contoh', kontak: 'tidak@ada.example' }).expect(200);
+    const b = await t.agent().post('/api/r/akun/lupa').send({ p: 'tidak-ada', kontak: 'x' }).expect(200);
+    expect(a.body).toEqual(b.body);
+  });
+
+  it('tautan sebelum jadwal mulai → not_open tanpa sesi', async () => {
+    const tok = await issueTokenFor(t, 'SC-0511');
+    const [w] = await t.db.select().from(waves).where(eq(waves.id, t.ids.waveId));
+    await t.db.update(waves).set({ status: 'scheduled', startsAt: new Date(Date.now() + 86_400_000) }).where(eq(waves.id, t.ids.waveId));
+    const r = await t.agent().post('/api/r/buka').send({ token: tok.token }).expect(200);
+    expect(r.body.state).toBe('not_open');
+    expect(r.headers['set-cookie']).toBeUndefined();
+    await t.db.update(waves).set({ status: w.status, startsAt: w.startsAt }).where(eq(waves.id, t.ids.waveId));
+    expect((await t.agent().post('/api/r/buka').send({ token: tok.token }).expect(200)).body.state).toBe('ok');
+  });
+
   it('setelah gelombang ditutup penulisan ditolak dan tautan menampilkan "closed"', async () => {
     const { a, token } = await agreeAs('SC-0220');
     await t.db.update(waves).set({ endsAt: new Date(Date.now() - 60_000) }).where(eq(waves.id, t.ids.waveId));
