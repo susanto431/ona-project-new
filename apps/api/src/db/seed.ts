@@ -150,9 +150,17 @@ function buildPeople(): Person[] {
   };
   assign(['partial', 'not_started'], { email: 14, whatsapp: 23, account: 6 });
   assign(['complete'], { email: 80, whatsapp: 15, account: 2 });
+  const usedWa = new Set(people.map((p) => p.whatsapp).filter((x): x is string => !!x));
   for (const p of people) {
     if (p.channel === 'email' || (p.status === 'excluded' && p.code === 'SC-0330')) p.email ??= `${slugName(p.name)}@sinarcontoh.example`;
-    if (p.channel === 'whatsapp') p.whatsapp ??= `08${11 + ri(9)}-${1000 + ri(9000)}-${1000 + ri(9000)}`;
+    if (p.channel === 'whatsapp' && !p.whatsapp) {
+      // Nomor contoh unik: tidak ada dua pegawai dengan nomor yang sama.
+      let n: string;
+      do n = `08${11 + ri(9)}-${1000 + ri(9000)}-${1000 + ri(9000)}`;
+      while (usedWa.has(n));
+      p.whatsapp = n;
+    }
+    if (p.whatsapp) usedWa.add(p.whatsapp);
   }
   return people;
 }
