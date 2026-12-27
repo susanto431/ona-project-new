@@ -50,6 +50,29 @@ describe('pemantauan C1–C3 (admin)', () => {
     expect(b.harian[0].persen).toBe(12.1);
     // Dedi perlu dicek (WhatsApp, belum pernah dibuka)
     expect(b.perluDicek[0].nama).toBe('Dedi Kurniawan');
+    expect(b.perluDicek[0].kali).toBe(6);
+  });
+
+  it('pratinjau pesan = teks yang terkirim, tautan disamarkan, catatan bertautan ditolak', async () => {
+    const r = await rina.get('/api/admin/pemantauan/pratinjau-pesan?jenis=reminder&catatan=Terima%20kasih').expect(200);
+    expect(r.body.email.subjek).toBe('Pengingat: survei jaringan kerja PT Sinar Contoh');
+    expect(r.body.email.teks).toContain('Halo Dedi,');
+    expect(r.body.email.teks).toContain('Catatan dari admin: Terima kasih');
+    expect(r.body.email.teks).toContain('https://…/r/••••');
+    expect(r.body.whatsapp.teks).toContain('Halo Dedi, pengingat');
+    expect(JSON.stringify(r.body)).not.toMatch(/\/r\/[A-Za-z0-9_-]{20,}/);
+    const yusuf = await rid(t, 'SC-0242');
+    const c = await rina.get(`/api/admin/pemantauan/pratinjau-pesan?contoh=${yusuf}`).expect(200);
+    expect(c.body.email.teks).toContain('Halo Yusuf Ramadhan,');
+    expect(c.body.whatsapp.teks).toContain('Halo Yusuf,');
+    const bad = await rina.get('/api/admin/pemantauan/pratinjau-pesan?catatan=www.contoh.com').expect(400);
+    expect(bad.body.fields.catatan).toMatch(/tautan/);
+    // Teks pratinjau sama dengan email yang benar-benar terkirim (selain nama & tautan)
+    const tini = await rid(t, 'SC-0603');
+    await rina.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'terpilih', respondentIds: [tini], catatan: 'Terima kasih' }).expect(200);
+    const [mail] = await t.db.select().from(outbox).where(eq(outbox.to, 'tini.rahayu@sinarcontoh.example')).orderBy(sql`${outbox.createdAt} desc`).limit(1);
+    const norm = (x: string) => x.replace(/^Halo [^,]+,/, 'Halo X,').replace(/https?:\/\/\S+/g, 'LINK');
+    expect(norm(mail.text)).toBe(norm(r.body.email.teks));
   });
 
   it('daftar orang: 50 per halaman, tanpa declined, tanpa data jawaban', async () => {

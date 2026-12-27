@@ -321,6 +321,27 @@ export class PemantauanService {
     };
   }
 
+  /** Pratinjau teks email & WhatsApp yang benar-benar dikirim (sumber: NotifyService). Tautan disamarkan. */
+  async pratinjau(ctx: UserCtx, q: { jenis: 'invitation' | 'reminder' | 'reissue'; catatan?: string; contoh?: string }) {
+    const companyId = ctx.companyId!;
+    const w = await this.wave(companyId);
+    const company = await this.waves.company(companyId);
+    let nama = 'Dedi';
+    if (q.contoh) {
+      const [r] = await this.db
+        .select({ nama: employees.name, status: respondents.status })
+        .from(respondents)
+        .innerJoin(employees, eq(employees.id, respondents.employeeId))
+        .where(and(eq(respondents.id, q.contoh), eq(respondents.companyId, companyId)))
+        .limit(1);
+      if (r && r.status !== 'declined') nama = r.nama;
+    }
+    const link = 'https://…/r/••••';
+    const note = q.catatan?.trim() || null;
+    const e = this.notify.emailText(q.jenis, nama, company.name, link, w.endsAt, note);
+    return { email: { subjek: e.subject, teks: e.text }, whatsapp: { teks: this.notify.waText(q.jenis, nama, company.name, link, w.endsAt, note) } };
+  }
+
   pesanUmum(company: string, endsAt: Date | null, adminName: string) {
     return `Survei jaringan kerja ${company} dibuka sampai ${fmtTutup(endsAt).replace(' pukul', ' pukul')}. Bila Anda masuk dengan akun dan belum mengisi, masuk lewat tautan masuk perusahaan. Lupa kata sandi? Hubungi ${adminName}.`;
   }

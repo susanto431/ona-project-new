@@ -64,6 +64,31 @@ export class NotifyService {
       .join('\n\n');
   }
 
+  /** Teks email undangan/pengingat/akses baru (satu sumber untuk pengiriman dan pratinjau C2). */
+  emailText(kind: DispatchKind, name: string, company: string, link: string, endsAt: Date | null, note?: string | null) {
+    const subject =
+      kind === 'invitation' ? `Undangan survei jaringan kerja ${company}` : kind === 'reissue' ? `Tautan baru survei jaringan kerja ${company}` : `Pengingat: survei jaringan kerja ${company}`;
+    const text = [
+      `Halo ${name},`,
+      kind === 'invitation'
+        ? `${company} mengajak Anda mengisi survei singkat tentang dengan siapa Anda bekerja sama, berbagi informasi, dan meminta saran. Perkiraan waktu 12 menit. Ini bukan penilaian kinerja.`
+        : kind === 'reissue'
+          ? 'Berikut tautan baru Anda. Tautan lama sudah tidak berlaku. Jawaban yang sudah tersimpan tidak hilang.'
+          : 'Survei jaringan kerja belum selesai Anda isi. Jawaban yang sudah tersimpan tidak hilang.',
+      note ? `Catatan dari admin: ${note}` : '',
+      `Tautan pribadi Anda (jangan diteruskan ke orang lain):\n${link}`,
+      endsAt ? `Bisa diisi sampai ${fmtWib(endsAt)}.` : '',
+      `Ikut serta bersifat sukarela. ${PRIVACY_SENTENCE}`,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+    const html = text
+      .split('\n\n')
+      .map((p) => `<p>${esc(p).replace(/\n/g, '<br>').replace(esc(link), `<a href="${esc(link)}">${esc(link)}</a>`)}</p>`)
+      .join('');
+    return { subject, text, html };
+  }
+
   async send(respondentId: string, kind: DispatchKind, actorUserId: string | null, note?: string | null): Promise<SendResult> {
     const x = await this.load(respondentId);
     if (!x) throw new Error('responden tidak ditemukan');
@@ -75,26 +100,7 @@ export class NotifyService {
     if (!link) link = `${config.appUrl}/r/${await this.access.issue(r.companyId, r.id, actorUserId)}`;
     const url: string = link;
     if (r.channel === 'email' && e.email) {
-      const subject =
-        kind === 'invitation' ? `Undangan survei jaringan kerja ${c.name}` : kind === 'reissue' ? `Tautan baru survei jaringan kerja ${c.name}` : `Pengingat: survei jaringan kerja ${c.name}`;
-      const text = [
-        `Halo ${e.name},`,
-        kind === 'invitation'
-          ? `${c.name} mengajak Anda mengisi survei singkat tentang dengan siapa Anda bekerja sama, berbagi informasi, dan meminta saran. Perkiraan waktu 12 menit. Ini bukan penilaian kinerja.`
-          : kind === 'reissue'
-            ? 'Berikut tautan baru Anda. Tautan lama sudah tidak berlaku. Jawaban yang sudah tersimpan tidak hilang.'
-            : 'Survei jaringan kerja belum selesai Anda isi. Jawaban yang sudah tersimpan tidak hilang.',
-        note ? `Catatan dari admin: ${note}` : '',
-        `Tautan pribadi Anda (jangan diteruskan ke orang lain):\n${url}`,
-        w.endsAt ? `Bisa diisi sampai ${fmtWib(w.endsAt)}.` : '',
-        `Ikut serta bersifat sukarela. ${PRIVACY_SENTENCE}`,
-      ]
-        .filter(Boolean)
-        .join('\n\n');
-      const html = text
-        .split('\n\n')
-        .map((p) => `<p>${esc(p).replace(/\n/g, '<br>').replace(esc(url), `<a href="${esc(url)}">${esc(url)}</a>`)}</p>`)
-        .join('');
+      const { subject, text, html } = this.emailText(kind, e.name, c.name, url, w.endsAt, note);
       await this.mail.send({ companyId: r.companyId, to: e.email, subject, text, html });
       await this.db.insert(dispatches).values({
         companyId: r.companyId, waveId: r.waveId, respondentId: r.id, kind, channel: 'email', mode: actorUserId ? 'manual' : 'auto',
