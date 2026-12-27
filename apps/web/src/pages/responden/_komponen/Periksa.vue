@@ -6,7 +6,7 @@ import { ApiError, get, post } from '@/lib/api';
 import RespFrame from './RespFrame.vue';
 import Lembar from './Lembar.vue';
 import { tanggalPanjang } from './fmt';
-import type { Person, Saya } from './saya';
+import { useSaya, type Person, type Saya } from './saya';
 
 const props = defineProps<{ saya: Saya }>();
 const emit = defineEmits<{ sent: [submittedAt: string] }>();
@@ -73,6 +73,9 @@ async function kirim(confirmPattern = false) {
       document.getElementById('konten')?.scrollTo({ top: 0, behavior: 'smooth' });
     } else if (e instanceof ApiError && e.code === 'pattern_confirm') {
       pola.value = { limitItems: (e.data.limitItems as string[]) ?? [], noneItems: (e.data.noneItems as string[]) ?? [], pickLimit: Number(e.data.pickLimit ?? props.saya.pickLimit) };
+    } else if (e instanceof ApiError && (e.status === 401 || ['closed', 'not_open', 'consent_required'].includes(e.code))) {
+      pola.value = null;
+      await useSaya().load();
     } else if (e instanceof ApiError && e.status !== 0 && e.status < 500) {
       gagal.value = e.message;
     } else {
@@ -90,7 +93,7 @@ const polaTeks = computed(() => {
   if (pola.value.noneItems.length) parts.push(`Anda memilih “Tidak ada yang sesuai” di ${pola.value.noneItems.length} pertanyaan.`);
   return `${parts.join(' ')} Apakah sudah sesuai dengan keadaan kerja Anda?`;
 });
-const ke = (no: number) => router.push(`/isi/pertanyaan/${no}`);
+const ke = (no: number) => router.push(`/isi/pertanyaan/${no}?dari=periksa`);
 </script>
 
 <template>

@@ -13,7 +13,7 @@ export type Saya = {
   department: string | null;
   branch: string | null;
   companyName: string;
-  wave: { name: string; status: 'draft' | 'scheduled' | 'running' | 'closed' | 'cancelled'; startsAt: string | null; endsAt: string | null };
+  wave: { name: string; status: 'draft' | 'scheduled' | 'running' | 'closed' | 'cancelled'; startsAt: string | null; endsAt: string | null; closedAt: string | null };
   estimatedMinutes: number;
   itemCount: number;
   pickLimit: number;

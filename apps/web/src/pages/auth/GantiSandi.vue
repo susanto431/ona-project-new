@@ -40,7 +40,7 @@ async function simpan() {
   try {
     const me = await post<Me>('/auth/password', { current: current.value, password: password.value });
     auth.set(me);
-    await router.push(arahBerikut(me, lanjut.value, auth.target));
+    await router.push(await arahBerikut(me, lanjut.value, auth.target));
   } catch (e) {
     msg.value = (e as Error).message;
     if (e instanceof ApiError) {

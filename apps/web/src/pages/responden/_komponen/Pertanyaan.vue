@@ -5,10 +5,11 @@
  * "Tidak ada yang sesuai", batas pilihan, simpan otomatis (debounce) dengan indikator + banner gagal simpan.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRouter } from 'vue-router';
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router';
 import { ApiError, get, put } from '@/lib/api';
 import { fmtTime } from '@/lib/format';
 import Lembar from './Lembar.vue';
+import { useToast } from '@/stores/toast';
 import { tanggalPanjang } from './fmt';
 import { lastSaved, useSaya, type AnswerStatus, type Person, type Saya } from './saya';
 import './responden.css';
@@ -16,6 +17,9 @@ import './responden.css';
 const props = defineProps<{ saya: Saya; no: number }>();
 const emit = defineEmits<{ keluar: [kind: 'dulu' | 'perangkat'] }>();
 const router = useRouter();
+const route = useRoute();
+/** Datang dari layar periksa (?dari=periksa): tombol utama kembali ke periksa. */
+const dariPeriksa = computed(() => route.query.dari === 'periksa');
 const { load: reloadSaya } = useSaya();
 
 type ItemRes = {
@@ -179,6 +183,28 @@ async function search() {
     if (my === reqId) searching.value = false;
   }
 }
+/** "Tampilkan lagi": ambil 20 orang berikutnya dan tambahkan ke daftar. */
+const lagiBusy = ref(false);
+async function tampilkanLagi() {
+  if (!res.value || lagiBusy.value) return;
+  const my = reqId;
+  lagiBusy.value = true;
+  const p = new URLSearchParams();
+  if (q.value.trim()) p.set('q', q.value.trim());
+  for (const k of Object.keys(f) as FKey[]) if (f[k]) p.set(k, f[k]);
+  p.set('mulai', String(res.value.items.length));
+  try {
+    const r = await get<SearchRes>(`/r/rekan?${p.toString()}`);
+    if (my === reqId && res.value) {
+      const ada = new Set(res.value.items.map((x) => x.id));
+      res.value = { ...r, items: [...res.value.items, ...r.items.filter((x) => !ada.has(x.id))] };
+    }
+  } catch (e) {
+    useToast().show((e as Error).message);
+  } finally {
+    lagiBusy.value = false;
+  }
+}
 watch(q, () => {
   window.clearTimeout(sTimer);
   sTimer = window.setTimeout(() => void search(), 250);
@@ -277,6 +303,7 @@ const hitungTeks = computed(() => {
 const namaDipilih = computed(() => {
   if (penuh.value) return 'Hapus satu nama untuk memilih yang lain.';
   if (hiddenPrev.value) return 'Nama tidak ditampilkan lagi. Pilih ulang untuk mengganti.';
+  if (none.value) return 'Tidak ada rekan yang cocok untuk pertanyaan ini.';
   return sel.value.length ? sel.value.map((p) => p.name).join(', ') : 'Belum ada rekan yang dipilih';
 });
 
@@ -285,7 +312,12 @@ const sheet = ref<null | 'filter' | 'dipilih' | 'menu'>(null);
 const panel = ref(false);
 const answered = computed(() => props.saya.items.filter((i) => i.status !== 'unanswered').length);
 function statusOf(i: Saya['items'][number]) {
-  if (i.no === props.no) return { text: 'Sedang diisi', pill: 'pill pill-brand' };
+  if (i.no === props.no) {
+    if (sel.value.length) return { text: `${sel.value.length} rekan`, pill: 'pill pill-brand' };
+    if (none.value) return { text: 'Tidak ada', pill: 'pill pill-brand' };
+    if (hiddenPrev.value) return { text: `${item.value!.count} rekan`, pill: 'pill pill-brand' };
+    return { text: 'Sedang diisi', pill: 'pill pill-brand' };
+  }
   if (i.status === 'picked') return { text: `${i.count} rekan`, pill: 'pill pill-neutral' };
   if (i.status === 'none') return { text: 'Tidak ada', pill: 'pill pill-neutral' };
   return { text: 'Belum', pill: 'pill pill-warn' };
@@ -296,7 +328,7 @@ async function go(path: string) {
 }
 const toNo = (n: number) => go(`/isi/pertanyaan/${n}`);
 const kembali = () => (props.no > 1 ? toNo(props.no - 1) : go('/isi'));
-const lanjut = () => (props.no < total.value ? toNo(props.no + 1) : go('/isi/periksa'));
+const lanjut = () => (dariPeriksa.value || props.no >= total.value ? go('/isi/periksa') : toNo(props.no + 1));
 async function keluar(kind: 'dulu' | 'perangkat') {
   sheet.value = null;
   if (!(await flush())) return;
@@ -353,7 +385,7 @@ onBeforeUnmount(() => {
           </span>
           <RouterLink to="/isi/data-saya" class="btn btn-ghost btn-sm" style="min-height: 40px">Data saya</RouterLink>
           <button type="button" class="btn btn-secondary btn-sm" style="min-height: 40px" @click="keluar('perangkat')">
-            <i class="ri-logout-box-r-line" aria-hidden="true"></i>Selesai dan keluar dari perangkat ini
+            <i class="ri-logout-box-r-line" aria-hidden="true"></i>Keluar dari perangkat ini
           </button>
         </div>
       </div>
@@ -489,7 +521,10 @@ onBeforeUnmount(() => {
                 </tbody>
               </table>
             </div>
-            <p v-if="terpotong" class="b3 muted" style="margin: 0">Menampilkan {{ res!.items.length }} dari {{ res!.total }} orang. Ketik nama lebih lengkap untuk mempersempit.</p>
+            <div v-if="terpotong" class="flex flex-col items-start gap-2">
+            <p class="b3 muted" style="margin: 0">Menampilkan {{ res!.items.length }} dari {{ res!.total }} orang.</p>
+            <button type="button" class="btn btn-secondary btn-sm r-tap" :aria-busy="lagiBusy" @click="tampilkanLagi">{{ lagiBusy ? 'Memuat…' : 'Tampilkan lagi' }}</button>
+          </div>
             <div v-if="kosong" class="section flex flex-col gap-2 items-start" style="padding: 20px">
               <p class="b2s" style="margin: 0">{{ qTampil ? `Tidak ada rekan dengan nama “${qTampil}”` : 'Tidak ada rekan dengan filter ini' }}</p>
               <div v-if="res?.suggestions.length" class="flex flex-wrap items-center gap-2">
@@ -520,7 +555,7 @@ onBeforeUnmount(() => {
           >
             <button type="button" class="btn btn-secondary" @click="kembali"><i class="ri-arrow-left-s-line" aria-hidden="true"></i>{{ no > 1 ? 'Pertanyaan sebelumnya' : 'Kembali' }}</button>
             <button type="button" class="btn btn-primary" @click="lanjut">
-              {{ no < total ? 'Pertanyaan berikutnya' : 'Periksa dan kirim' }}<i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+              {{ dariPeriksa ? 'Kembali ke periksa' : no < total ? 'Pertanyaan berikutnya' : 'Periksa dan kirim' }}<i class="ri-arrow-right-s-line" aria-hidden="true"></i>
             </button>
           </div>
         </section>
@@ -633,7 +668,10 @@ onBeforeUnmount(() => {
               </span>
             </label>
           </div>
-          <p v-if="terpotong" class="b3 muted" style="margin: 0">Menampilkan {{ res!.items.length }} dari {{ res!.total }} orang. Ketik nama lebih lengkap untuk mempersempit.</p>
+          <div v-if="terpotong" class="flex flex-col items-start gap-2">
+            <p class="b3 muted" style="margin: 0">Menampilkan {{ res!.items.length }} dari {{ res!.total }} orang.</p>
+            <button type="button" class="btn btn-secondary btn-sm r-tap" :aria-busy="lagiBusy" @click="tampilkanLagi">{{ lagiBusy ? 'Memuat…' : 'Tampilkan lagi' }}</button>
+          </div>
           <div v-if="kosong" class="section flex flex-col gap-2 items-start" style="padding: 16px">
             <p class="r-b1s" style="margin: 0">{{ qTampil ? `Tidak ada rekan dengan nama “${qTampil}”` : 'Tidak ada rekan dengan filter ini' }}</p>
             <template v-if="res?.suggestions.length">
@@ -664,7 +702,8 @@ onBeforeUnmount(() => {
       <footer class="flex gap-2" style="flex: none; padding: 8px 20px 16px; background: var(--bg-light)">
         <button type="button" class="btn btn-secondary r-big" style="flex: 1" @click="kembali"><i class="ri-arrow-left-s-line" aria-hidden="true"></i>Kembali</button>
         <button type="button" class="btn btn-primary r-big" style="flex: 2" @click="lanjut">
-          <template v-if="no < total">Lanjut<i class="ri-arrow-right-s-line" aria-hidden="true"></i></template>
+          <template v-if="dariPeriksa">Kembali ke periksa</template>
+          <template v-else-if="no < total">Lanjut<i class="ri-arrow-right-s-line" aria-hidden="true"></i></template>
           <template v-else>Periksa dan kirim</template>
         </button>
       </footer>

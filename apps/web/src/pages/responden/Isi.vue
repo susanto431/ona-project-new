@@ -22,6 +22,9 @@ const router = useRouter();
 const { saya, error, noSession, load } = useSaya();
 const keluarState = ref<null | 'dulu' | 'perangkat' | 'bukan'>(null);
 const keluarNo = ref(1);
+/** Sesi lewat akun (username + kata sandi), bukan tautan pribadi. Disimpan saat keluar karena data responden dikosongkan. */
+const keluarAkun = ref(false);
+const akun = computed(() => saya.value?.channel === 'account' || !!saya.value?.account);
 
 const parts = computed(() => {
   const l = route.params.langkah;
@@ -81,6 +84,7 @@ function onSent() {
 // ---- keluar
 const keluarBusy = ref(false);
 async function keluar(kind: 'dulu' | 'perangkat') {
+  if (saya.value) keluarAkun.value = akun.value;
   keluarNo.value = qNo.value || lanjutNo.value || 1;
   if (kind === 'perangkat') {
     if (keluarBusy.value) return;
@@ -130,6 +134,7 @@ async function simpanSandi() {
     await post('/r/ganti-sandi', { password: baru.value });
     baru.value = '';
     await load();
+    useToast().show('Kata sandi tersimpan');
   } catch (e) {
     gsErr.value = (e as Error).message;
   } finally {
@@ -140,6 +145,10 @@ async function simpanSandi() {
 // ---- menolak → berubah pikiran
 const ubahPikiran = () => router.push('/isi/persetujuan');
 const pLogin = typeof localStorage !== 'undefined' ? localStorage.getItem('ona_p') : null;
+const masukLagi = computed(() => (pLogin ? `/isi/masuk?p=${encodeURIComponent(pLogin)}` : '/isi/masuk'));
+/** Tanggal pengisian ditutup: closedAt (ditutup manual/tercatat), endsAt bila tutup sesuai jadwal. */
+const tglTutup = computed(() => saya.value?.wave.closedAt ?? saya.value?.wave.endsAt ?? null);
+const layarKecil = typeof window !== 'undefined' ? window.matchMedia('(max-width: 1023px)').matches : true;
 </script>
 
 <template>
@@ -162,7 +171,7 @@ const pLogin = typeof localStorage !== 'undefined' ? localStorage.getItem('ona_p
       icon="ri-checkbox-circle-line"
       tone="good"
       title="Jawaban Anda aman"
-      :text="`Anda berhenti di pertanyaan ${keluarNo} dari ${s.items.length}. Buka lagi tautan pribadi Anda kapan saja${s.wave.endsAt ? ` sampai ${tanggalPanjang(s.wave.endsAt)}` : ''}.`"
+      :text="`Anda berhenti di pertanyaan ${keluarNo} dari ${s.items.length}. ${keluarAkun ? 'Masuk lagi dengan username dan kata sandi Anda' : 'Buka lagi tautan pribadi Anda'} kapan saja${s.wave.endsAt ? ` sampai ${tanggalPanjang(s.wave.endsAt)}` : ''}.`"
     />
     <InfoLayar
       v-else-if="keluarState === 'bukan'"
@@ -175,9 +184,14 @@ const pLogin = typeof localStorage !== 'undefined' ? localStorage.getItem('ona_p
       v-else
       icon="ri-logout-box-r-line"
       title="Anda sudah keluar dari perangkat ini"
-      text="Jawaban tetap tersimpan. Untuk melanjutkan atau mengubahnya, buka lagi tautan pribadi Anda di perangkat mana pun. Anda boleh menutup halaman ini."
+      :text="
+        keluarAkun
+          ? 'Jawaban tetap tersimpan. Untuk melanjutkan atau mengubahnya, masuk lagi dengan username dan kata sandi Anda di perangkat mana pun. Anda boleh menutup halaman ini.'
+          : 'Jawaban tetap tersimpan. Untuk melanjutkan atau mengubahnya, buka lagi tautan pribadi Anda di perangkat mana pun. Anda boleh menutup halaman ini.'
+      "
     />
-    <p v-if="keluarState !== 'bukan'" class="b2 muted">Tautan hilang? Minta tautan baru ke admin perusahaan.</p>
+    <p v-if="keluarState !== 'bukan' && !keluarAkun" class="b2 muted">Tautan hilang? Minta tautan baru ke admin perusahaan.</p>
+    <RouterLink v-if="keluarState === 'perangkat' && keluarAkun" :to="masukLagi" class="btn btn-primary r-big r-full" @click="keluarState = null">Masuk lagi dengan username</RouterLink>
     <template v-if="keluarState === 'dulu'" #kaki>
       <button type="button" class="btn btn-primary r-big r-full" @click="lanjutMengisi">Lanjut mengisi sekarang</button>
       <button type="button" class="btn btn-ghost r-tap" @click="keluar('perangkat')">{{ keluarBusy ? 'Memproses…' : 'Keluar dari perangkat ini' }}</button>
@@ -192,7 +206,7 @@ const pLogin = typeof localStorage !== 'undefined' ? localStorage.getItem('ona_p
       :text="
         s.wave.status === 'scheduled' || s.wave.status === 'draft'
           ? `Pengisian dibuka${s.wave.startsAt ? ` ${tanggalPanjang(s.wave.startsAt)}` : ' sesuai jadwal dari admin'}. Buka lagi tautan ini mulai saat itu.`
-          : `Pengisian ditutup${s.wave.endsAt ? ` ${tanggalPanjang(s.wave.endsAt)}` : ''}. Jawaban tidak bisa diisi atau diubah lagi. Terima kasih atas waktu Anda.`
+          : `Pengisian ditutup${tglTutup ? ` ${tanggalPanjang(tglTutup)}` : ''}. Jawaban tidak bisa diisi atau diubah lagi. Terima kasih atas waktu Anda.`
       "
     />
     <p v-if="s.admin" class="b2 muted">Ada pertanyaan? Hubungi {{ s.admin.name }}, admin perusahaan{{ s.admin.department ? ` (${s.admin.department})` : '' }}.</p>
@@ -276,10 +290,11 @@ const pLogin = typeof localStorage !== 'undefined' ? localStorage.getItem('ona_p
       </h2>
       <p class="b2">{{ s.privacy }}</p>
     </section>
-    <p class="b2 muted">Ini bukan penilaian kinerja. Tautan ini khusus untuk Anda.</p>
+    <p class="b2 muted">Ini bukan penilaian kinerja.{{ akun ? '' : ' Tautan ini khusus untuk Anda.' }}</p>
     <template #kaki>
       <RouterLink to="/isi/persetujuan" class="btn btn-primary r-big r-full">Mulai</RouterLink>
-      <button type="button" class="btn btn-ghost r-tap" @click="bukanSaya">Saya bukan {{ s.fullName }}</button>
+      <button v-if="!akun" type="button" class="btn btn-ghost r-tap" @click="bukanSaya">Saya bukan {{ s.fullName }}</button>
+      <button v-else type="button" class="btn btn-ghost r-tap" @click="keluar('perangkat')">Keluar dari perangkat ini</button>
     </template>
   </RespFrame>
 
@@ -323,13 +338,13 @@ const pLogin = typeof localStorage !== 'undefined' ? localStorage.getItem('ona_p
     <div class="section flex flex-col gap-3" style="padding: 16px">
       <p class="b2 flex gap-3 items-start">
         <i class="ri-edit-line" aria-hidden="true" style="font-size: 20px; color: var(--action); flex: none"></i>
-        Ingin mengubah? Buka lagi tautan yang sama{{ s.wave.endsAt ? ` sampai ${tanggalPanjang(s.wave.endsAt)}` : '' }}.
+        Ingin mengubah? {{ akun ? 'Masuk lagi dengan username Anda' : 'Buka lagi tautan yang sama' }}{{ s.wave.endsAt ? ` sampai ${tanggalPanjang(s.wave.endsAt)}` : '' }}.
       </p>
       <p class="b2 flex gap-3 items-start">
         <i class="ri-shield-check-line" aria-hidden="true" style="font-size: 20px; color: var(--action); flex: none"></i>{{ s.privacy }}
       </p>
     </div>
-    <p class="b2 muted">Memakai ponsel bersama? Keluar dari perangkat ini.</p>
+    <p v-if="layarKecil" class="b2 muted">Memakai ponsel bersama? Keluar dari perangkat ini.</p>
     <template #kaki>
       <button type="button" class="btn btn-primary r-big r-full" :aria-busy="keluarBusy" @click="keluar('perangkat')">
         <i class="ri-logout-box-r-line" aria-hidden="true"></i>{{ keluarBusy ? 'Memproses…' : 'Keluar dari perangkat ini' }}

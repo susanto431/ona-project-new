@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /** B2 · lembar persetujuan peserta (3 butir + detail dilipat + centang terpisah) dan B2b · konfirmasi tidak ikut. */
 import { ref } from 'vue';
-import { post } from '@/lib/api';
+import { ApiError, post } from '@/lib/api';
 import RespFrame from './RespFrame.vue';
 import Lembar from './Lembar.vue';
 import { tanggalPanjang } from './fmt';
-import type { Saya } from './saya';
+import { useSaya, type Saya } from './saya';
 
 const props = defineProps<{ saya: Saya }>();
 const emit = defineEmits<{ done: [s: Saya] }>();
@@ -34,8 +34,13 @@ async function kirim(agree: boolean) {
     tolakOpen.value = false;
     emit('done', s);
   } catch (e) {
-    err.value = (e as Error).message;
     tolakOpen.value = false;
+    // Pengumpulan ditutup/belum dibuka atau sesi berakhir → muat ulang; layar induk pindah ke layar yang sesuai.
+    if (e instanceof ApiError && (e.status === 401 || ['closed', 'not_open'].includes(e.code))) {
+      await useSaya().load();
+      return;
+    }
+    err.value = (e as Error).message;
   } finally {
     busy.value = false;
   }

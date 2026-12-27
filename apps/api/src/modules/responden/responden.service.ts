@@ -69,6 +69,12 @@ const deviceOf = (ua: string) => (/Mobi|Android|iPhone|iPad|iPod/i.test(ua) ? 'm
 const norm = (s: string) => s.toLowerCase();
 const loose = (s: string) => s.toLowerCase().replace(/y/g, 'i');
 
+/** Waktu pengisian ditutup: closedAt bila ditutup manual/tercatat; endsAt bila tutup sesuai jadwal. */
+function closedAtOf(w: Wave): Date | null {
+  if (w.status !== 'closed') return null;
+  return w.closedAt ?? w.endsAt ?? null;
+}
+
 @Injectable()
 export class RespondenService {
   constructor(
@@ -201,9 +207,9 @@ export class RespondenService {
     const company = await this.waves.company(t.companyId);
     const admin = await this.adminContact(t.companyId);
     const [r] = await this.db.select().from(respondents).where(and(eq(respondents.id, t.respondentId), eq(respondents.companyId, t.companyId))).limit(1);
-    if (!t.isActive || !r) return { state: 'replaced' as const, companyName: company.name, admin, channel: r?.channel ?? null };
+    if (!t.isActive || !r) return { state: 'replaced' as const, reason: r ? ('diganti' as const) : undefined, companyName: company.name, admin, channel: r?.channel ?? null };
     const w = await this.waves.byId(r.companyId, r.waveId);
-    const base = { companyName: company.name, admin, startsAt: w.startsAt, endsAt: w.endsAt };
+    const base = { companyName: company.name, admin, startsAt: w.startsAt, endsAt: w.endsAt, closedAt: closedAtOf(w) };
     if (w.status === 'draft' || w.status === 'scheduled') return { state: 'not_open' as const, ...base };
     if (w.status !== 'running') return { state: 'closed' as const, ...base };
 
@@ -408,7 +414,7 @@ export class RespondenService {
       department: e?.department ?? null,
       branch: e?.branch ?? null,
       companyName: company.name,
-      wave: { name: w.name, status: w.status, startsAt: w.startsAt, endsAt: w.endsAt },
+      wave: { name: w.name, status: w.status, startsAt: w.startsAt, endsAt: w.endsAt, closedAt: closedAtOf(w) },
       estimatedMinutes: q?.estimatedMinutes ?? 12,
       itemCount: items.length,
       pickLimit: w.pickLimit,
@@ -538,7 +544,7 @@ export class RespondenService {
 
   async search(
     ctx: RespondentCtx,
-    qy: { q?: string; divisi?: string; departemen?: string; posisi?: string; cabang?: string; preset?: 'divisi' | 'cabang' },
+    qy: { q?: string; divisi?: string; departemen?: string; posisi?: string; cabang?: string; preset?: 'divisi' | 'cabang'; mulai?: number },
   ) {
     const ok = await this.rl.hit(`rekan:${ctx.respondentId}`, 240, 60);
     if (!ok) throw tooMany('Terlalu banyak pencarian. Tunggu sebentar, lalu coba lagi.');
@@ -559,7 +565,8 @@ export class RespondenService {
     if (!found.length && words.length) {
       suggestions = base.filter((e) => this.matches(e, words, loose)).slice(0, 3).map((e) => this.pub(e));
     }
-    return { items: found.slice(0, SEARCH_MAX).map((e) => this.pub(e)), total: found.length, tooShort: false, suggestions };
+    const from = qy.mulai ?? 0;
+    return { items: found.slice(from, from + SEARCH_MAX).map((e) => this.pub(e)), total: found.length, from, tooShort: false, suggestions };
   }
 
   async filters(ctx: RespondentCtx, f: { divisi?: string; departemen?: string; posisi?: string; cabang?: string }) {

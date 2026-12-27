@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** Tata letak halaman masuk (B6): panel merek di kiri, formulir di kanan. Di ponsel panel merek di atas dan ringkas. */
+const tahun = new Date().getFullYear();
 </script>
 
 <template>
@@ -24,7 +25,7 @@
           <div class="a-garis" style="width: 90%; opacity: 0.3"></div>
         </div>
       </div>
-      <p class="a-kecil">© 2027 ONA · Analisis jaringan organisasi</p>
+      <p class="a-kecil">© {{ tahun }} ONA · Analisis jaringan organisasi</p>
     </section>
     <main id="konten" class="a-main">
       <div class="a-form">

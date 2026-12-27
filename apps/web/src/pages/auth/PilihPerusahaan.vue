@@ -5,7 +5,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { useAuth, type Choice } from '@/stores/auth';
 import { ROLE_LABEL, fmtDateShort } from '@/lib/format';
 import AuthLayout from './_komponen/AuthLayout.vue';
-import { lanjutAman } from './_komponen/arah';
+import { beranda, lanjutAman } from './_komponen/arah';
 
 const auth = useAuth();
 const route = useRoute();
@@ -43,7 +43,7 @@ async function buka() {
   busy.value = true;
   try {
     const me = await auth.select(c.companyId, c.role);
-    await router.push(lanjut.value ?? me.home ?? '/');
+    await router.push(lanjut.value ?? (await beranda(me)) ?? '/');
   } catch (e) {
     err.value = (e as Error).message;
   } finally {
@@ -76,7 +76,7 @@ async function buka() {
         <span class="flex flex-col gap-1" style="flex: 1; min-width: 0">
           <span class="b2s">{{ c.companyName }}</span>
           <span class="b3 muted">{{ info(c) }}</span>
-          <span v-if="c.needsMfa" class="pill pill-info" style="align-self: flex-start"><i class="ri-shield-keyhole-line" aria-hidden="true"></i>Perlu verifikasi dua langkah</span>
+          <span v-if="c.needsMfa" class="pill pill-info" style="align-self: flex-start"><i class="ri-shield-keyhole-line" aria-hidden="true"></i>Dilindungi verifikasi dua langkah</span>
         </span>
         <i v-if="pilih === key(c)" class="ri-checkbox-circle-fill" aria-hidden="true" style="font-size: 20px; color: var(--action)"></i>
       </button>
