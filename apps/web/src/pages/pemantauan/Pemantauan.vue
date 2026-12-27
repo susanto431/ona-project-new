@@ -115,7 +115,7 @@ const infoIsi = computed(() => {
     selesai: [
       'Tingkat selesai',
       `Orang yang sudah menjawab keenam pertanyaan dan menekan Kirim, dibagi ${n.diundang} orang yang diundang. "Tidak ada yang sesuai" dihitung sudah dijawab.`,
-      `Baik: ${r.ambang.total}% atau lebih. Perlu perhatian: ${r.ambang.total - 20}–${r.ambang.total - 1}%. Alert: di bawah ${r.ambang.total - 20}%. Pembandingnya ambang tutup perusahaan.`,
+      `Baik: ${r.ambang.total}% atau lebih. Perlu perhatian: ${r.ambang.total - 20}–${r.ambang.total - 1}%. Perlu perhatian segera: di bawah ${r.ambang.total - 20}%. Pembandingnya ambang tutup perusahaan.`,
     ],
     belumSelesai: [
       'Belum selesai',
@@ -436,7 +436,7 @@ const grafikAria = computed(() => {
           <div class="table-scroll">
             <table class="t" style="min-width: 640px">
               <thead>
-                <tr><th scope="col" style="width: 28%">Angka</th><th scope="col">Baik (hijau)</th><th scope="col">Perlu perhatian (kuning)</th><th scope="col">Alert (merah muda)</th></tr>
+                <tr><th scope="col" style="width: 28%">Angka</th><th scope="col">Baik (hijau)</th><th scope="col">Perlu perhatian (kuning)</th><th scope="col">Perlu perhatian segera (merah muda)</th></tr>
               </thead>
               <tbody>
                 <tr><th scope="row" class="b2">Tingkat selesai total</th><td>{{ rk.ambang.total }}% atau lebih</td><td>{{ rk.ambang.total - 20 }}–{{ rk.ambang.total - 1 }}%</td><td>Di bawah {{ rk.ambang.total - 20 }}%</td></tr>

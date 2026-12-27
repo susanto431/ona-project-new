@@ -148,7 +148,7 @@ export const KANAL: Record<Kanal, { ikon: string; label: string }> = {
 
 export const PILL_TINGKAT: Record<Tingkat, string> = { baik: 'pill-good', perhatian: 'pill-warn', alert: 'pill-alert' };
 export const KPI_TINGKAT: Record<Tingkat, string> = { baik: 'kpi-good', perhatian: 'kpi-warn', alert: 'kpi-alert' };
-export const LABEL_TINGKAT: Record<Tingkat, string> = { baik: 'Baik', perhatian: 'Perlu perhatian', alert: 'Alert' };
+export const LABEL_TINGKAT: Record<Tingkat, string> = { baik: 'Baik', perhatian: 'Perlu perhatian', alert: 'Perlu perhatian segera' };
 export const IKON_TINGKAT: Record<Tingkat, string> = { baik: 'ri-checkbox-circle-line', perhatian: 'ri-error-warning-line', alert: 'ri-alert-line' };
 
 export function labelStatus(b: { status: StatusOrang; langkah: number; selesaiPada: string | null }) {
