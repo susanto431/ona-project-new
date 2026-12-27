@@ -19,6 +19,7 @@ import {
   userRoles,
   users,
   type QuestionItem,
+  declineReasons,
 } from '../../db/schema';
 import type { RespondentCtx } from '../../common/auth/context';
 import { SessionService } from '../../common/auth/session.service';
@@ -459,7 +460,6 @@ export class RespondenService {
       textHash: sha256(CONSENT_TEXT.join('\n')),
       agreed: dto.agree,
       researchOptIn: dto.agree ? !!dto.researchOptIn : false,
-      declineReason: dto.agree ? null : (dto.alasan ?? null), // wajib saat tidak ikut (divalidasi di controller)
       ip: req.ip ?? null,
       userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
     });
@@ -475,6 +475,8 @@ export class RespondenService {
       await this.db.delete(answerItems).where(and(eq(answerItems.respondentId, r.id), eq(answerItems.companyId, ctx.companyId)));
       await this.db.update(respondents).set({ status: 'declined', stepsDone: 0, submittedAt: null }).where(eq(respondents.id, r.id));
       await this.audit.log(ctx, 'tidak_ikut', { type: 'respondent', id: r.id, actorLabel: 'Responden' });
+      // Alasan disimpan terpisah, tanpa id responden dan tanpa waktu (US-62: tidak dikaitkan dengan nama).
+      if (dto.alasan) await this.db.insert(declineReasons).values({ companyId: ctx.companyId, waveId: r.waveId, reason: dto.alasan });
     }
     return this.me(ctx);
   }

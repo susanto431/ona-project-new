@@ -18,6 +18,15 @@ const coba = ref(false);
 const tolakOpen = ref(false);
 const alasan = ref('');
 const alasanErr = ref('');
+// US-62: pilihan cepat mengisi kolom dan masih bisa diubah.
+const PILIHAN_CEPAT = ['Baru bekerja', 'Sedang cuti', 'Tidak punya waktu', 'Khawatir soal privasi', 'Lainnya'];
+function pilihCepat(p: string) {
+  alasan.value = p === 'Lainnya' ? '' : p;
+  alasanErr.value = '';
+  const el = document.getElementById('b2-alasan') as HTMLTextAreaElement | null;
+  el?.focus();
+  if (el && p !== 'Lainnya') el.setSelectionRange(el.value.length, el.value.length);
+}
 const busy = ref(false);
 const err = ref('');
 const dok = ref<'privasi' | 'syarat' | null>(null);
@@ -166,6 +175,19 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
     </p>
     <div class="flex flex-col gap-1">
       <label class="label" for="b2-alasan">Alasan tidak ikut <span aria-hidden="true">*</span></label>
+      <div class="flex flex-wrap gap-2" role="group" aria-label="Pilihan cepat alasan" style="margin-bottom: 4px">
+        <button
+          v-for="p in PILIHAN_CEPAT"
+          :key="p"
+          type="button"
+          class="btn btn-secondary btn-sm"
+          style="min-height: 44px"
+          :aria-pressed="alasan === p"
+          @click="pilihCepat(p)"
+        >
+          {{ p }}
+        </button>
+      </div>
       <textarea
         id="b2-alasan"
         v-model="alasan"
@@ -178,7 +200,7 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
         :aria-describedby="alasanErr ? 'b2-alasan-err b2-alasan-ket' : 'b2-alasan-ket'"
       ></textarea>
       <p v-if="alasanErr" id="b2-alasan-err" class="error-text r-p0">{{ alasanErr }}</p>
-      <p id="b2-alasan-ket" class="b3 muted r-p0">Hanya dibaca tim analis untuk memahami hasil survei. Admin dan atasan tidak melihatnya.</p>
+      <p id="b2-alasan-ket" class="b3 muted r-p0">Alasan tidak dikaitkan dengan nama Anda dan tidak dilihat admin. Tim analis hanya membaca daftar alasan tanpa nama.</p>
     </div>
     <div class="flex flex-col gap-2">
       <button type="button" class="btn btn-primary r-big" @click="kirim(false)">{{ busy ? 'Menyimpan…' : 'Ya, saya tidak ikut' }}</button>

@@ -258,8 +258,6 @@ export const consents = pgTable(
     textHash: text('text_hash').notNull(),
     agreed: boolean('agreed').notNull(),
     researchOptIn: boolean('research_opt_in').notNull().default(false),
-    /** Alasan tidak ikut (opsional, teks bebas). Hanya untuk tim analis/HR manager; tidak pernah ditampilkan ke admin atau kepala unit. */
-    declineReason: text('decline_reason'),
     withdrawnAt: ts('withdrawn_at'),
     ip: text('ip'),
     userAgent: text('user_agent'),
@@ -337,6 +335,21 @@ export const outbox = pgTable('outbox', {
   createdAt: createdAt(),
   sentAt: ts('sent_at'),
 });
+
+/**
+ * Alasan tidak ikut (US-62): disimpan TANPA tautan ke responden, pegawai, akun, atau sesi, dan tanpa waktu
+ * (agar tidak bisa dicocokkan dengan riwayat). Tim analis membaca daftar tanpa nama; admin hanya melihat jumlah.
+ */
+export const declineReasons = pgTable(
+  'decline_reasons',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id),
+    waveId: uuid('wave_id').notNull().references(() => waves.id),
+    reason: text('reason').notNull(),
+  },
+  (t) => [index('decline_reasons_wave_idx').on(t.waveId)],
+);
 
 export const auditLogs = pgTable(
   'audit_logs',

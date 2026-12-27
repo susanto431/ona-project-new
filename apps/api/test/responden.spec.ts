@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { issueTokenFor, testApp, type TestApp } from './helpers';
 import { AccessService } from '../src/common/access.service';
 import * as bcrypt from 'bcryptjs';
-import { answerItems, consents, employees, patternLogs, picks, respondentAccounts, respondents, waves } from '../src/db/schema';
+import { answerItems, consents, declineReasons, employees, patternLogs, picks, respondentAccounts, respondents, waves } from '../src/db/schema';
 
 const UA_HP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148';
 const CODES = ['KOL-1', 'KOL-2', 'INF-1', 'INF-2', 'DUK-1', 'DUK-2'];
@@ -269,12 +269,12 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     await a.post('/api/r/persetujuan').send({ agree: false }).expect(400);
     await a.post('/api/r/persetujuan').send({ agree: false, alasan: '   ' }).expect(400);
     await a.post('/api/r/persetujuan').send({ agree: false, alasan: '  Baru bekerja 1 minggu  ' }).expect(200);
+    // Tersimpan tanpa tautan ke responden: tabel tidak punya kolom responden/pegawai/waktu
+    const rows = await t.db.select().from(declineReasons);
+    expect(rows.map((x) => x.reason)).toContain('Baru bekerja 1 minggu');
+    expect(Object.keys(rows[0]).sort()).toEqual(['companyId', 'id', 'reason', 'waveId']);
     const [c] = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
-    expect(c.declineReason).toBe('Baru bekerja 1 minggu');
-    // Setuju tidak pernah menyimpan alasan
-    await a.post('/api/r/persetujuan').send({ agree: true, researchOptIn: false }).expect(200);
-    const rows = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
-    expect(rows.filter((x) => x.agreed).every((x) => x.declineReason === null)).toBe(true);
+    expect(JSON.stringify(c)).not.toContain('Baru bekerja');
   });
 
   it('tarik persetujuan menghapus jawaban, status declined', async () => {
