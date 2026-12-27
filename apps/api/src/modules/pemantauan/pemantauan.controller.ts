@@ -61,6 +61,8 @@ const KontakDto = z
       })
       .optional(),
     kirimUlang: z.boolean().optional(),
+    /** Tetap simpan walau nomor juga tercatat untuk pegawai lain. */
+    nomorSamaDisetujui: z.boolean().optional(),
   })
   .refine((v) => v.email !== undefined || v.whatsapp !== undefined, { message: 'Isi kontak yang baru.', path: ['whatsapp'] });
 

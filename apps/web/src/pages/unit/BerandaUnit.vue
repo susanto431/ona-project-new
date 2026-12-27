@@ -12,7 +12,7 @@ import { KPI_TINGKAT, IKON_TINGKAT, LABEL_TINGKAT, PILL_TINGKAT, hariTglPendek, 
 type Unit = {
   unit: string;
   perusahaan: string;
-  gelombang: { status: string; mulai: string | null; tutup: string | null; sisaHari: number };
+  gelombang: { status: string; mulai: string | null; tutup: string | null; ditutupPada?: string | null; sisaHari: number };
   ambang: number;
   admin: string | null;
   pengingatBerikutnya: string | null;
@@ -36,6 +36,13 @@ const tingkat = computed<Tingkat>(() => {
 });
 const sisaTeks = computed(() => (!u.value ? '' : u.value.gelombang.sisaHari > 0 ? `${u.value.gelombang.sisaHari} hari lagi` : 'hari terakhir'));
 const berjalan = computed(() => u.value?.gelombang.status === 'running');
+// Ditutup manual: tampilkan waktu tutup sebenarnya (waves.closedAt), bukan jadwal.
+const ditutupTeks = computed(() => {
+  const g = u.value?.gelombang;
+  if (!g || g.status !== 'closed') return '';
+  const t = g.ditutupPada ?? g.tutup;
+  return t ? `Ditutup ${tglPanjang(t)} pukul ${jam(t)} WIB.` : 'Pengumpulan sudah ditutup.';
+});
 const keadaanTeks = computed(() => {
   const k = u.value?.keadaan;
   if (!k) return 'Angka pertama tampil setelah pukul 18.00 pada hari pertama pengumpulan · diperbarui sekali sehari pukul 18.00';
@@ -119,7 +126,7 @@ const grafikAria = computed(() => {
       <!-- Unit terlalu kecil -->
       <div v-if="u.terlaluKecil" class="card flex flex-col gap-2">
         <span class="b2s flex items-center gap-2"><i class="ri-eye-off-line" aria-hidden="true" style="font-size: 20px"></i>Unit terlalu kecil untuk ditampilkan</span>
-        <span class="b2">Persentase tidak ditampilkan agar tidak bisa ditebak siapa yang sudah mengisi. Pesan ajakan tetap bisa Anda salin.</span>
+        <span class="b2">Persentase tidak ditampilkan agar tidak bisa ditebak siapa yang sudah mengisi.<template v-if="berjalan"> Pesan ajakan tetap bisa Anda salin.</template></span>
       </div>
 
       <!-- 1. Banner tindakan -->
@@ -141,7 +148,9 @@ const grafikAria = computed(() => {
           {{
             berjalan
               ? 'Angka pertama tampil setelah pukul 18.00 hari ini. Sementara itu, Anda bisa menyalin pesan ajakan untuk tim.'
-              : u.gelombang.mulai
+              : ditutupTeks
+                ? ditutupTeks
+                : u.gelombang.mulai
                 ? `Pengumpulan dimulai ${tglPanjang(u.gelombang.mulai)} pukul ${jam(u.gelombang.mulai)} WIB.`
                 : 'Jadwal pengumpulan belum ditetapkan admin perusahaan.'
           }}
@@ -165,7 +174,10 @@ const grafikAria = computed(() => {
           <div class="kpi flex flex-col gap-2" style="min-width: 0">
             <span class="b2s">Sisa waktu</span>
             <span class="h1 tnum">{{ berjalan ? (u.gelombang.sisaHari > 0 ? `${u.gelombang.sisaHari} hari` : 'Hari terakhir') : 'Ditutup' }}</span>
-            <p class="b2 m-0 tnum">Tutup {{ tglPanjang(u.gelombang.tutup) }} pukul {{ jam(u.gelombang.tutup) }} WIB.</p>
+            <p class="b2 m-0 tnum">
+              <template v-if="ditutupTeks">{{ ditutupTeks }}</template>
+              <template v-else>Tutup {{ tglPanjang(u.gelombang.tutup) }} pukul {{ jam(u.gelombang.tutup) }} WIB.</template>
+            </p>
             <button class="btn btn-ghost btn-sm self-start mt-auto" style="padding-left: 0; min-height: 44px" type="button" :aria-expanded="info === 'sisa'" aria-controls="panel-cara-membaca" @click="toggleInfo('sisa')">
               <i class="ri-information-line" aria-hidden="true"></i>Cara membaca
             </button>
@@ -174,7 +186,13 @@ const grafikAria = computed(() => {
             <span class="b2s">Pengingat sistem berikutnya</span>
             <span class="h1 tnum">{{ u.pengingatBerikutnya ? hariTglPendek(u.pengingatBerikutnya) : 'Tidak ada' }}</span>
             <p class="b2 m-0 tnum">
-              {{ u.pengingatBerikutnya ? `Pukul ${jam(u.pengingatBerikutnya)} WIB, email otomatis ke yang belum selesai.` : 'Tidak ada email otomatis terjadwal sebelum pengumpulan ditutup.' }}
+              {{
+                u.pengingatBerikutnya
+                  ? `Pukul ${jam(u.pengingatBerikutnya)} WIB, email otomatis ke yang belum selesai.`
+                  : u.gelombang.status === 'closed'
+                    ? 'Pengumpulan sudah ditutup.'
+                    : 'Tidak ada email otomatis terjadwal sebelum pengumpulan ditutup.'
+              }}
             </p>
             <button class="btn btn-ghost btn-sm self-start mt-auto" style="padding-left: 0; min-height: 44px" type="button" :aria-expanded="info === 'pengingat'" aria-controls="panel-cara-membaca" @click="toggleInfo('pengingat')">
               <i class="ri-information-line" aria-hidden="true"></i>Cara membaca
@@ -226,7 +244,7 @@ const grafikAria = computed(() => {
             </div>
             <p class="b3 muted m-0">Anda juga responden. Jawaban Anda tidak terlihat oleh admin atau atasan.</p>
           </section>
-          <section class="card flex flex-col gap-3" aria-labelledby="judul-ajak">
+          <section v-if="berjalan" class="card flex flex-col gap-3" aria-labelledby="judul-ajak">
             <h2 id="judul-ajak" class="h3">Pesan ajakan untuk tim</h2>
             <p class="b2 section m-0" style="white-space: pre-line">{{ u.pesanAjakan }}</p>
             <div class="flex flex-wrap items-center gap-3">

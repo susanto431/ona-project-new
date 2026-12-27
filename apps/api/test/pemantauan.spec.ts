@@ -33,7 +33,16 @@ describe('pemantauan C1–C3 (admin)', () => {
     expect(b.ambang).toMatchObject({ total: 80, unit: 70, perlu: 15, tingkat: 'perhatian' });
     expect(b.gelombang).toMatchObject({ status: 'running', hariKe: 8, totalHari: 15, sisaHari: 7 });
     expect(b.kanalBelumSelesai).toEqual({ email: 14, whatsapp: 23, akun: 6 });
-    expect(b.antreanWa).toMatchObject({ total: 23, ditandai: 21, belum: 2 });
+    // Seed menaruh pengingat terakhir pada hari kerja terakhir: di akhir pekan tidak ada yang "ditandai hari ini".
+    const wd = new Date(`${b.harian[7].hari}T00:00:00Z`).getUTCDay();
+    if (wd >= 1 && wd <= 5) expect(b.antreanWa).toMatchObject({ total: 23, ditandai: 21, belum: 2, belumAntre: 0, hariPengingat: true, akhirPekan: false });
+    else expect(b.antreanWa).toMatchObject({ total: 23, ditandai: 0, belum: 2, belumAntre: 21, hariPengingat: false, akhirPekan: true });
+    expect(b.antreanWa.pengingatTerakhir).toBeTruthy();
+    expect(b.emailTerakhir).toMatchObject({ mode: 'auto' });
+    // Satu sumber hitungan: daftar antrean = kartu ringkasan
+    const aq = await rina.get('/api/admin/pemantauan/antrean-wa').expect(200);
+    expect({ orang: aq.body.orang, ditandai: aq.body.ditandai, belum: aq.body.belum }).toEqual({ orang: b.antreanWa.total, ditandai: b.antreanWa.ditandai, belum: b.antreanWa.belum });
+    expect(b.pesanUmum).toContain('/isi/masuk?p=sinar-contoh');
     expect(b.otomatis.terakhir.email).toBe(14);
     expect(b.bisaKirim).toBe(true);
     expect(b.kesiapan).toBe('Untuk tim analis: belum siap dianalisis, karena total dan 2 divisi masih di bawah ambang.');
@@ -330,6 +339,75 @@ describe('kepala unit (C5)', () => {
   });
 });
 
+describe('uji persona: antrean WA, kiriman ganda, nomor sama', () => {
+  let t: TestApp;
+  let rina: Awaited<ReturnType<TestApp['login']>>;
+  beforeAll(async () => {
+    t = await testApp();
+    rina = await t.login('rina@sinarcontoh.example');
+  });
+  afterAll(async () => t?.close());
+
+  it('antrean WA: yang sudah selesai tidak dihitung; yang ditandai hari ini tidak diantrekan ulang', async () => {
+    const fitri = await rid(t, 'SC-0219');
+    const joko = await rid(t, 'SC-0231');
+    const [qf] = await t.db.select().from(dispatches).where(and(eq(dispatches.respondentId, fitri), eq(dispatches.status, 'queued')));
+    await rina.post(`/api/admin/pemantauan/antrean-wa/${qf.id}/tandai`).expect(200);
+    // Joko ditandai lalu selesai mengisi → keluar dari hitungan
+    const [qj] = await t.db.select().from(dispatches).where(and(eq(dispatches.respondentId, joko), eq(dispatches.status, 'queued')));
+    await rina.post(`/api/admin/pemantauan/antrean-wa/${qj.id}/tandai`).expect(200);
+    await t.db.update(respondents).set({ status: 'complete', submittedAt: new Date() }).where(eq(respondents.id, joko));
+    const r1 = (await rina.get('/api/admin/pemantauan/ringkasan').expect(200)).body;
+    expect(r1.kanalBelumSelesai.whatsapp).toBe(22);
+    expect(r1.antreanWa.total).toBe(22);
+    const a1 = (await rina.get('/api/admin/pemantauan/antrean-wa').expect(200)).body;
+    expect(a1.baris.some((x: { respondentId: string }) => x.respondentId === joko)).toBe(false);
+    const f1 = a1.baris.find((x: { respondentId: string }) => x.respondentId === fitri);
+    expect(f1.status).toBe('marked_sent');
+    expect(a1.ditandai).toBe(r1.antreanWa.ditandai);
+    expect(a1.ditandai + a1.belum + a1.belumAntre).toBe(r1.antreanWa.total);
+
+    const k = (await rina.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'semua' }).expect(200)).body;
+    expect(k.whatsappSudahHariIni).toBeGreaterThanOrEqual(1);
+    const fq = await t.db.select().from(dispatches).where(and(eq(dispatches.respondentId, fitri), eq(dispatches.status, 'queued')));
+    expect(fq).toHaveLength(0);
+    const a2 = (await rina.get('/api/admin/pemantauan/antrean-wa').expect(200)).body;
+    expect(a2.baris.find((x: { respondentId: string }) => x.respondentId === fitri).status).toBe('marked_sent');
+    const r2 = (await rina.get('/api/admin/pemantauan/ringkasan').expect(200)).body;
+    expect(r2.antreanWa.total).toBe(22);
+    expect(r2.antreanWa.ditandai + r2.antreanWa.belum).toBe(22);
+    expect(r2.antreanWa.belumAntre).toBe(0);
+    expect(r2.emailTerakhir.mode).toBe('manual');
+  });
+
+  it('perpanjang tidak mengirim email lagi ke yang baru menerima email pengingat (2 jam)', async () => {
+    const before = await outboxCount(t);
+    const w = (await rina.get('/api/admin/pemantauan/ringkasan').expect(200)).body.gelombang;
+    const baru = new Date(new Date(w.tutup).getTime() + 3 * 86400_000).toISOString();
+    const r = (await rina.post('/api/admin/pemantauan/perpanjang').send({ tutupBaru: baru, beriTahu: true }).expect(200)).body;
+    expect(r.pemberitahuan.email).toBe(0);
+    expect(r.pemberitahuan.emailBaruSaja).toBe(14);
+    expect(r.pemberitahuan.whatsappSudahHariIni).toBeGreaterThanOrEqual(1);
+    // hanya email ke analis
+    expect(await outboxCount(t)).toBe(before + 1);
+  });
+
+  it('nomor WhatsApp yang juga tercatat untuk pegawai lain: peringatan, boleh disimpan dengan konfirmasi', async () => {
+    const [lain] = await t.db.select({ nama: employees.name, wa: employees.whatsapp }).from(employees).where(eq(employees.code, 'SC-0231'));
+    const ayu = await rid(t, 'SC-0347');
+    const nomor = lain.wa!.replace(/\D/g, '').replace(/^0/, '+62');
+    const x = await rina.patch(`/api/admin/pemantauan/orang/${ayu}/kontak`).send({ whatsapp: nomor }).expect(409);
+    expect(x.body.code).toBe('nomor_sama');
+    expect(x.body.message).toMatch(/^Nomor ini juga tercatat untuk /);
+    expect(x.body.nama).toContain(lain.nama);
+    const [e0] = await t.db.select({ wa: employees.whatsapp }).from(employees).where(eq(employees.code, 'SC-0347'));
+    expect(e0.wa).not.toBe(lain.wa);
+    await rina.patch(`/api/admin/pemantauan/orang/${ayu}/kontak`).send({ whatsapp: nomor, nomorSamaDisetujui: true }).expect(200);
+    const [e1] = await t.db.select({ wa: employees.whatsapp }).from(employees).where(eq(employees.code, 'SC-0347'));
+    expect(e1.wa!.replace(/\D/g, '')).toBe(lain.wa!.replace(/\D/g, ''));
+  });
+});
+
 describe('cron dan tutup pengumpulan', () => {
   let t: TestApp;
   beforeAll(async () => {
@@ -393,5 +471,9 @@ describe('cron dan tutup pengumpulan', () => {
     const s = await rina.get('/api/admin/pemantauan/ringkasan').expect(200);
     expect(s.body.gelombang.status).toBe('closed');
     expect(s.body.otomatis.berikutnya).toBeNull();
+    expect(s.body.kesiapan).toBe('Untuk tim analis: siap dianalisis dengan catatan, karena total dan 2 divisi di bawah ambang. Hasil bagian itu bisa kurang mewakili.');
+    const budi = await t.login('budi@sinarcontoh.example');
+    const u = await budi.get('/api/unit/ringkasan').expect(200);
+    expect(new Date(u.body.gelombang.ditutupPada).getTime()).toBe(w.closedAt!.getTime());
   });
 });

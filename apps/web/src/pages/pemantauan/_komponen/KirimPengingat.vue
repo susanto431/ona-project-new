@@ -47,7 +47,7 @@ async function muatAntrean() {
   try {
     antrean.value = await get<Antrean>('/admin/pemantauan/antrean-wa');
   } catch {
-    antrean.value = { baris: [], ditandai: 0, belum: 0 };
+    antrean.value = { baris: [], orang: 0, ditandai: 0, belum: 0, belumAntre: 0 };
   }
 }
 async function muatAkun() {
@@ -108,10 +108,10 @@ const judul = computed(() =>
       : `Ingatkan ${hitung.value.n} orang yang belum selesai`,
 );
 
-/** Baris antrean WhatsApp yang relevan dengan penerima terpilih. */
+/** Baris antrean WhatsApp yang relevan dengan penerima terpilih (server hanya mengirim orang WhatsApp yang belum selesai). */
 const antreanSasaran = computed(() => {
   const rows = antrean.value?.baris ?? [];
-  if (sasaran.value === 'divisi') return rows.filter((r) => r.divisi === hitung.value.nama);
+  if (sasaran.value === 'divisi') return rows.filter((r) => r.divisiId === divisiId.value);
   if (sasaran.value === 'terpilih') {
     const ids = new Set(terpilihBelum.value.map((x) => x.id));
     return rows.filter((r) => ids.has(r.respondentId));
@@ -119,6 +119,19 @@ const antreanSasaran = computed(() => {
   return rows;
 });
 const waDitandai = computed(() => antreanSasaran.value.filter((r) => r.status === 'marked_sent').length);
+const waAntre = computed(() => antreanSasaran.value.filter((r) => r.status === 'queued').length);
+/** Satu sumber hitungan: penyebut = orang WhatsApp yang belum selesai pada sasaran ini (sama dengan judul bagian). */
+const waTeks = computed(() => {
+  const total = hitung.value.w;
+  if (!total) return '';
+  if (!waDitandai.value && !props.rk.antreanWa.hariPengingat) return waAntre.value ? `${waAntre.value} orang masih di antrean` : '';
+  return `${waDitandai.value} dari ${total} ditandai terkirim hari ini`;
+});
+const emailTerakhirTeks = computed(() => {
+  const e = props.rk.emailTerakhir;
+  if (!e) return '';
+  return `Kiriman email terakhir: ${kapan(e.waktu)} (${e.mode === 'manual' ? 'manual' : 'otomatis'}).`;
+});
 
 const akunTeks = computed(() => {
   const xs = akunNama.value;
@@ -248,11 +261,10 @@ const jamLabel = (j: string) => `${j.replace(':', '.')} WIB`;
     <template v-if="hasil">
       <div class="section flex flex-col gap-1" role="status">
         <span class="b2 tnum">{{ emailOn ? `${hasil.email} email terkirim.` : 'Email tidak dikirim.' }}</span>
-        <span class="b2 tnum"
-          >WhatsApp: {{ waDitandai }} dari {{ antreanSasaran.length }} ditandai terkirim<template v-if="antreanSasaran.length - waDitandai > 0"
-            >, {{ antreanSasaran.length - waDitandai }} belum.</template
-          ><template v-else>.</template></span
-        >
+        <span v-if="hitung.w" class="b2 tnum">
+          WhatsApp: {{ waDitandai }} dari {{ hitung.w }} ditandai terkirim hari ini{{ waAntre ? `, ${waAntre} di antrean belum dikirim.` : '.' }}
+          <template v-if="hasil.whatsappSudahHariIni"> {{ hasil.whatsappSudahHariIni }} orang sudah Anda ingatkan lewat WhatsApp hari ini, jadi tidak diantrekan ulang.</template>
+        </span>
         <span class="b2 tnum">{{ hasil.akun.length }} pemilik akun perlu Anda temui langsung.</span>
         <span class="b3s">Riwayat tercatat per orang.</span>
       </div>
@@ -343,16 +355,18 @@ const jamLabel = (j: string) => `${j.replace(':', '.')} WIB`;
           <input id="kirim-email" v-model="emailOn" type="checkbox" class="check" />
           <label for="kirim-email" class="b2">Kirim email pengingat sekarang</label>
         </div>
-        <p v-if="rk.otomatis.terakhir" class="b3 muted m-0">Email otomatis terakhir: {{ kapan(rk.otomatis.terakhir.waktu) }}.</p>
+        <p v-if="emailTerakhirTeks" class="b3 muted m-0">{{ emailTerakhirTeks }}</p>
       </section>
 
       <section class="section flex flex-col gap-2" aria-labelledby="ch-wa">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 id="ch-wa" class="b2s flex items-center gap-2"><i class="ri-whatsapp-line" aria-hidden="true" style="font-size: 20px"></i><span>Antrean WhatsApp · <span class="tnum">{{ hitung.w }}</span> orang</span></h3>
-          <span v-if="antreanSasaran.length" class="b2s tnum">{{ waDitandai }} dari {{ antreanSasaran.length }} ditandai terkirim hari ini</span>
+          <span v-if="waTeks" class="b2s tnum">{{ waTeks }}</span>
         </div>
         <p class="b3 muted m-0">Tombol membuka WhatsApp Anda dengan pesan dan tautan pribadi orang itu. Setelah terkirim, tekan "Tandai terkirim".</p>
-        <p v-if="hitung.w && antreanSasaran.length < hitung.w" class="b3 muted m-0">Yang belum ada di antrean hari ini ditambahkan saat Anda menekan Kirim pengingat.</p>
+        <p v-if="hitung.w && antreanSasaran.length < hitung.w" class="b3 muted m-0">
+          Yang belum ada di antrean hari ini ditambahkan saat Anda menekan Kirim pengingat. Yang sudah ditandai terkirim hari ini tidak diantrekan ulang.
+        </p>
         <DaftarAntreanWa v-if="antreanSasaran.length" :baris="antreanSasaran" :batas="5" @berubah="muatAntrean(); emit('selesai')" />
       </section>
 

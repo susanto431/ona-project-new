@@ -43,7 +43,17 @@ export type Ringkasan = {
   perDivisi: Divisi[];
   harian: { hari: string; persen: number; selesai: number; diundang: number; akhirPekan: boolean; hariIni: boolean }[];
   kanalBelumSelesai: { email: number; whatsapp: number; akun: number };
-  antreanWa: { total: number; ditandai: number; belum: number };
+  /** total = orang WhatsApp yang belum selesai; ditandai = di antaranya ditandai terkirim hari ini; belum = masih di antrean; belumAntre = sisanya. */
+  antreanWa: {
+    total: number;
+    ditandai: number;
+    belum: number;
+    belumAntre: number;
+    hariPengingat: boolean;
+    akhirPekan: boolean;
+    pengingatTerakhir: string | null;
+  };
+  emailTerakhir: { waktu: string; mode: 'auto' | 'manual' } | null;
   otomatis: { aktif: boolean; jam: string; hari: number[]; terakhir: { waktu: string; email: number } | null; berikutnya: string | null };
   perluDicek: { id: string; nama: string; kali: number; sejak: string | null }[];
   pesanUmum: string;
@@ -74,7 +84,9 @@ export type HasilKirim = {
   jumlah: number;
   email: number;
   emailDilewati: number;
+  emailBaruSaja: number;
   whatsapp: number;
+  whatsappSudahHariIni: number;
   akun: { id: string; nama: string; username: string | null }[];
   pesanUmum: string;
 };
@@ -84,6 +96,7 @@ export type BarisAntrean = {
   respondentId: string;
   nama: string;
   kode: string;
+  divisiId: string | null;
   divisi: string;
   nomor: string | null;
   status: 'queued' | 'marked_sent';
@@ -91,7 +104,7 @@ export type BarisAntrean = {
   tautanDibuka: boolean;
   waUrl: string | null;
 };
-export type Antrean = { baris: BarisAntrean[]; ditandai: number; belum: number };
+export type Antrean = { baris: BarisAntrean[]; orang: number; ditandai: number; belum: number; belumAntre: number };
 
 const TZ = 'Asia/Jakarta';
 const dayKey = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);

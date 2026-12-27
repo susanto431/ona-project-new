@@ -28,7 +28,7 @@ import { badRequest, conflict, notFound } from '../../common/errors';
 import { randomPassword } from '../../common/crypto';
 import { addDays, daysBetween, wibAt, wibDate } from '../../common/time';
 import { config } from '../../config';
-import { isWeekend, maskPhone, nextReminder, normalizePhone, pct0, pct1, perlu, phoneDigits, target, tingkat } from './hitung';
+import { isReminderDay, isWeekend, maskPhone, nextReminder, normalizePhone, pct0, pct1, perlu, phoneDigits, target, tingkat } from './hitung';
 
 type Status = 'not_started' | 'partial' | 'complete' | 'declined';
 type Channel = 'email' | 'whatsapp' | 'account';
@@ -207,25 +207,16 @@ export class PemantauanService {
     // Kanal yang belum selesai
     const kanal = (c: Channel) => sum((r) => r.channel === c && (r.status === 'partial' || r.status === 'not_started'));
 
-    // Antrean WhatsApp hari ini
-    const dayStart = wibAt(today, '00:00');
-    const wa = await this.db
-      .select({ status: dispatches.status, rs: respondents.status, rid: dispatches.respondentId })
+    // Antrean WhatsApp hari ini (sumber yang sama dengan daftar antrean)
+    const aq = await this.antreanHariIni(companyId, w.id);
+
+    // Kiriman email pengingat terakhir (otomatis maupun manual)
+    const [emailAkhir] = await this.db
+      .select({ waktu: dispatches.createdAt, mode: dispatches.mode })
       .from(dispatches)
-      .innerJoin(respondents, eq(respondents.id, dispatches.respondentId))
-      .where(
-        and(
-          eq(dispatches.companyId, companyId),
-          eq(dispatches.waveId, w.id),
-          eq(dispatches.channel, 'whatsapp'),
-          or(eq(dispatches.status, 'queued'), and(eq(dispatches.status, 'marked_sent'), gte(dispatches.sentAt, dayStart))),
-        ),
-      );
-    // Dihitung per orang (satu orang bisa punya lebih dari satu kiriman hari ini).
-    const belumSet = new Set(wa.filter((x) => x.status === 'queued' && x.rs !== 'complete' && x.rs !== 'declined').map((x) => x.rid));
-    const ditandaiSet = new Set(wa.filter((x) => x.status === 'marked_sent' && !belumSet.has(x.rid)).map((x) => x.rid));
-    const waBelum = belumSet.size;
-    const waDitandai = ditandaiSet.size;
+      .where(and(eq(dispatches.companyId, companyId), eq(dispatches.waveId, w.id), eq(dispatches.channel, 'email'), eq(dispatches.kind, 'reminder')))
+      .orderBy(desc(dispatches.createdAt))
+      .limit(1);
 
     // Email otomatis terakhir
     let otomatisTerakhir: { waktu: Date; email: number } | null = null;
@@ -271,12 +262,15 @@ export class PemantauanService {
       .having(sql`count(${dispatches.id}) >= 3`)
       .orderBy(desc(sql`count(${dispatches.id})`))) as { id: string; nama: string; kali: number; sejak: string }[];
 
+    const bagianBawah = [totalKurang > 0 ? 'total' : null, divBawah.length ? `${divBawah.length} divisi` : null].filter(Boolean).join(' dan ');
     const kesiapan =
-      totalKurang === 0 && divBawah.length === 0
-        ? 'Untuk tim analis: siap dianalisis, karena total dan semua divisi sudah mencapai ambang.'
-        : `Untuk tim analis: belum siap dianalisis, karena ${[totalKurang > 0 ? 'total' : null, divBawah.length ? `${divBawah.length} divisi` : null]
-            .filter(Boolean)
-            .join(' dan ')} masih di bawah ambang.`;
+      w.status === 'closed'
+        ? bagianBawah
+          ? `Untuk tim analis: siap dianalisis dengan catatan, karena ${bagianBawah} di bawah ambang. Hasil bagian itu bisa kurang mewakili.`
+          : 'Untuk tim analis: siap dianalisis. Total dan semua divisi mencapai ambang.'
+        : bagianBawah
+          ? `Untuk tim analis: belum siap dianalisis, karena ${bagianBawah} masih di bawah ambang.`
+          : 'Untuk tim analis: siap dianalisis, karena total dan semua divisi sudah mencapai ambang.';
 
     return {
       gelombang: {
@@ -307,7 +301,16 @@ export class PemantauanService {
       perDivisi,
       harian,
       kanalBelumSelesai: { email: kanal('email'), whatsapp: kanal('whatsapp'), akun: kanal('account') },
-      antreanWa: { total: waBelum + waDitandai, ditandai: waDitandai, belum: waBelum },
+      antreanWa: {
+        total: aq.orang,
+        ditandai: aq.ditandai,
+        belum: aq.antre,
+        belumAntre: Math.max(0, aq.orang - aq.ditandai - aq.antre),
+        hariPengingat: isReminderDay(w.reminderDays, today),
+        akhirPekan: isWeekend(today),
+        pengingatTerakhir: w.lastReminderRunAt,
+      },
+      emailTerakhir: emailAkhir ? { waktu: emailAkhir.waktu, mode: emailAkhir.mode as 'auto' | 'manual' } : null,
       otomatis: {
         aktif: w.remindersEnabled,
         jam: w.reminderTime,
@@ -316,7 +319,7 @@ export class PemantauanService {
         berikutnya: nextReminder(w, w.status),
       },
       perluDicek: cek.map((c) => ({ id: c.id, nama: c.nama, kali: c.kali, sejak: c.sejak ? new Date(c.sejak) : null })),
-      pesanUmum: this.pesanUmum(company.name, w.endsAt, ctx.userName),
+      pesanUmum: this.pesanUmum(company, w.endsAt, ctx.userName),
       analis: (await this.analysts(companyId)).map((x) => x.name),
     };
   }
@@ -342,8 +345,8 @@ export class PemantauanService {
     return { email: { subjek: e.subject, teks: e.text }, whatsapp: { teks: this.notify.waText(q.jenis, nama, company.name, link, w.endsAt, note) } };
   }
 
-  pesanUmum(company: string, endsAt: Date | null, adminName: string) {
-    return `Survei jaringan kerja ${company} dibuka sampai ${fmtTutup(endsAt).replace(' pukul', ' pukul')}. Bila Anda masuk dengan akun dan belum mengisi, masuk lewat tautan masuk perusahaan. Lupa kata sandi? Hubungi ${adminName}.`;
+  pesanUmum(company: { name: string; slug: string }, endsAt: Date | null, adminName: string) {
+    return `Survei jaringan kerja ${company.name} dibuka sampai ${fmtTutup(endsAt)}. Bila Anda masuk dengan akun dan belum mengisi, masuk lewat ${config.appUrl}/isi/masuk?p=${company.slug}. Lupa kata sandi? Hubungi ${adminName}.`;
   }
 
   // ---------------------------------------------------------------- C1 per orang
@@ -463,15 +466,64 @@ export class PemantauanService {
       new: { sasaran: dto.sasaran, divisiId: dto.divisiId ?? null, jumlah: list.length, email: hasil.email, whatsapp: hasil.whatsapp, akun: hasil.akun.length, catatan },
     });
     const company = await this.waves.company(companyId);
-    return { jumlah: list.length, ...hasil, pesanUmum: this.pesanUmum(company.name, w.endsAt, ctx.userName) };
+    return { jumlah: list.length, ...hasil, pesanUmum: this.pesanUmum(company, w.endsAt, ctx.userName) };
   }
 
   /** Kirim ke banyak orang: email terkirim, WhatsApp masuk antrean, akun dikembalikan untuk dibagikan langsung. */
-  async sendMany(list: { id: string; nama: string; kanal: Channel }[], kind: 'reminder' | 'invitation', actorUserId: string | null, note: string | null, email = true) {
-    const out = { email: 0, emailDilewati: 0, whatsapp: 0, akun: [] as { id: string; nama: string; username: string | null }[] };
+  async sendMany(
+    list: { id: string; nama: string; kanal: Channel }[],
+    kind: 'reminder' | 'invitation',
+    actorUserId: string | null,
+    note: string | null,
+    email = true,
+    opts: { emailSejak?: Date } = {},
+  ) {
+    const out = {
+      email: 0,
+      emailDilewati: 0,
+      emailBaruSaja: 0,
+      whatsapp: 0,
+      whatsappSudahHariIni: 0,
+      akun: [] as { id: string; nama: string; username: string | null }[],
+    };
+    const ids = list.map((p) => p.id);
+    // Kanon: yang sudah diingatkan manual lewat WhatsApp hari ini tidak diantrekan ulang.
+    const waSudah = new Set<string>();
+    const waIds = list.filter((p) => p.kanal === 'whatsapp').map((p) => p.id);
+    if (waIds.length) {
+      const rows = await this.db
+        .select({ rid: dispatches.respondentId })
+        .from(dispatches)
+        .where(
+          and(
+            inArray(dispatches.respondentId, waIds),
+            eq(dispatches.channel, 'whatsapp'),
+            eq(dispatches.status, 'marked_sent'),
+            gte(dispatches.sentAt, wibAt(wibDate(new Date()), '00:00')),
+          ),
+        );
+      for (const r of rows) waSudah.add(r.rid);
+    }
+    // Email yang baru saja terkirim (mis. pengingat lalu perpanjang dalam 2 jam): jangan kirim lagi.
+    const emailBaru = new Set<string>();
+    if (opts.emailSejak && ids.length) {
+      const rows = await this.db
+        .select({ rid: dispatches.respondentId })
+        .from(dispatches)
+        .where(and(inArray(dispatches.respondentId, ids), eq(dispatches.channel, 'email'), gte(dispatches.createdAt, opts.emailSejak)));
+      for (const r of rows) emailBaru.add(r.rid);
+    }
     for (const p of list) {
       if (p.kanal === 'email' && !email) {
         out.emailDilewati++;
+        continue;
+      }
+      if (p.kanal === 'email' && emailBaru.has(p.id)) {
+        out.emailBaruSaja++;
+        continue;
+      }
+      if (p.kanal === 'whatsapp' && waSudah.has(p.id)) {
+        out.whatsappSudahHariIni++;
         continue;
       }
       let r: SendResult;
@@ -504,11 +556,20 @@ export class PemantauanService {
 
   // ---------------------------------------------------------------- antrean WhatsApp
 
-  async antreanWa(ctx: UserCtx) {
-    const companyId = ctx.companyId!;
-    const w = await this.wave(companyId);
+  /**
+   * Antrean WhatsApp hari ini, satu sumber untuk kartu "Pengingat hari ini", modal Ingatkan, dan daftar antrean.
+   * Hanya orang dengan cara masuk WhatsApp yang belum selesai; satu baris per orang (yang masih antre didahulukan).
+   */
+  private async antreanHariIni(companyId: string, waveId: string) {
     const today = wibDate(new Date());
     const dv = alias(units, 'dv');
+    const belum = and(
+      eq(respondents.companyId, companyId),
+      eq(respondents.waveId, waveId),
+      eq(respondents.channel, 'whatsapp'),
+      inArray(respondents.status, ['not_started', 'partial']),
+    );
+    const [{ n: orang }] = (await this.db.select({ n: sql<number>`count(*)::int` }).from(respondents).where(belum)) as { n: number }[];
     const rows = await this.db
       .select({
         dispatchId: dispatches.id,
@@ -516,13 +577,12 @@ export class PemantauanService {
         status: dispatches.status,
         catatan: dispatches.adminNote,
         sentAt: dispatches.sentAt,
-        createdAt: dispatches.createdAt,
         respondentId: respondents.id,
-        rs: respondents.status,
         dibukaTerakhir: respondents.lastOpenedAt,
         nama: employees.name,
         kode: employees.code,
         nomor: employees.whatsapp,
+        divisiId: employees.divisionId,
         divisi: dv.name,
       })
       .from(dispatches)
@@ -531,26 +591,32 @@ export class PemantauanService {
       .leftJoin(dv, eq(dv.id, employees.divisionId))
       .where(
         and(
+          belum,
           eq(dispatches.companyId, companyId),
-          eq(dispatches.waveId, w.id),
+          eq(dispatches.waveId, waveId),
           eq(dispatches.channel, 'whatsapp'),
           or(eq(dispatches.status, 'queued'), and(eq(dispatches.status, 'marked_sent'), gte(dispatches.sentAt, wibAt(today, '00:00')))),
         ),
-      )
-      .orderBy(sql`case ${dispatches.status} when 'queued' then 0 else 1 end`, asc(employees.name));
-    const baris = [];
-    const seen = new Set<string>();
-    // Satu baris per orang: yang masih antre didahulukan, lalu tanda terkirim terakhir hari ini.
+      );
     rows.sort((a, b) => (a.status === b.status ? (b.sentAt?.getTime() ?? 0) - (a.sentAt?.getTime() ?? 0) : a.status === 'queued' ? -1 : 1));
-    for (const r of rows) {
-      if (r.status === 'queued' && (r.rs === 'complete' || r.rs === 'declined')) continue;
-      if (seen.has(r.respondentId)) continue;
-      seen.add(r.respondentId);
+    const seen = new Set<string>();
+    const unik = rows.filter((r) => (seen.has(r.respondentId) ? false : (seen.add(r.respondentId), true)));
+    const ditandai = unik.filter((r) => r.status === 'marked_sent').length;
+    return { orang, baris: unik, ditandai, antre: unik.length - ditandai };
+  }
+
+  async antreanWa(ctx: UserCtx) {
+    const companyId = ctx.companyId!;
+    const w = await this.wave(companyId);
+    const aq = await this.antreanHariIni(companyId, w.id);
+    const baris = [];
+    for (const r of aq.baris) {
       baris.push({
         dispatchId: r.dispatchId,
         respondentId: r.respondentId,
         nama: r.nama,
         kode: r.kode,
+        divisiId: r.divisiId,
         divisi: r.divisi ?? 'Lainnya',
         nomor: maskPhone(r.nomor),
         status: r.status as 'queued' | 'marked_sent',
@@ -560,7 +626,7 @@ export class PemantauanService {
       });
     }
     baris.sort((a, b) => (a.status === b.status ? a.nama.localeCompare(b.nama, 'id') : a.status === 'queued' ? -1 : 1));
-    return { baris, ditandai: baris.filter((b) => b.status === 'marked_sent').length, belum: baris.filter((b) => b.status === 'queued').length };
+    return { baris, orang: aq.orang, ditandai: aq.ditandai, belum: aq.antre, belumAntre: Math.max(0, aq.orang - aq.ditandai - aq.antre) };
   }
 
   async tandaiWa(ctx: UserCtx, dispatchId: string) {
@@ -686,7 +752,7 @@ export class PemantauanService {
     };
   }
 
-  async ubahKontak(ctx: UserCtx, id: string, dto: { email?: string; whatsapp?: string; kirimUlang?: boolean }) {
+  async ubahKontak(ctx: UserCtx, id: string, dto: { email?: string; whatsapp?: string; kirimUlang?: boolean; nomorSamaDisetujui?: boolean }) {
     const companyId = ctx.companyId!;
     const { r, e } = await this.loadRespondent(companyId, id);
     const fields: Record<string, string> = {};
@@ -702,6 +768,19 @@ export class PemantauanService {
     }
     if (Object.keys(fields).length) throw badRequest('validation', 'Periksa isian yang ditandai.', { fields });
     if (!Object.keys(patch).length) throw badRequest('validation', 'Periksa isian yang ditandai.', { fields: { whatsapp: 'Isi kontak yang baru.' } });
+    if (patch.whatsapp && !dto.nomorSamaDisetujui) {
+      // Nomor yang sama milik pegawai lain di perusahaan ini: minta konfirmasi (hanya admin yang melihat nama ini).
+      const d = phoneDigits(patch.whatsapp);
+      const lain = await this.db
+        .select({ nama: employees.name, wa: employees.whatsapp })
+        .from(employees)
+        .where(and(eq(employees.companyId, companyId), ne(employees.id, e.id), sql`${employees.whatsapp} is not null`));
+      const sama = lain.filter((x) => phoneDigits(x.wa) === d).map((x) => x.nama).sort((a, b) => a.localeCompare(b, 'id'));
+      if (sama.length) {
+        const nama = sama.length <= 2 ? sama.join(' dan ') : `${sama.slice(0, 2).join(', ')}, dan ${sama.length - 2} orang lain`;
+        throw conflict('nomor_sama', `Nomor ini juga tercatat untuk ${nama}.`, { nama: sama });
+      }
+    }
     if (dto.kirimUlang && r.status === 'complete') throw conflict('already_complete', 'Orang ini sudah selesai, jadi tidak perlu akses baru.');
     if (dto.kirimUlang) this.assertRunning(await this.waves.byId(companyId, r.waveId));
     await this.db.update(employees).set(patch).where(and(eq(employees.id, e.id), eq(employees.companyId, companyId)));
@@ -774,7 +853,9 @@ export class PemantauanService {
         .innerJoin(employees, eq(employees.id, respondents.employeeId))
         .where(and(eq(respondents.companyId, companyId), eq(respondents.waveId, w.id), inArray(respondents.status, ['not_started', 'partial'])))
         .orderBy(asc(employees.name));
-      hasil = await this.sendMany(list, 'reminder', ctx.userId, `Pengumpulan diperpanjang sampai ${fmtTutup(baru)}.`);
+      hasil = await this.sendMany(list, 'reminder', ctx.userId, `Pengumpulan diperpanjang sampai ${fmtTutup(baru)}.`, true, {
+        emailSejak: new Date(Date.now() - 2 * 3600_000),
+      });
     }
     const company = await this.waves.company(companyId);
     for (const a of await this.analysts(companyId)) {

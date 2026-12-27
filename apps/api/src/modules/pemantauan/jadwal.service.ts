@@ -243,7 +243,7 @@ export class JadwalService {
     const base = {
       unit: unit.name,
       perusahaan: company.name,
-      gelombang: { status: w.status, mulai: w.startsAt, tutup: w.endsAt, sisaHari: w.endsAt && w.status === 'running' ? Math.max(0, daysBetween(today, wibDate(w.endsAt))) : 0 },
+      gelombang: { status: w.status, mulai: w.startsAt, tutup: w.endsAt, ditutupPada: w.closedAt, sisaHari: w.endsAt && w.status === 'running' ? Math.max(0, daysBetween(today, wibDate(w.endsAt))) : 0 },
       ambang: w.thresholdUnit,
       admin: admin?.name ?? null,
       pengingatBerikutnya: nextReminder(w, w.status),

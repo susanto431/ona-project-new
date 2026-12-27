@@ -5,7 +5,7 @@ import ModalDialog from '@/components/ui/ModalDialog.vue';
 import ErrorSummary from '@/components/ui/ErrorSummary.vue';
 import { ApiError, post } from '@/lib/api';
 import { useToast } from '@/stores/toast';
-import { angka1, gabungNama, isoHari, jam, tglPanjang, type HasilKirim, type Ringkasan } from './tipe';
+import { angka1, gabungNama, isoHari, jam, kapan, tglPanjang, type HasilKirim, type Ringkasan } from './tipe';
 
 const props = defineProps<{ open: boolean; mode: 'perpanjang' | 'tutup'; rk: Ringkasan }>();
 const emit = defineEmits<{ close: []; selesai: [] }>();
@@ -61,6 +61,15 @@ const judulTutup = computed(() => (props.rk.gelombang.sisaHari > 0 ? 'Tutup peng
 const subJadwal = computed(
   () => `Hari ke-${props.rk.gelombang.hariKe} dari ${props.rk.gelombang.totalHari} · jadwal tutup ${tglPanjang(tutupSekarang.value)} pukul ${jamTutup.value} WIB.`,
 );
+const teksKunci = computed(() =>
+  props.rk.angka.sebagian
+    ? `Tidak ada yang bisa mengisi atau mengubah jawaban lagi, termasuk ${props.rk.angka.sebagian} orang yang baru mengisi sebagian.`
+    : 'Tidak ada yang bisa mengisi atau mengubah jawaban lagi.',
+);
+const emailTerakhirTeks = computed(() => {
+  const e = props.rk.emailTerakhir;
+  return e ? `Kiriman email terakhir: ${kapan(e.waktu)} (${e.mode === 'manual' ? 'manual' : 'otomatis'}).` : '';
+});
 const analisTeks = computed(() => (props.rk.analis.length ? `Tim analis, ${gabungNama(props.rk.analis)}, diberi tahu untuk mulai analisis.` : 'Tim analis diberi tahu untuk mulai analisis.'));
 
 async function simpanPerpanjang() {
@@ -77,7 +86,13 @@ async function simpanPerpanjang() {
     const p = r.pemberitahuan;
     toast.show(
       `Jadwal diperpanjang sampai ${tglPanjang(r.tutup)}, ${jam(r.tutup)} WIB. ` +
-        (p ? `${p.email} email terkirim. ${p.whatsapp} orang masuk antrean WhatsApp. ${p.akun.length} pemilik akun perlu Anda temui langsung.` : 'Tanpa pemberitahuan ke responden.'),
+        (p
+          ? `${p.email} email terkirim.` +
+            (p.emailBaruSaja ? ` ${p.emailBaruSaja} orang tidak dikirimi email lagi karena baru menerima email dalam 2 jam terakhir.` : '') +
+            ` ${p.whatsapp} orang masuk antrean WhatsApp.` +
+            (p.whatsappSudahHariIni ? ` ${p.whatsappSudahHariIni} orang sudah Anda ingatkan lewat WhatsApp hari ini.` : '') +
+            ` ${p.akun.length} pemilik akun perlu Anda temui langsung.`
+          : 'Tanpa pemberitahuan ke responden.'),
       8000,
     );
     emit('selesai');
@@ -176,12 +191,13 @@ async function tutup() {
               <tr><th scope="col">Cara masuk</th><th scope="col" class="num">Orang</th><th scope="col">Cara sampai</th></tr>
             </thead>
             <tbody>
-              <tr><th scope="row" class="b2">Email</th><td class="num">{{ rk.kanalBelumSelesai.email }}</td><td>Terkirim otomatis saat disimpan</td></tr>
-              <tr><th scope="row" class="b2">WhatsApp</th><td class="num">{{ rk.kanalBelumSelesai.whatsapp }}</td><td>Masuk antrean WhatsApp hari ini</td></tr>
+              <tr><th scope="row" class="b2">Email</th><td class="num">{{ rk.kanalBelumSelesai.email }}</td><td>Terkirim saat disimpan, kecuali yang sudah menerima email dalam 2 jam terakhir</td></tr>
+              <tr><th scope="row" class="b2">WhatsApp</th><td class="num">{{ rk.kanalBelumSelesai.whatsapp }}</td><td>Masuk antrean WhatsApp hari ini, kecuali yang sudah Anda ingatkan hari ini</td></tr>
               <tr><th scope="row" class="b2">Akun</th><td class="num">{{ rk.kanalBelumSelesai.akun }}</td><td>Berikan langsung ke orangnya</td></tr>
             </tbody>
           </table>
         </div>
+        <p v-if="beriTahu && emailTerakhirTeks" class="b3 muted m-0 tnum">{{ emailTerakhirTeks }}</p>
       </div>
       <ul class="b2 m-0 p-0 flex flex-col gap-2" style="list-style: none">
         <li class="flex items-start gap-2"><i class="ri-link-m" aria-hidden="true" style="font-size: 20px"></i>Tautan pribadi tetap sama. Jawaban yang sudah tersimpan tidak hilang.</li>
@@ -278,9 +294,7 @@ async function tutup() {
           <li class="flex items-start gap-2"><i class="ri-link-unlink" aria-hidden="true" style="font-size: 20px"></i><span>Semua tautan pribadi dan tautan masuk akun langsung dimatikan.</span></li>
           <li class="flex items-start gap-2">
             <i class="ri-lock-line" aria-hidden="true" style="font-size: 20px"></i
-            ><span class="tnum"
-              >Tidak ada yang bisa mengisi atau mengubah jawaban lagi, termasuk<template v-if="rk.angka.sebagian"> {{ rk.angka.sebagian }} orang</template> yang baru mengisi sebagian.</span
-            >
+            ><span class="tnum">{{ teksKunci }}</span>
           </li>
           <li class="flex items-start gap-2"><i class="ri-alarm-line" aria-hidden="true" style="font-size: 20px"></i><span>Email otomatis dan antrean WhatsApp berhenti.</span></li>
           <li class="flex items-start gap-2"><i class="ri-notification-3-line" aria-hidden="true" style="font-size: 20px"></i><span>{{ analisTeks }}</span></li>

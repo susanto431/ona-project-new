@@ -94,6 +94,7 @@ function mulaiUbah() {
   mode.value = 'edit';
   nilai.value = kontakSekarang.value;
   err.value = '';
+  nomorSama.value = null;
 }
 function cekLokal(v: string): string {
   if (fieldKontak.value === 'email') return v.trim() ? '' : 'Isi email yang baru.';
@@ -106,15 +107,22 @@ function cekLokal(v: string): string {
 }
 const bisaKirimUlang = computed(() => !!d.value && d.value.status !== 'complete' && d.value.gelombangBerjalan && d.value.kanal !== 'account');
 
-async function simpan(kirimUlang: boolean) {
+// Nomor yang juga tercatat untuk pegawai lain: tampilkan peringatan, boleh tetap disimpan dengan konfirmasi.
+const nomorSama = ref<{ pesan: string; kirimUlang: boolean } | null>(null);
+async function simpan(kirimUlang: boolean, nomorSamaDisetujui = false) {
   err.value = cekLokal(nilai.value);
   if (err.value) return;
   proses.value = true;
   pesanAksi.value = '';
+  nomorSama.value = null;
   // Buka tab lebih dulu (saat klik) agar tidak diblokir browser, lalu arahkan ke WhatsApp setelah tautan baru siap.
   const win = kirimUlang && d.value?.kanal === 'whatsapp' ? window.open('', '_blank') : null;
   try {
-    const r = await patch<{ akses: Akses | null }>(`/admin/pemantauan/orang/${id.value}/kontak`, { [fieldKontak.value]: nilai.value, kirimUlang });
+    const r = await patch<{ akses: Akses | null }>(`/admin/pemantauan/orang/${id.value}/kontak`, {
+      [fieldKontak.value]: nilai.value,
+      kirimUlang,
+      nomorSamaDisetujui: nomorSamaDisetujui || undefined,
+    });
     mode.value = 'view';
     akses.value = r.akses;
     ditandai.value = null;
@@ -124,7 +132,8 @@ async function simpan(kirimUlang: boolean) {
     await qc.invalidateQueries({ queryKey: ['pemantauan'] });
   } catch (e) {
     win?.close();
-    if (e instanceof ApiError) err.value = e.fields[fieldKontak.value] ?? Object.values(e.fields)[0] ?? e.message;
+    if (e instanceof ApiError && e.code === 'nomor_sama') nomorSama.value = { pesan: e.message, kirimUlang };
+    else if (e instanceof ApiError) err.value = e.fields[fieldKontak.value] ?? Object.values(e.fields)[0] ?? e.message;
     else err.value = 'Belum tersimpan. Coba lagi.';
   } finally {
     proses.value = false;
@@ -341,7 +350,12 @@ const riwayat = computed(() => (semuaRiwayat.value ? d.value?.riwayat ?? [] : (d
                   >
                   <button class="btn btn-primary" type="button" @click="tandai"><i class="ri-check-line" aria-hidden="true"></i>{{ proses ? 'Menyimpan…' : 'Tandai terkirim' }}</button>
                 </template>
-                <button v-else-if="!akses" class="btn" :class="d.status === 'complete' || !d.gelombangBerjalan ? 'btn-secondary' : 'btn-primary'" type="button" @click="mulaiUbah">
+                <button
+                  class="btn"
+                  :class="d.status === 'complete' || !d.gelombangBerjalan || akses || (d.kanal === 'whatsapp' && waUrlSekarang && !ditandai) ? 'btn-secondary' : 'btn-primary'"
+                  type="button"
+                  @click="mulaiUbah"
+                >
                   <i class="ri-edit-line" aria-hidden="true"></i>{{ d.kanal === 'email' ? 'Ubah email' : 'Ubah nomor' }}
                 </button>
               </div>
@@ -363,12 +377,24 @@ const riwayat = computed(() => (semuaRiwayat.value ? d.value?.riwayat ?? [] : (d
                   autocomplete="off"
                   :aria-invalid="!!err"
                   aria-describedby="bantu-kontak"
-                  @input="err = ''"
+                  @input="(err = ''), (nomorSama = null)"
                 />
                 <p v-if="err" class="error-text" role="alert">{{ err }}</p>
                 <p id="bantu-kontak" class="help tnum">
                   {{ d.kanal === 'email' ? `Email lama: ${d.email ?? '(belum ada)'}.` : `Nomor lama: ${d.whatsapp ?? '(belum ada)'}. Isi 10–13 angka, diawali 08 atau +62.` }}
                 </p>
+              </div>
+              <div v-if="nomorSama" class="info flex flex-col gap-2" role="alert" style="background: var(--status-warn-bg)">
+                <span class="b2 flex items-start gap-2"
+                  ><i class="ri-error-warning-line" aria-hidden="true" style="font-size: 20px; color: var(--status-warn-text)"></i
+                  ><span><span class="b2s">{{ nomorSama.pesan }}</span> Pastikan nomor ini memang milik {{ first }}. Pesan WhatsApp berisi tautan pribadi.</span></span
+                >
+                <div class="flex flex-wrap gap-2">
+                  <button class="btn btn-secondary btn-sm" type="button" style="min-height: 44px" @click="simpan(nomorSama.kirimUlang, true)">
+                    {{ proses ? 'Menyimpan…' : 'Tetap simpan nomor ini' }}
+                  </button>
+                  <button class="btn btn-ghost btn-sm" type="button" style="min-height: 44px" @click="nomorSama = null">Periksa nomor lagi</button>
+                </div>
               </div>
               <div v-if="bisaKirimUlang" class="flex flex-col gap-2">
                 <span class="b2s">Saat Anda menekan tombol di bawah:</span>

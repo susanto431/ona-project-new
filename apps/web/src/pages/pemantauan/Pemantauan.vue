@@ -234,13 +234,35 @@ const hariNama = (days: number[]) => {
   if (s.length === 7) return 'Setiap hari';
   return s.map((d) => N[d]).join(', ');
 };
+// Kartu "Pengingat hari ini": hitungan dari sumber yang sama dengan modal Ingatkan.
+const waAdaHitungan = computed(() => {
+  const a = rk.value?.antreanWa;
+  return !!a && a.total > 0 && (a.hariPengingat || a.ditandai > 0);
+});
+const waKartuTeks = computed(() => {
+  const a = rk.value?.antreanWa;
+  if (!a) return '';
+  if (!a.total) return 'Tidak ada orang WhatsApp yang belum selesai.';
+  const antre = a.belum ? `${a.belum} orang masih di antrean, belum dikirim.` : '';
+  if (!a.hariPengingat && !a.ditandai) {
+    const libur = a.akhirPekan ? 'Tidak ada pengingat di akhir pekan' : 'Hari ini bukan hari pengingat';
+    const akhir = a.pengingatTerakhir ? ` · pengingat terakhir ${hariTglPendek(a.pengingatTerakhir)}` : '';
+    return `${libur}${akhir}.${antre ? ` ${antre}` : ''}`;
+  }
+  const sisa = a.belumAntre ? ` ${a.belumAntre} orang belum masuk antrean; tekan Ingatkan untuk menambahkan.` : '';
+  return `Dikirim manual dari WhatsApp Anda. ${antre || (a.belumAntre ? '' : 'Semua sudah ditandai.')}${sisa}`.trim();
+});
 const otoLabel = computed(() => (rk.value ? `Email otomatis ${hariNama(rk.value.otomatis.hari)} ${rk.value.otomatis.jam.replace(':', '.')} WIB` : ''));
 const otoTeks = computed(() => {
   const o = rk.value?.otomatis;
   if (!o) return '';
   if (!o.aktif) return 'Nonaktif. Email hanya terkirim saat Anda menekan Ingatkan.';
   const last = o.terakhir ? `${kapan(o.terakhir.waktu).replace(/^hari ini/, 'Hari ini')}: ${o.terakhir.email} email terkirim. ` : '';
-  const next = o.berikutnya ? `Berikutnya ${hariTglPendek(o.berikutnya)} ${jam(o.berikutnya)}, hanya ke yang belum selesai.` : 'Tidak ada pengiriman berikutnya sebelum pengumpulan ditutup.';
+  const next = o.berikutnya
+    ? `Berikutnya ${hariTglPendek(o.berikutnya)} ${jam(o.berikutnya)}, hanya ke yang belum selesai.`
+    : ditutup.value
+      ? 'Pengumpulan sudah ditutup.'
+      : 'Tidak ada pengiriman berikutnya sebelum pengumpulan ditutup.';
   return `Aktif. ${last}${next}`;
 });
 const otoProses = ref(false);
@@ -344,7 +366,7 @@ const grafikAria = computed(() => {
         <h2 id="judul-ditutup" class="h2">{{ rk.ambang.perlu || rk.ambang.divisiDiBawah.length ? 'Pengumpulan ditutup dengan catatan' : 'Pengumpulan ditutup · ambang tercapai' }}</h2>
         <p class="b2 m-0 tnum">
           {{ rk.angka.selesai }} dari {{ rk.angka.diundang }} orang selesai ({{ angka1(rk.angka.persen) }}%)<template v-if="rk.ambang.perlu">, di bawah ambang {{ rk.ambang.total }}%</template>.
-          <template v-if="rk.gelombang.catatanTutup">Alasan tercatat untuk laporan: "{{ rk.gelombang.catatanTutup }}".</template> Tim analis sudah diberi tahu.
+          <template v-if="rk.gelombang.catatanTutup">Alasan tercatat untuk laporan: "{{ rk.gelombang.catatanTutup }}"{{ /[.!?]$/.test(rk.gelombang.catatanTutup.trim()) ? '' : '.' }}</template> Tim analis sudah diberi tahu.
         </p>
         <p class="b3 muted m-0">{{ rk.kesiapan }}</p>
       </section>
@@ -486,8 +508,8 @@ const grafikAria = computed(() => {
         </div>
         <div v-if="isAdmin && berjalan" class="flex flex-wrap items-center justify-between gap-3">
           <span class="b2 muted">Centang orang untuk mengingatkan mereka saja.</span>
-          <button class="btn btn-ghost btn-sm" type="button" style="min-height: 44px" @click="pilihBelumSelesai">
-            <i class="ri-checkbox-multiple-line" aria-hidden="true"></i>Pilih semua yang belum selesai di halaman ini
+          <button class="btn btn-ghost btn-sm" type="button" style="min-height: 44px; height: auto; max-width: 100%; white-space: normal; text-align: left" @click="pilihBelumSelesai">
+            <i class="ri-checkbox-multiple-line" aria-hidden="true"></i>Pilih yang belum selesai di halaman ini
           </button>
         </div>
         <div
@@ -605,8 +627,8 @@ const grafikAria = computed(() => {
           </div>
         </template>
         <p class="b3 muted m-0">
-          "Tautan dibuka" dicatat saat tautan pribadi dibuka di server, tanpa pelacak di pesan. Status WhatsApp berasal dari tanda "sudah dikirim" yang Anda beri, karena sistem tidak bisa membaca
-          WhatsApp.
+          "Tautan dibuka" dicatat saat tautan pribadi dibuka di server, tanpa pelacak di pesan. Status WhatsApp berasal dari tanda "sudah dikirim" yang
+          {{ isAdmin ? 'Anda beri' : 'diberikan admin perusahaan' }}, karena sistem tidak bisa membaca WhatsApp.
         </p>
       </section>
 
@@ -705,15 +727,13 @@ const grafikAria = computed(() => {
           <div class="section flex flex-col gap-2">
             <div class="flex flex-wrap items-baseline justify-between gap-2">
               <span class="b2s inline-flex items-center gap-2"><i class="ri-whatsapp-line" aria-hidden="true" style="font-size: 20px"></i>Antrean WhatsApp hari ini</span>
-              <span class="b2s tnum">{{ rk.antreanWa.ditandai }} dari {{ rk.antreanWa.total }} ditandai terkirim</span>
+              <span v-if="waAdaHitungan" class="b2s tnum">{{ rk.antreanWa.ditandai }} dari {{ rk.antreanWa.total }} ditandai terkirim</span>
             </div>
-            <div class="bar" role="img" :aria-label="`${rk.antreanWa.ditandai} dari ${rk.antreanWa.total} ditandai terkirim`">
+            <div v-if="waAdaHitungan" class="bar" role="img" :aria-label="`${rk.antreanWa.ditandai} dari ${rk.antreanWa.total} ditandai terkirim`">
               <span :style="{ width: `${rk.antreanWa.total ? Math.round((rk.antreanWa.ditandai * 100) / rk.antreanWa.total) : 0}%` }"></span>
             </div>
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="b3 muted tnum">{{
-                rk.antreanWa.total ? `Dikirim manual dari WhatsApp Anda. ${rk.antreanWa.belum ? `${rk.antreanWa.belum} orang belum.` : 'Semua sudah ditandai.'}` : 'Belum ada antrean hari ini.'
-              }}</span>
+              <span class="b3 muted tnum">{{ waKartuTeks }}</span>
               <button v-if="isAdmin && rk.antreanWa.belum" class="btn btn-secondary btn-sm tnum" type="button" style="min-height: 44px" @click="antreanOpen = true">
                 Lanjutkan antrean ({{ rk.antreanWa.belum }})
               </button>
