@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { issueTokenFor, testApp, type TestApp } from './helpers';
 import { AccessService } from '../src/common/access.service';
 import * as bcrypt from 'bcryptjs';
-import { answerItems, consents, declineReasons, employees, patternLogs, picks, respondentAccounts, respondents, waves } from '../src/db/schema';
+import { answerItems, consents, declineReasons, employees, patternLogs, picks, respondentAccounts, respondents, userRoles, users, waves } from '../src/db/schema';
 
 const UA_HP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148';
 const CODES = ['KOL-1', 'KOL-2', 'INF-1', 'INF-2', 'DUK-1', 'DUK-2'];
@@ -249,7 +249,7 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(r.body.consent).toBe('declined');
     const [c] = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
     expect(c.agreed).toBe(false);
-    expect(c.documentVersion).toBe('v1.1 · 27 Des 2026');
+    expect(c.documentVersion).toBe('v1.2 · 27 Des 2026');
     await a.put('/api/r/jawaban/KOL-1').send({ mode: 'none' }).expect(403);
     const back = await a.post('/api/r/persetujuan').send({ agree: true, researchOptIn: false }).expect(200);
     expect(back.body.status).toBe('not_started');
@@ -281,23 +281,32 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(JSON.stringify(c)).not.toContain('1 minggu');
   });
 
-  it('tarik persetujuan menghapus jawaban, status declined', async () => {
+  it('tarik persetujuan, salinan, dan hapus per orang tidak tersedia (data memuat rekan lain)', async () => {
     const { a, respondentId } = await agreeAs('SC-0318');
     await a.put('/api/r/jawaban/KOL-1').send({ mode: 'picks', employeeIds: [emp('SC-0218')] }).expect(200);
-    await a.post('/api/r/data/tarik').send({}).expect(400);
-    await a.post('/api/r/data/tarik').send({ confirm: true }).expect(200);
-    expect(await t.db.select().from(picks).where(eq(picks.respondentId, respondentId))).toHaveLength(0);
-    expect(await t.db.select().from(answerItems).where(eq(answerItems.respondentId, respondentId))).toHaveLength(0);
-    const me = await a.get('/api/r/saya').expect(200);
-    expect(me.body.status).toBe('declined');
-    expect(me.body.consent).toBe('withdrawn');
+    const before = (await t.db.select().from(picks).where(eq(picks.respondentId, respondentId))).length;
+    expect(before).toBeGreaterThan(0);
+    await a.post('/api/r/data/tarik').send({ confirm: true }).expect(404);
+    await a.post('/api/r/data/salinan').expect(404);
+    expect(await t.db.select().from(picks).where(eq(picks.respondentId, respondentId))).toHaveLength(before);
   });
 
-  it('salinan data: dikirim ke email sendiri bila ada', async () => {
+  it('lembar persetujuan: siapa yang melihat mengikuti pengaturan akses perusahaan', async () => {
     const { a } = await agreeAs('SC-0603');
-    const r = await a.post('/api/r/data/salinan').expect(200);
-    expect(r.body.sent).toBe(true);
-    expect(r.body.to).toMatch(/@sinarcontoh\.example$/);
+    const me = await a.get('/api/r/saya').expect(200);
+    // PT Sinar Contoh belum punya HR manager (kanon): hanya tim analis
+    expect(me.body.viewers).toEqual(['Tim analis']);
+    expect(me.body.privacy).toMatch(/hanya dibuka oleh tim analis untuk/);
+    const teks = me.body.consentText.join(' ');
+    expect(teks).not.toMatch(/sukarela|\bAI\b|24 bulan|menarik persetujuan|salinan/);
+    expect(teks).toContain('tidak diberi tahu siapa yang menyebutnya');
+    // Perusahaan memberi peran HR manager → ikut disebut
+    const [rina] = await t.db.select().from(users).where(eq(users.email, 'rina@sinarcontoh.example'));
+    const [hr] = await t.db.insert(userRoles).values({ userId: rina.id, companyId: t.ids.sinarId, role: 'hr_manager' }).returning();
+    const me2 = await a.get('/api/r/saya').expect(200);
+    expect(me2.body.viewers).toEqual(['Tim analis', 'HR manager']);
+    expect(me2.body.privacy).toContain('tim analis dan HR manager');
+    await t.db.update(userRoles).set({ deactivatedAt: new Date() }).where(eq(userRoles.id, hr.id));
   });
 
   it('masuk akun responden: pesan gagal identik; kata sandi awal kedaluwarsa; ganti sandi', async () => {

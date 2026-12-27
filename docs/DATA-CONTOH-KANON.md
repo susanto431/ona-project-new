@@ -54,6 +54,8 @@ Jaringan dan kode item:
 "Nama dan pilihan Anda hanya dibuka oleh tim analis dan HR manager untuk keperluan analisis. Atasan, kepala unit, dan admin tidak melihat jawaban Anda. Admin hanya melihat apakah Anda sudah selesai mengisi. Kepala unit hanya melihat persentase pengisian unitnya, tanpa nama."
 "Tim analis" = analis ONA yang ditunjuk perusahaan (bisa dari dalam perusahaan atau mitra).
 
+**Sejak 27 Des 2026 (lembar v1.2):** daftar peran yang disebut mengikuti pengaturan akses tiap perusahaan: tim analis selalu; "HR manager" hanya bila perusahaan itu punya HR manager aktif. PT Sinar Contoh belum punya HR manager, jadi responden Sinar melihat "tim analis" saja. Undangan dan pengingat tidak menyebut peran: "Ini bukan penilaian kinerja. Atasan, kepala unit, dan admin tidak melihat jawaban Anda."
+
 ## 6. Tokoh (ID, posisi, divisi / departemen, cabang, cara masuk, status 12 Jan)
 
 | ID | Nama | Posisi | Divisi / departemen | Cabang | Cara masuk | Status 12 Jan |
@@ -126,10 +128,10 @@ Jaringan dan kode item:
 6. **C5 Kepala divisi**: gambar keadaan harian 18.00, persen dibulatkan ke bilangan bulat, tanpa departemen, tanpa progres per jam; unit < 5 orang: "Unit terlalu kecil untuk ditampilkan".
 7. **Unduh daftar akun (A5)**: setiap unduhan membuat kata sandi awal baru (yang lama batal) → modal konfirmasi + masukkan ulang kata sandi admin. Kata sandi awal berlaku 7 hari dan wajib diganti saat pertama masuk. Contoh kata sandi awal acak: "k7Rm-q2Vx-9pT" (bukan pola kata + angka). Format: lembar potong per orang (.pdf) atau .xlsx.
 8. **Pesan gagal masuk** identik, tanpa sisa percobaan: "Username atau kata sandi salah. Coba lagi atau minta bantuan admin perusahaan." "Ingat saya" tidak tercentang bawaan. Kode verifikasi: maks. 5 percobaan; peran tidak disebut sebelum kode benar.
-9. **Penarikan persetujuan** bisa sendiri dari tautan pribadi ("Tarik persetujuan"); salinan data dikirim sistem langsung ke responden. Admin hanya melihat bahwa ada permintaan.
+9. ~~Penarikan persetujuan dan salinan data~~ **dihapus 27 Des 2026** (komentar pengguna di MVP-00): jawaban memuat data tentang rekan lain, jadi tarik, salinan, dan hapus per orang tidak disediakan. "Data saya" kini hanya menampilkan siapa yang bisa melihat jawaban dan PIC perusahaan (admin) untuk pertanyaan atau keberatan. Lembar persetujuan v1.2: survei wajib (kalimat "sukarela" dan pernyataan AI dihapus), masa simpan sesuai perjanjian kerja sama, rekan yang disebut tidak diberi tahu, bagian "Bila pengaturan akses berubah" (email pemberitahuan + persetujuan; keberatan ke PIC). Email perubahan akses (US-64) belum dibangun.
 10. **B2 menyebut pemroses**: tim analis (HCC dan mitra analis Fajar Nugroho), penyedia hosting platform (lokasi server dan kredensial dibahas terpisah antara penyedia platform dan tim IT perusahaan; keputusan 27 Des 2026). Tidak ada pengolahan AI di gelombang ini; bila nanti ada, persetujuan diminta ulang. Kalimat standar privasi §6 tetap.
 11. **Dikeluarkan (A2/A4)**: alasan dipilih dari daftar (Cuti panjang, Proses keluar, Baru bergabung < 3 bulan, Lainnya). Bantuan: "Jangan tulis alasan kesehatan." Laporan nanti hanya memuat jumlah per alasan; nama hanya untuk tim analis.
-12. **C2 isi pesan**: templat tetap (tautan pribadi + kalimat sukarela + kalimat privasi) ditambah "Catatan admin (opsional)" teks polos maks. 300 karakter, tautan tidak diizinkan.
+12. **C2 isi pesan**: templat tetap (tautan pribadi + kalimat privasi ringkas) ditambah "Catatan admin (opsional)" teks polos maks. 300 karakter, tautan tidak diizinkan.
 13. **"Keluar dari perangkat ini"** di B4 dan di menu B3 (untuk ponsel/PC bersama).
 14. **A6**: peringatan bila satu orang diberi peran HR manager dan Kepala unit sekaligus ("Kepala unit ini akan bisa melihat jawaban bernama. Lanjutkan?").
 15. **Re-auth**: unduh daftar akun dan atur ulang kata sandi meminta kata sandi admin lagi. Verifikasi dua langkah admin = Gelombang 2 (catat sebagai risiko).

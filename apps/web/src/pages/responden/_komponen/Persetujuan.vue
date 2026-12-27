@@ -86,6 +86,8 @@ async function kirim(agree: boolean) {
     busy.value = false;
   }
 }
+const adm = props.saya.admin;
+const pic = adm ? `${adm.name}${adm.department ? ` (${adm.department})` : ''}` : '';
 const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err' : ''];
 </script>
 
@@ -93,22 +95,32 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
   <RespFrame :company="props.saya.companyName">
     <div class="flex flex-col gap-2">
       <h1 class="h1">Sebelum mulai</h1>
-      <p class="r-b1 muted">Baca tiga hal ini, lalu pilih ikut atau tidak.</p>
+      <p class="r-b1 muted">Baca penjelasan singkat ini sebelum mulai mengisi.</p>
     </div>
     <div class="flex flex-col gap-4">
       <div class="r-butir">
+        <i class="ri-git-merge-line" aria-hidden="true"></i>
+        <div class="r-det">
+          <h2 class="r-b1s r-p0">Untuk memetakan alur komunikasi</h2>
+          <p class="b2">Survei ini memetakan alur komunikasi dan kerja sama dalam organisasi. Hasilnya berupa peta jaringan, dan nama tidak tampil di laporan untuk manajemen.</p>
+        </div>
+      </div>
+      <div class="r-butir">
         <i class="ri-team-line" aria-hidden="true"></i>
-        <div class="r-det"><h2 class="r-b1s r-p0">Bukan penilaian kinerja</h2><p class="b2">Anda cukup memilih nama rekan yang sering bekerja dengan Anda.</p></div>
+        <div class="r-det">
+          <h2 class="r-b1s r-p0">Bukan penilaian kinerja</h2>
+          <p class="b2">Anda cukup memilih nama rekan yang sering bekerja dengan Anda. Rekan yang Anda sebut tidak diberi tahu siapa yang menyebutnya.</p>
+        </div>
       </div>
       <div class="r-butir">
         <i class="ri-eye-line" aria-hidden="true"></i>
-        <div class="r-det"><h2 class="r-b1s r-p0">Siapa yang melihat jawaban Anda</h2><p class="b2">{{ props.saya.privacy }}</p></div>
-      </div>
-      <div class="r-butir">
-        <i class="ri-hand-heart-line" aria-hidden="true"></i>
         <div class="r-det">
-          <h2 class="r-b1s r-p0">Ikut atau tidak, Anda bebas</h2>
-          <p class="b2">Bila Anda memilih tidak ikut, admin tidak melihat nama Anda dan Anda tidak menerima pengingat lagi.</p>
+          <h2 class="r-b1s r-p0">Siapa yang melihat jawaban Anda</h2>
+          <p class="b2">Sesuai pengaturan akses {{ props.saya.companyName }} untuk survei ini, nama dan pilihan Anda hanya dibuka oleh:</p>
+          <ul class="r-daftar b2">
+            <li v-for="v in props.saya.viewers" :key="v">{{ v }}</li>
+          </ul>
+          <p class="b2">Atasan, kepala unit, dan admin tidak melihat jawaban Anda. Admin hanya melihat apakah Anda sudah selesai mengisi. Kepala unit hanya melihat persentase pengisian unitnya, tanpa nama.</p>
         </div>
       </div>
     </div>
@@ -125,7 +137,10 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
         Detail lengkap<i :class="buka ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'" aria-hidden="true"></i>
       </button>
       <div v-if="buka" id="b2-detail" class="flex flex-col gap-4" style="padding: 4px 0 16px">
-        <div class="r-det"><h3 class="b2s">Untuk apa</h3><p class="b2">Memahami bagaimana pegawai bekerja sama dan berbagi informasi, agar kerja antartim makin lancar.</p></div>
+        <div class="r-det">
+          <h3 class="b2s">Untuk apa</h3>
+          <p class="b2">Pemetaan alur komunikasi dalam organisasi: siapa berbagi informasi, saran, dan dukungan dengan siapa, agar kerja antartim makin lancar.</p>
+        </div>
         <div class="r-det">
           <h3 class="b2s">Cara hasil dilaporkan</h3>
           <p class="b2">Manajemen hanya menerima angka gabungan tanpa nama. Unit berisi kurang dari 5 orang digabung dengan unit lain.</p>
@@ -136,21 +151,18 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
             <li>Tim analis: HCC{{ props.saya.partnerAnalysts.length ? ` dan mitra analis ${props.saya.partnerAnalysts.join(', ')}` : '' }}</li>
             <li>Penyedia hosting platform</li>
           </ul>
-          <p class="b2">Survei ini tidak diolah dengan AI. Bila nanti ada, persetujuan Anda diminta lagi.</p>
         </div>
-        <div class="r-det"><h3 class="b2s">Berapa lama disimpan</h3><p class="b2">Jawaban bernama disimpan paling lama 24 bulan setelah pengisian ditutup, lalu dihapus.</p></div>
         <div class="r-det">
-          <h3 class="b2s">Hak Anda</h3>
-          <ul class="r-daftar b2">
-            <li>Tarik persetujuan sendiri kapan saja lewat tautan pribadi ini</li>
-            <li>Minta salinan jawaban, dikirim langsung ke Anda</li>
-            <li>Minta jawaban Anda dihapus</li>
-          </ul>
+          <h3 class="b2s">Berapa lama disimpan</h3>
+          <p class="b2">Sesuai perjanjian kerja sama antara {{ props.saya.companyName }} dan penyedia platform. Setelah masa itu berakhir, jawaban bernama dihapus.</p>
+        </div>
+        <div class="r-det">
+          <h3 class="b2s">Bila pengaturan akses berubah</h3>
+          <p class="b2">
+            Bila nanti ada peran lain yang perlu melihat data bernama, Anda akan menerima email pemberitahuan berisi peran tersebut dan alasannya, dan diminta
+            persetujuan. Bila keberatan, hubungi PIC perusahaan{{ pic ? `: ${pic}` : '' }}.
+          </p>
           <p class="b3 muted">Dasar hukum: UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi.</p>
-        </div>
-        <div class="r-det">
-          <h3 class="b2s">Teks persetujuan {{ props.saya.consentVersion }}</h3>
-          <p v-for="(t, i) in props.saya.consentText" :key="i" class="b2">{{ t }}</p>
         </div>
       </div>
     </div>
@@ -163,7 +175,7 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
       </div>
       <label :class="cls(c1)">
         <input v-model="c1" type="checkbox" />
-        <span class="flex flex-col"><span class="b2s">Saya setuju ikut dan nama serta pilihan saya diproses untuk analisis ini</span><span class="b3 muted">Wajib</span></span>
+        <span class="flex flex-col"><span class="b2s">Saya memahami penjelasan ini dan setuju nama serta pilihan saya diproses untuk analisis ini</span><span class="b3 muted">Wajib</span></span>
       </label>
       <label :class="cls(c2)">
         <input v-model="c2" type="checkbox" />

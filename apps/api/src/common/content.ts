@@ -16,19 +16,34 @@ export const LIBRARY_NETWORKS = [
   { key: 'dukungan', label: 'Dukungan dan saran' },
 ];
 
-export const CONSENT_VERSION = 'v1.1 · 27 Des 2026';
+export const CONSENT_VERSION = 'v1.2 · 27 Des 2026';
 
-/** Kalimat privasi baku (kanon §5). */
-export const PRIVACY_SENTENCE =
-  'Nama dan pilihan Anda hanya dibuka oleh tim analis dan HR manager untuk keperluan analisis. Atasan, kepala unit, dan admin tidak melihat jawaban Anda. Admin hanya melihat apakah Anda sudah selesai mengisi. Kepala unit hanya melihat persentase pengisian unitnya, tanpa nama.';
+/**
+ * Siapa yang boleh membuka data bernama, diambil dari pengaturan akses perusahaan (keputusan 27 Des 2026):
+ * tim analis selalu; HR manager hanya bila perusahaan itu memberi peran HR manager.
+ */
+export function namedDataViewers(hasHrManager: boolean): string[] {
+  return hasHrManager ? ['Tim analis', 'HR manager'] : ['Tim analis'];
+}
+const daftarKata = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} dan ${xs[xs.length - 1]}`);
 
-/** Teks persetujuan peserta v1.0 (satu sumber untuk A3 pratinjau dan B2). Hash-nya dicatat di tabel consents. */
+/** Kalimat privasi baku (kanon §5), menyesuaikan pengaturan akses perusahaan. */
+export function privacySentence(viewers: string[]) {
+  return `Nama dan pilihan Anda hanya dibuka oleh ${daftarKata(viewers.map((v) => (v === 'Tim analis' ? 'tim analis' : v)))} untuk keperluan analisis. Atasan, kepala unit, dan admin tidak melihat jawaban Anda. Admin hanya melihat apakah Anda sudah selesai mengisi. Kepala unit hanya melihat persentase pengisian unitnya, tanpa nama.`;
+}
+
+/** Kalimat ringkas untuk undangan dan pengingat (tidak menyebut peran, karena bergantung pengaturan perusahaan). */
+export const INVITE_PRIVACY_LINE = 'Ini bukan penilaian kinerja. Atasan, kepala unit, dan admin tidak melihat jawaban Anda.';
+
+/** Teks lembar persetujuan peserta (satu sumber untuk A3 pratinjau dan B2). Hash-nya dicatat di tabel consents. */
 export const CONSENT_TEXT = [
-  'Survei ini memetakan dengan siapa Anda bekerja sama, berbagi informasi, dan meminta saran, untuk memperbaiki cara kerja organisasi. Ini bukan penilaian kinerja.',
-  'Ikut serta bersifat sukarela. Bila Anda memilih tidak ikut, admin tidak melihat nama Anda dan Anda tidak menerima pengingat lagi.',
-  PRIVACY_SENTENCE,
-  'Data diolah oleh tim analis (HCC dan mitra analis yang ditunjuk perusahaan) dan disimpan di penyedia hosting platform. Tidak ada pengolahan AI pada gelombang ini; bila nanti ada, persetujuan Anda diminta lagi.',
-  'Laporan hanya menampilkan angka gabungan; kelompok kurang dari 5 orang digabung. Anda bisa meminta salinan data atau menarik persetujuan kapan saja dari tautan pribadi Anda (UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi).',
+  'Survei ini memetakan alur komunikasi dan kerja sama dalam organisasi: siapa berbagi informasi, saran, dan dukungan dengan siapa. Hasilnya berupa peta jaringan, dan nama tidak tampil di laporan untuk manajemen.',
+  'Ini bukan penilaian kinerja. Rekan yang Anda sebut tidak diberi tahu siapa yang menyebutnya.',
+  'Siapa yang bisa membuka nama dan pilihan Anda mengikuti pengaturan akses perusahaan untuk survei ini, dan disebutkan di lembar ini. Atasan, kepala unit, dan admin tidak melihat jawaban Anda.',
+  'Data diolah oleh tim analis (HCC dan mitra analis yang ditunjuk perusahaan) dan disimpan di penyedia hosting platform. Laporan hanya menampilkan angka gabungan; kelompok kurang dari 5 orang digabung.',
+  'Jawaban disimpan sesuai perjanjian kerja sama antara perusahaan dan penyedia platform. Setelah masa itu berakhir, jawaban bernama dihapus.',
+  'Bila nanti ada peran lain yang perlu melihat data bernama, Anda akan menerima email pemberitahuan berisi peran tersebut dan alasannya, dan diminta persetujuan. Bila keberatan, hubungi PIC perusahaan.',
+  'Izin memakai jawaban untuk riset gabungan tanpa nama diminta terpisah dan boleh ditolak. Dasar hukum: UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi.',
 ];
 
 /** Batas sesuai kanon §3. */

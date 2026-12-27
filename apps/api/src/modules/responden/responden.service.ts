@@ -8,7 +8,6 @@ import {
   answerItems,
   companies,
   consents,
-  dataRequests,
   employees,
   patternLogs,
   picks,
@@ -35,7 +34,8 @@ import {
   LIBRARY_ITEMS,
   PATTERN_LIMIT_MIN_ITEMS,
   PATTERN_NONE_MIN_ITEMS,
-  PRIVACY_SENTENCE,
+  namedDataViewers,
+  privacySentence,
 } from '../../common/content';
 import { config } from '../../config';
 import { LOGIN_FAIL } from '../auth/auth.service';
@@ -176,6 +176,23 @@ export class RespondenService {
   }
 
   /** Kontak admin untuk ditampilkan ke responden (nama + departemen, tanpa email). */
+  /** Pengaturan akses perusahaan: apakah ada HR manager aktif (yang boleh membuka data bernama). */
+  private async hasHrManager(companyId: string) {
+    const [x] = await this.db
+      .select({ id: userRoles.id })
+      .from(userRoles)
+      .where(
+        and(
+          eq(userRoles.companyId, companyId),
+          eq(userRoles.role, 'hr_manager'),
+          isNull(userRoles.deactivatedAt),
+          or(isNull(userRoles.expiresAt), gt(userRoles.expiresAt, new Date())),
+        ),
+      )
+      .limit(1);
+    return !!x;
+  }
+
   private async adminContact(companyId: string) {
     const [a] = await this.adminsOf(companyId);
     if (!a) return null;
@@ -399,6 +416,7 @@ export class RespondenService {
     const [emp] = await this.db.select({ email: employees.email }).from(employees).where(eq(employees.id, r.employeeId)).limit(1);
     const consent = await this.latestConsent(r.id);
     const ans = await this.db.select().from(answerItems).where(eq(answerItems.respondentId, r.id));
+    const viewers = namedDataViewers(await this.hasHrManager(ctx.companyId));
     const ps = await this.db.select({ itemCode: picks.itemCode }).from(picks).where(eq(picks.respondentId, r.id));
     const [acc] = await this.db.select().from(respondentAccounts).where(eq(respondentAccounts.respondentId, r.id)).limit(1);
     const name = e?.name ?? '';
@@ -439,7 +457,8 @@ export class RespondenService {
         };
       }),
       reissued: r.accessReissuedAt != null,
-      privacy: PRIVACY_SENTENCE,
+      privacy: privacySentence(viewers),
+      viewers,
       admin: await this.adminContact(ctx.companyId),
       partnerAnalysts: partners.map((p) => p.name),
       channel: r.channel,
@@ -703,81 +722,6 @@ export class RespondenService {
   async logout(ctx: RespondentCtx, res: Response) {
     await this.sessions.revoke(ctx.sessionId);
     this.sessions.clearRespondentCookie(res);
-    return { ok: true };
-  }
-
-  // ---------------------------------------------------------------- 11. data saya
-
-  async copy(ctx: RespondentCtx) {
-    const r = await this.respondent(ctx);
-    const items = await this.items(r.waveId);
-    const all = await this.employeesOf(ctx.companyId);
-    const byId = new Map(all.map((e) => [e.id, e]));
-    const ans = await this.db.select().from(answerItems).where(eq(answerItems.respondentId, r.id));
-    const ps = await this.db
-      .select({ itemCode: picks.itemCode, peer: picks.peerEmployeeId, createdAt: picks.createdAt })
-      .from(picks)
-      .where(eq(picks.respondentId, r.id));
-    const [emp] = await this.db.select({ email: employees.email, name: employees.name }).from(employees).where(eq(employees.id, r.employeeId)).limit(1);
-    const consent = await this.latestConsent(r.id);
-    const summary = items.map((it, i) => {
-      const mine = ps.filter((p) => p.itemCode === it.code);
-      const hidden = !!r.accessReissuedAt && mine.some((p) => p.createdAt < r.accessReissuedAt!);
-      return {
-        no: i + 1,
-        code: it.code,
-        text: it.text,
-        status: ans.find((a) => a.itemCode === it.code)?.status ?? 'unanswered',
-        count: mine.length,
-        hidden,
-        names: hidden ? [] : mine.map((p) => byId.get(p.peer)?.name ?? '(pegawai tidak aktif)'),
-      };
-    });
-    const now = new Date();
-    await this.db.insert(dataRequests).values({ companyId: ctx.companyId, respondentId: r.id, kind: 'copy', fulfilledAt: now });
-    await this.audit.log(ctx, 'minta_salinan_data', { type: 'respondent', id: r.id, actorLabel: 'Responden' });
-    // Setelah akses diterbitkan ulang, nama rekan pilihan lama TIDAK dikirim lewat saluran apa pun
-    // (layar maupun email; alamat email bisa sudah diganti) — hanya jumlah (kanon §9.2).
-    const statusText = (s: (typeof summary)[number]) =>
-      s.status === 'none'
-        ? 'Tidak ada yang sesuai'
-        : s.status === 'picked'
-          ? s.hidden
-            ? `${s.count} rekan dipilih (nama tidak ditampilkan karena akses Anda diterbitkan ulang)`
-            : s.names.join(', ')
-          : 'Belum dijawab';
-    if (emp?.email) {
-      const consentLine = consent ? `Persetujuan: ${this.consentState(consent) === 'agreed' ? 'setuju' : this.consentState(consent) === 'withdrawn' ? 'ditarik' : 'tidak ikut'} (${CONSENT_VERSION}) pada ${fmtWib(consent.createdAt)}` : 'Persetujuan: belum ada';
-      const lines = summary.map((s) => `${s.no}. ${s.text}\n   ${statusText(s)}`);
-      await this.mail.send({
-        companyId: ctx.companyId,
-        to: emp.email,
-        subject: 'Salinan jawaban survei jaringan kerja Anda',
-        text: `Halo ${emp.name},\n\nBerikut salinan jawaban Anda yang tersimpan.\n${consentLine}\n\n${lines.join('\n\n')}\n\nEmail ini dikirim sistem langsung ke Anda. Admin hanya melihat bahwa ada permintaan, bukan isinya.`,
-        html: `<p>Halo ${esc(emp.name)},</p><p>Berikut salinan jawaban Anda yang tersimpan.<br>${esc(consentLine)}</p><ol>${summary
-          .map((s) => `<li><p>${esc(s.text)}<br><strong>${esc(statusText(s))}</strong></p></li>`)
-          .join('')}</ol><p>Email ini dikirim sistem langsung ke Anda. Admin hanya melihat bahwa ada permintaan, bukan isinya.</p>`,
-      });
-      const [u, d] = emp.email.split('@');
-      return { sent: true, to: `${u.slice(0, 2)}${'•'.repeat(Math.max(1, u.length - 2))}@${d}` };
-    }
-    // Tanpa email: tampilkan di layar. Setelah akses diterbitkan ulang, nama tidak ditampilkan (kanon §9.2).
-    return {
-      sent: false,
-      summary: summary.map((s) => ({ no: s.no, code: s.code, text: s.text, status: s.status, count: s.count, names: s.names, hidden: s.hidden })),
-    };
-  }
-
-  async withdraw(ctx: RespondentCtx) {
-    const r = await this.respondent(ctx);
-    const c = await this.latestConsent(r.id);
-    const now = new Date();
-    if (c && c.agreed && !c.withdrawnAt) await this.db.update(consents).set({ withdrawnAt: now }).where(eq(consents.id, c.id));
-    await this.db.delete(picks).where(and(eq(picks.respondentId, r.id), eq(picks.companyId, ctx.companyId)));
-    await this.db.delete(answerItems).where(and(eq(answerItems.respondentId, r.id), eq(answerItems.companyId, ctx.companyId)));
-    await this.db.update(respondents).set({ status: 'declined', stepsDone: 0, submittedAt: null }).where(eq(respondents.id, r.id));
-    await this.db.insert(dataRequests).values({ companyId: ctx.companyId, respondentId: r.id, kind: 'withdraw', fulfilledAt: now });
-    await this.audit.log(ctx, 'tarik_persetujuan', { type: 'respondent', id: r.id, actorLabel: 'Responden' });
     return { ok: true };
   }
 }

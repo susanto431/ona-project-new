@@ -69,9 +69,6 @@ const SearchDto = z.object({
   mulai: z.coerce.number().int().min(0).max(5000).optional(),
 });
 const FilterDto = SearchDto.omit({ q: true, preset: true, mulai: true });
-const WithdrawDto = z.object({
-  confirm: z.literal(true, { errorMap: () => ({ message: 'Konfirmasi penarikan persetujuan.' }) }),
-});
 
 /** Pembangun B: tautan pribadi, persetujuan, isi jaringan, kirim (B1–B5). Semua di bawah /api/r. */
 @Controller('r')
@@ -176,19 +173,5 @@ export class RespondenController {
   @HttpCode(200)
   logout(@CurrentCtx() ctx: RespondentCtx, @Res({ passthrough: true }) res: Response) {
     return this.svc.logout(ctx, res);
-  }
-
-  @RespondentOnly()
-  @Post('data/salinan')
-  @HttpCode(200)
-  copy(@CurrentCtx() ctx: RespondentCtx) {
-    return this.svc.copy(ctx);
-  }
-
-  @RespondentOnly()
-  @Post('data/tarik')
-  @HttpCode(200)
-  withdraw(@CurrentCtx() ctx: RespondentCtx, @Body(new ZodPipe(WithdrawDto)) _dto: z.infer<typeof WithdrawDto>) {
-    return this.svc.withdraw(ctx);
   }
 }

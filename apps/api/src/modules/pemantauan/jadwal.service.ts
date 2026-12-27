@@ -236,7 +236,7 @@ export class JadwalService {
         anda = { status: me.status === 'complete' ? 'selesai' : 'belum', selesaiPada: me.status === 'complete' ? me.submittedAt : null, tautan: link };
       }
     }
-    const pesanAjakan = `Rekan-rekan Divisi ${unit.name},\nsurvei jaringan kerja ${company.name} dibuka sampai ${fmtTutup(w.endsAt)}. Ikut survei ini sukarela, sekitar 12 menit, lewat tautan pribadi masing-masing. Jawaban Anda tidak dilihat atasan.\nTerima kasih, ${ctx.userName}`;
+    const pesanAjakan = `Rekan-rekan Divisi ${unit.name},\nsurvei jaringan kerja ${company.name} dibuka sampai ${fmtTutup(w.endsAt)}. Mohon diisi, sekitar 12 menit, lewat tautan pribadi masing-masing. Jawaban Anda tidak dilihat atasan.\nTerima kasih, ${ctx.userName}`;
     const base = {
       unit: unit.name,
       perusahaan: company.name,

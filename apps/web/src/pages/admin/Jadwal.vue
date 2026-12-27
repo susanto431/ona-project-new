@@ -370,7 +370,7 @@ const preview = computed(() => {
                     <span>{{ preview.body }}</span>
                     <span class="tnum">Bisa diisi sampai {{ preview.until }}.</span>
                     <span class="b2s">{{ preview.link }}</span>
-                    <span class="b3 muted">Ikut serta bersifat sukarela. Atasan dan admin tidak melihat jawaban Anda.</span>
+                    <span class="b3 muted">Ini bukan penilaian kinerja. Atasan, kepala unit, dan admin tidak melihat jawaban Anda.</span>
                   </div>
                 </div>
               </div>

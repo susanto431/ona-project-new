@@ -4,7 +4,7 @@ import { DB, type Db } from './db.module';
 import { companies, dispatches, employees, respondentAccounts, respondents, waves } from '../db/schema';
 import { MailService, esc } from './mail.service';
 import { AccessService, waLink } from './access.service';
-import { PRIVACY_SENTENCE } from './content';
+import { INVITE_PRIVACY_LINE } from './content';
 import { config } from '../config';
 
 const fmtWib = (d: Date | null) =>
@@ -58,7 +58,7 @@ export class NotifyService {
       note ? `Catatan dari admin: ${note}` : null,
       `Tautan pribadi Anda (jangan dibagikan): ${link}`,
       endsAt ? `Bisa diisi sampai ${fmtWib(endsAt)}.` : null,
-      'Ikut serta bersifat sukarela. Atasan dan admin tidak melihat jawaban Anda.',
+      INVITE_PRIVACY_LINE,
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -78,7 +78,7 @@ export class NotifyService {
       note ? `Catatan dari admin: ${note}` : '',
       `Tautan pribadi Anda (jangan diteruskan ke orang lain):\n${link}`,
       endsAt ? `Bisa diisi sampai ${fmtWib(endsAt)}.` : '',
-      `Ikut serta bersifat sukarela. ${PRIVACY_SENTENCE}`,
+      INVITE_PRIVACY_LINE,
     ]
       .filter(Boolean)
       .join('\n\n');

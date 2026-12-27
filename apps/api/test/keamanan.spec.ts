@@ -750,7 +750,7 @@ describe('L. kirim ulang akses tidak boleh membuka nama rekan pilihan lama', () 
   // TEMUAN #3 (WAJIB): admin mengganti email pegawai ke alamatnya sendiri + kirim ulang akses, membuka tautan baru,
   // lalu meminta "salinan data": email salinan berisi NAMA rekan yang dipilih sebelum akses diterbitkan ulang
   // (layar menyembunyikan nama, tetapi email salinan tidak). Melanggar kanon §9.2.
-  it('salinan data (email) setelah kirim ulang akses tidak memuat nama rekan pilihan lama', async () => {
+  it('setelah kirim ulang akses, tidak ada saluran yang memuat nama rekan pilihan lama', async () => {
     const h = await agreeAs(t, 'SC-0511'); // Agus, email
     await h.a.put('/api/r/jawaban/KOL-1').send({ mode: 'picks', employeeIds: [t.ids.empId['SC-0402']] }).expect(200); // Nur Aisyah
     await new Promise((r) => setTimeout(r, 20));
@@ -766,15 +766,9 @@ describe('L. kirim ulang akses tidak boleh membuka nama rekan pilihan lama', () 
     // Layar menyembunyikan nama (sudah benar)
     const scr = await pencuri.get('/api/r/butir/KOL-1').expect(200);
     expect(JSON.stringify(scr.body)).not.toContain('Nur Aisyah');
-    // Email salinan
-    const since2 = new Date();
-    await pencuri.post('/api/r/data/salinan').expect(200);
-    const copies = await outboxSince(t, since2);
-    expect(copies.length).toBeGreaterThan(0);
-    for (const m of copies) {
-      expect(m.text).not.toContain('Nur Aisyah');
-      expect(m.html ?? '').not.toContain('Nur Aisyah');
-    }
+    // Salinan data tidak ada lagi (keputusan 27 Des 2026), jadi tidak ada saluran lain yang memuat nama
+    await pencuri.post('/api/r/data/salinan').expect(404);
+    expect(JSON.stringify((await pencuri.get('/api/r/saya').expect(200)).body)).not.toContain('Nur Aisyah');
   });
 });
 

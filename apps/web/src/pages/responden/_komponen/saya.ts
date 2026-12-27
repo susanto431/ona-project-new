@@ -27,6 +27,8 @@ export type Saya = {
   items: Butir[];
   reissued: boolean;
   privacy: string;
+  /** Peran yang boleh membuka data bernama, dari pengaturan akses perusahaan. */
+  viewers: string[];
   admin: { name: string; department: string | null } | null;
   partnerAnalysts: string[];
   channel: 'email' | 'whatsapp' | 'account';
