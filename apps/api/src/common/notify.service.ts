@@ -71,7 +71,9 @@ export class NotifyService {
     if (r.channel === 'account') {
       return { respondentId, channel: 'account', status: 'manual' };
     }
-    const link = (await this.access.currentLink(r.id)) ?? (await this.access.issue(r.companyId, r.id, actorUserId).then((t) => `${config.appUrl}/r/${t}`));
+    let link: string | null = await this.access.currentLink(r.id);
+    if (!link) link = `${config.appUrl}/r/${await this.access.issue(r.companyId, r.id, actorUserId)}`;
+    const url: string = link;
     if (r.channel === 'email' && e.email) {
       const subject =
         kind === 'invitation' ? `Undangan survei jaringan kerja ${c.name}` : kind === 'reissue' ? `Tautan baru survei jaringan kerja ${c.name}` : `Pengingat: survei jaringan kerja ${c.name}`;
@@ -83,7 +85,7 @@ export class NotifyService {
             ? 'Berikut tautan baru Anda. Tautan lama sudah tidak berlaku. Jawaban yang sudah tersimpan tidak hilang.'
             : 'Survei jaringan kerja belum selesai Anda isi. Jawaban yang sudah tersimpan tidak hilang.',
         note ? `Catatan dari admin: ${note}` : '',
-        `Tautan pribadi Anda (jangan diteruskan ke orang lain):\n${link}`,
+        `Tautan pribadi Anda (jangan diteruskan ke orang lain):\n${url}`,
         w.endsAt ? `Bisa diisi sampai ${fmtWib(w.endsAt)}.` : '',
         `Ikut serta bersifat sukarela. ${PRIVACY_SENTENCE}`,
       ]
@@ -91,7 +93,7 @@ export class NotifyService {
         .join('\n\n');
       const html = text
         .split('\n\n')
-        .map((p) => `<p>${esc(p).replace(/\n/g, '<br>').replace(esc(link), `<a href="${esc(link)}">${esc(link)}</a>`)}</p>`)
+        .map((p) => `<p>${esc(p).replace(/\n/g, '<br>').replace(esc(url), `<a href="${esc(url)}">${esc(url)}</a>`)}</p>`)
         .join('');
       await this.mail.send({ companyId: r.companyId, to: e.email, subject, text, html });
       await this.db.insert(dispatches).values({
@@ -102,7 +104,7 @@ export class NotifyService {
     }
     // WhatsApp (atau email tanpa alamat → diperlakukan sebagai WhatsApp bila nomor ada)
     const phone = e.whatsapp;
-    const waUrl = phone ? waLink(phone, this.waText(kind, e.name, c.name, link, w.endsAt, note)) : undefined;
+    const waUrl = phone ? waLink(phone, this.waText(kind, e.name, c.name, url, w.endsAt, note)) : undefined;
     // Satu antrean per orang per hari: jangan menggandakan bila sudah ada yang 'queued'.
     const existing = await this.db
       .select({ id: dispatches.id })
