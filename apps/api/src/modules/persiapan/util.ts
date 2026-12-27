@@ -58,8 +58,8 @@ export function isNewHire(joinedAt: string | null | undefined, ref: Date, months
 
 /** Label aksi riwayat perubahan (Bahasa Indonesia). */
 export const ACTION_LABEL: Record<string, string> = {
-  masuk: 'Masuk ke ONA',
-  keluar: 'Keluar dari ONA',
+  masuk: 'Masuk ke Capture Network',
+  keluar: 'Keluar dari Capture Network',
   masuk_sebagai: 'Memilih peran',
   setujui_syarat: 'Menyetujui syarat dan ketentuan',
   ganti_kata_sandi: 'Mengganti kata sandi',
@@ -76,7 +76,7 @@ export const ACTION_LABEL: Record<string, string> = {
   buka_kunci_kuesioner: 'Membuka kunci kuesioner',
   unduh_data_mentah: 'Mengunduh data mentah',
   ajukan_perubahan_akses: 'Mengajukan perubahan akses',
-  daftar_perusahaan: 'Perusahaan didaftarkan di ONA',
+  daftar_perusahaan: 'Perusahaan didaftarkan di Capture Network',
   keputusan_akses_peserta: 'Peserta memberi keputusan akses data',
   verifikasi_unduh_data_mentah: 'Verifikasi kode untuk unduh data mentah',
   tambah_pertanyaan_bank: 'Menambah pertanyaan ke bank soal',

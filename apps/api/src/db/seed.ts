@@ -389,7 +389,7 @@ export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: bool
 
   // ---------- Berkas bantu lokal (gitignored) ----------
   const out = [
-    'AKUN DEMO LOKAL ONA (fiktif, hanya untuk komputer ini)',
+    'Akun demo lokal Capture Network (fiktif, hanya untuk komputer ini)',
     `Kata sandi semua pengguna platform: ${DEMO_PASSWORD}`,
     '',
     'Admin perusahaan PT Sinar Contoh (gelombang berjalan): rina@sinarcontoh.example',

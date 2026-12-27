@@ -1,31 +1,27 @@
 <script setup lang="ts">
-/** Tata letak halaman masuk (B6): panel merek di kiri, formulir di kanan. Di ponsel panel merek di atas dan ringkas. */
+/** Tata letak halaman masuk (B6 v2): panel merek Capture Network di kiri, formulir di kanan. Di ponsel panel merek di atas dan ringkas. */
+import LogoCapture from '@/components/LogoCapture.vue';
+import JaringanGelembung from './JaringanGelembung.vue';
+
 const tahun = new Date().getFullYear();
 </script>
 
 <template>
   <div class="a-wrap">
-    <section class="a-brand" aria-label="ONA">
+    <section class="a-brand" aria-label="Capture Network">
       <div class="flex items-center gap-3">
-        <div aria-hidden="true" class="a-logo"><i class="ri-git-merge-line"></i></div>
-        <span style="font-size: 18px; line-height: 24px; font-weight: 600">ONA</span>
+        <LogoCapture :size="36" varian="teal" />
+        <span style="font-size: 18px; line-height: 24px; font-weight: 600">Capture Network</span>
       </div>
       <div class="flex flex-col gap-4" style="max-width: 420px">
         <p class="a-tagline">Lihat bagaimana tim Anda benar-benar bekerja sama</p>
         <p class="a-sub">Siapa bekerja sama dengan siapa, di mana informasi tersendat, dan tim mana yang perlu didukung.</p>
       </div>
+      <!-- Ilustrasi dekoratif: jaringan gelembung bergerak pelan; diam bila gerakan dikurangi -->
       <div class="a-deco" aria-hidden="true">
-        <div class="a-kartu" style="left: 0; top: 32px; width: 300px; transform: rotate(-4deg)">
-          <div class="a-garis" style="width: 55%; opacity: 0.55"></div>
-          <div class="a-garis" style="width: 85%; opacity: 0.3"></div>
-          <div class="a-garis a-garis-brand" style="width: 70%"></div>
-        </div>
-        <div class="a-kartu" style="left: 220px; top: 0; width: 220px; transform: rotate(3deg)">
-          <div class="a-garis" style="width: 65%; opacity: 0.55"></div>
-          <div class="a-garis" style="width: 90%; opacity: 0.3"></div>
-        </div>
+        <JaringanGelembung />
       </div>
-      <p class="a-kecil">© {{ tahun }} ONA · Analisis jaringan organisasi</p>
+      <p class="a-kecil">© {{ tahun }} Capture Network · Analisis jaringan organisasi</p>
     </section>
     <main id="konten" class="a-main">
       <div class="a-form">
@@ -38,15 +34,10 @@ const tahun = new Date().getFullYear();
 <style>
 .a-wrap { width: 100%; min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg-light); color: var(--text-black); }
 .a-brand { flex: 0 0 600px; max-width: 100%; background: var(--action); color: var(--text-light); padding: 56px; display: flex; flex-direction: column; justify-content: space-between; gap: 48px; }
-.a-logo { width: 36px; height: 36px; border-radius: 9px; background: color-mix(in srgb, var(--text-light) 16%, transparent); display: flex; align-items: center; justify-content: center; }
-.a-logo i { font-size: 20px; color: var(--text-light); }
 .a-tagline { margin: 0; font-size: 32px; line-height: 40px; font-weight: 600; }
 .a-sub { margin: 0; font-size: 16px; line-height: 24px; color: color-mix(in srgb, var(--text-light) 92%, transparent); }
 .a-kecil { margin: 0; font-size: 12px; line-height: 16px; color: color-mix(in srgb, var(--text-light) 92%, transparent); }
-.a-deco { position: relative; height: 180px; }
-.a-kartu { position: absolute; padding: 20px; border-radius: 16px; background: color-mix(in srgb, var(--text-light) 14%, transparent); border: 1px solid color-mix(in srgb, var(--text-light) 22%, transparent); display: flex; flex-direction: column; gap: 12px; }
-.a-garis { height: 8px; border-radius: 4px; background: var(--text-light); }
-.a-garis-brand { background: var(--bg-primary); }
+.a-deco { position: relative; flex: 1 1 auto; min-height: 240px; margin: 0 -24px; }
 .a-main { flex: 1 1 480px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 48px 24px; }
 .a-form { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 20px; }
 .a-form p { margin: 0; }
@@ -70,9 +61,10 @@ const tahun = new Date().getFullYear();
 .a-round { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--status-good-bg); color: var(--status-good-text); }
 .a-round i { font-size: 24px; }
 @media (max-width: 720px) {
-  .a-brand { padding: 24px; gap: 16px; }
-  .a-deco, .a-sub, .a-kecil { display: none; }
-  .a-tagline { font-size: 20px; line-height: 28px; }
+  .a-brand { padding: 24px; gap: 20px; }
+  .a-tagline { font-size: 24px; line-height: 32px; }
+  .a-deco { flex: none; min-height: 0; height: 144px; margin: 0 -24px; }
+  .a-sub { display: none; }
   .a-main { padding: 32px 20px; justify-content: flex-start; }
 }
 </style>

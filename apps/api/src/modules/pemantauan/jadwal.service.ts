@@ -145,7 +145,7 @@ export class JadwalService {
                 companyId: w.companyId,
                 to: a.email,
                 subject: `Antrean WhatsApp hari ini: ${r.whatsapp} orang`,
-                text: `Halo ${a.name},\n\nPengingat otomatis ${company.name} sudah berjalan: ${r.email} email terkirim.\n\nAntrean WhatsApp hari ini: ${r.whatsapp} orang. Buka Pemantauan untuk mengirim pesan lewat WhatsApp Anda, lalu tandai terkirim.\n${config.appUrl}/admin/pemantauan\n\n${r.akunDilewati ? `${r.akunDilewati} pemilik akun tidak bisa diingatkan otomatis; berikan langsung ke orangnya.\n\n` : ''}Pesan ini dikirim otomatis oleh ONA.`,
+                text: `Halo ${a.name},\n\nPengingat otomatis ${company.name} sudah berjalan: ${r.email} email terkirim.\n\nAntrean WhatsApp hari ini: ${r.whatsapp} orang. Buka Pemantauan untuk mengirim pesan lewat WhatsApp Anda, lalu tandai terkirim.\n${config.appUrl}/admin/pemantauan\n\n${r.akunDilewati ? `${r.akunDilewati} pemilik akun tidak bisa diingatkan otomatis; berikan langsung ke orangnya.\n\n` : ''}Pesan ini dikirim otomatis oleh Capture Network.`,
               });
             }
           }
@@ -290,7 +290,7 @@ export class JadwalService {
         companyId,
         to: a.email,
         subject: `${title} ${unit.name} meminta pengingat untuk unitnya`,
-        text: `Halo ${a.name},\n\n${title} ${unit.name}, ${ctx.userName}, meminta Anda mengirim pengingat survei jaringan kerja ke anggota divisinya yang belum selesai.\n\nBuka Pemantauan, lalu pilih "Siapkan pengingat" di baris ${unit.name}:\n${config.appUrl}/admin/pemantauan\n\nPesan ini dikirim otomatis oleh ONA.`,
+        text: `Halo ${a.name},\n\n${title} ${unit.name}, ${ctx.userName}, meminta Anda mengirim pengingat survei jaringan kerja ke anggota divisinya yang belum selesai.\n\nBuka Pemantauan, lalu pilih "Siapkan pengingat" di baris ${unit.name}:\n${config.appUrl}/admin/pemantauan\n\nPesan ini dikirim otomatis oleh Capture Network.`,
       });
     }
     await this.audit.log(ctx, 'minta_pengingat', { type: 'unit', id: unit.id });

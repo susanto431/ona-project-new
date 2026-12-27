@@ -84,7 +84,7 @@ export async function daftarPerusahaan(db: Db, input: DaftarInput): Promise<Daft
 
     const text = [
       `Halo ${user.name},`,
-      `${perusahaan} sudah terdaftar di ONA (analisis jaringan organisasi), dan Anda menjadi admin perusahaan.`,
+      `${perusahaan} sudah terdaftar di Capture Network (analisis jaringan organisasi), dan Anda menjadi admin perusahaan.`,
       `${cara}\n${tautan}`,
       'Langkah pertama: unggah data pegawai, lalu undang tim analis dari menu Pengguna & peran.',
       'Bila Anda tidak mengenal undangan ini, abaikan email ini.',
@@ -93,7 +93,7 @@ export async function daftarPerusahaan(db: Db, input: DaftarInput): Promise<Daft
       .split('\n\n')
       .map((p) => `<p>${esc(p).replace(/\n/g, '<br>').replace(esc(tautan), `<a href="${esc(tautan)}">${esc(tautan)}</a>`)}</p>`)
       .join('');
-    const kirim = await new MailService(t).send({ companyId: company.id, to: adminEmail, subject: `Undangan ONA ${perusahaan}`, text, html });
+    const kirim = await new MailService(t).send({ companyId: company.id, to: adminEmail, subject: `Undangan Capture Network · ${perusahaan}`, text, html });
     return { companyId: company.id, slug, userId: user.id, akunBaru, tautan, emailTerkirim: kirim.delivered };
   });
 }

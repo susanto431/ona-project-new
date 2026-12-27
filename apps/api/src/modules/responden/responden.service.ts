@@ -284,8 +284,8 @@ export class RespondenService {
       reason === 'baru' ? `${p.name} (${p.code}) meminta tautan baru` : `Tautan ${p.name} (${p.code}) dibuka orang lain`;
     const body =
       reason === 'baru'
-        ? `${p.name} (${p.code}) membuka tautan lama yang sudah tidak berlaku dan meminta tautan baru.\n\nBuka ONA > Pemantauan > ${p.name}, lalu kirim ulang akses.`
-        : `Seseorang yang membuka tautan pribadi ${p.name} (${p.code}) menyatakan bukan orang tersebut.\n\nPeriksa kontak ${p.name} di ONA, perbaiki bila perlu, lalu kirim ulang akses (tautan lama otomatis batal).`;
+        ? `${p.name} (${p.code}) membuka tautan lama yang sudah tidak berlaku dan meminta tautan baru.\n\nBuka Capture Network > Pemantauan > ${p.name}, lalu kirim ulang akses.`
+        : `Seseorang yang membuka tautan pribadi ${p.name} (${p.code}) menyatakan bukan orang tersebut.\n\nPeriksa kontak ${p.name} di Capture Network, perbaiki bila perlu, lalu kirim ulang akses (tautan lama otomatis batal).`;
     for (const a of await this.adminsOf(companyId)) {
       await this.mail.send({
         companyId,
@@ -373,7 +373,7 @@ export class RespondenService {
         companyId: c.id,
         to: a.email,
         subject: `${hit.name} (${hit.code}) meminta bantuan masuk akun`,
-        text: `Halo ${a.name},\n\n${hit.name} (${hit.code}) lupa username atau kata sandi akun survei. Buat kata sandi awal baru di ONA > Jadwal & akses (daftar akun), lalu berikan langsung ke orangnya.\n\n${config.appUrl}/admin/jadwal`,
+        text: `Halo ${a.name},\n\n${hit.name} (${hit.code}) lupa username atau kata sandi akun survei. Buat kata sandi awal baru di Capture Network > Jadwal & akses (daftar akun), lalu berikan langsung ke orangnya.\n\n${config.appUrl}/admin/jadwal`,
       });
     }
     await this.audit.log({ companyId: c.id, ip }, 'minta_bantuan_akun_responden', { type: 'respondent', id: hit.respondentId, actorLabel: 'Responden' });

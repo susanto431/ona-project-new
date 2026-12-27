@@ -56,7 +56,7 @@ const routes: RouteRecordRaw[] = [
 export const router = createRouter({ history: createWebHistory(), routes, scrollBehavior: () => ({ top: 0 }) });
 
 router.beforeEach(async (to) => {
-  document.title = to.meta.title ? `${to.meta.title} · ONA` : 'ONA';
+  document.title = to.meta.title ? `${to.meta.title} · Capture Network` : 'Capture Network';
   if (to.meta.area === 'public' || to.meta.area === 'respondent') return true;
   const auth = useAuth();
   const me = await auth.load();

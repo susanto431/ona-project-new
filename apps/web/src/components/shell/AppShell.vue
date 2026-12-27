@@ -7,6 +7,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuth, type Choice } from '@/stores/auth';
 import { ROLE_LABEL, initials } from '@/lib/format';
+import LogoCapture from '@/components/LogoCapture.vue';
 
 const props = defineProps<{ breadcrumb?: { label: string; to?: string }[] }>();
 const auth = useAuth();
@@ -105,10 +106,8 @@ onBeforeUnmount(() => {
       style="flex: 1 1 248px; max-width: 100%; background: var(--bg-light); border-right: 1px solid var(--line-grey)"
     >
       <div class="shell-brand flex items-center gap-3 px-2 pt-1 pb-5">
-        <div aria-hidden="true" class="flex items-center justify-center" style="width: 32px; height: 32px; border-radius: 8px; background: var(--bg-primary)">
-          <i class="ri-git-merge-line" style="font-size: 20px; color: var(--text-black)"></i>
-        </div>
-        <div><div class="b2s">ONA</div><div class="b3 muted">Analisis jaringan organisasi</div></div>
+        <LogoCapture :size="36" />
+        <div style="min-width: 0"><div class="b2s">Capture Network</div><div class="b3 muted">Analisis jaringan organisasi</div></div>
         <button
           type="button"
           class="shell-toggle btn btn-secondary btn-sm"

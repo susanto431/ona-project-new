@@ -11,8 +11,9 @@
 .r-frame { max-width: 560px; margin: 0 auto; min-height: 100vh; min-height: 100dvh; height: 100dvh; display: flex; flex-direction: column; background: var(--bg-light); color: var(--text-black); }
 @media (min-width: 600px) { .r-frame { border-left: 1px solid var(--line-grey); border-right: 1px solid var(--line-grey); } }
 .r-head { flex: none; height: 53px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--line-grey); background: var(--bg-light); }
-.r-logo { width: 28px; height: 28px; border-radius: 8px; background: var(--bg-primary); display: flex; align-items: center; justify-content: center; flex: none; }
-.r-logo i { font-size: 16px; color: var(--text-black); }
+.r-merek { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.r-merek-teks { display: flex; flex-direction: column; min-width: 0; }
+.r-merek-pt { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .r-isi { flex: 1; min-height: 0; overflow-y: auto; padding: 32px 20px 24px; display: flex; flex-direction: column; gap: 20px; }
 .r-isi p { margin: 0; }
 .r-isi-tengah { padding-top: 48px; }

@@ -1,4 +1,6 @@
-# ONA · Analisis Jaringan Organisasi (MVP pengumpulan data)
+# Capture Network (analisis jaringan organisasi) · MVP pengumpulan data
+
+Nama produk: **Capture Network**. "ONA" / "analisis jaringan organisasi" hanya dipakai sebagai nama metode.
 
 MVP untuk peluncuran: **penjadwalan → pengisian responden → pemantauan progres**.
 Desain acuan: canvas "Prototipe Revamp Aplikasi ONA", halaman **MVP v2 · untuk disetujui**.
@@ -62,7 +64,7 @@ npm run platform:kosongkan -w apps/api
 
 ## Deploy ke Vercel (dikerjakan pemilik)
 1. Impor repo ini di Vercel. Pengaturan build sudah ada di `vercel.json` (build web + API, migrasi database, cron).
-2. Environment Variables: `DATABASE_URL` (Neon, sebaiknya peran DB khusus aplikasi, bukan owner), `SESSION_SECRET`, `CRON_SECRET`, `APP_URL` (alamat Vercel), opsional `RESEND_API_KEY` + `MAIL_FROM`.
+2. Environment Variables: `DATABASE_URL` (Neon, sebaiknya peran DB khusus aplikasi, bukan owner), `SESSION_SECRET`, `CRON_SECRET`, `APP_URL` (alamat Vercel), opsional `RESEND_API_KEY` + `MAIL_FROM` (isi `Capture Network <no-reply@assessorhub.id>` supaya nama pengirim email sesuai nama produk).
 3. Cron: pengingat email Senin–Jumat 09.00 WIB (`/api/cron/pengingat`) dan gambar keadaan unit 18.00 WIB (`/api/cron/gambar-harian`). Keduanya sekali sehari, jadi cukup untuk paket Vercel Hobby.
    Undangan pertama tidak menunggu cron: dikirim saat survei dibuka begitu admin/analis membuka aplikasi atau responden membuka tautan (aman dari kiriman ganda).
 4. **Rotasi kata sandi Neon** sebelum produksi (string lama pernah dibagikan di chat).

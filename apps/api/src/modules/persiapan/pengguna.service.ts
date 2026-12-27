@@ -116,7 +116,7 @@ export class PenggunaService {
     }
     const text = [
       `Halo ${user.name},`,
-      `${ctx.userName} mengundang Anda ke ONA (analisis jaringan organisasi) ${company.name} sebagai ${label}.`,
+      `${ctx.userName} mengundang Anda ke Capture Network (analisis jaringan organisasi) untuk ${company.name} sebagai ${label}.`,
       `${how}\n${link}`,
       role === 'analyst' || role === 'hr_manager' ? 'Peran ini membuka jawaban bernama, jadi saat masuk dari perangkat baru Anda diminta memasukkan kode 6 angka yang kami kirim ke email ini.' : '',
       aksesTerbatas
@@ -130,7 +130,7 @@ export class PenggunaService {
       .split('\n\n')
       .map((p) => `<p>${esc(p).replace(/\n/g, '<br>').replace(esc(link), `<a href="${esc(link)}">${esc(link)}</a>`)}</p>`)
       .join('');
-    await this.mail.send({ companyId: ctx.companyId, to: user.email, subject: `Undangan ONA ${company.name}`, text, html });
+    await this.mail.send({ companyId: ctx.companyId, to: user.email, subject: `Undangan Capture Network · ${company.name}`, text, html });
   }
 
   async invite(ctx: UserCtx, input: InviteInput) {

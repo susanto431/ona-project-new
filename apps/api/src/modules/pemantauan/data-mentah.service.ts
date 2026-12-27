@@ -219,7 +219,7 @@ export class DataMentahService {
 
     if (format === 'xlsx') {
       const wb = new ExcelJS.Workbook();
-      wb.creator = 'ONA';
+      wb.creator = 'Capture Network';
       for (const key of ['responden', 'ikatan', 'alasan'] as const) {
         const def = KOLOM[key];
         const ws = wb.addWorksheet(def.judul);

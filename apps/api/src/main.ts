@@ -5,6 +5,6 @@ async function main() {
   const { app, handle } = await createApp();
   await app.listen(config.port);
   // eslint-disable-next-line no-console
-  console.log(`ONA API siap di http://localhost:${config.port}/api · database: ${handle.kind === 'pg' ? 'PostgreSQL (DATABASE_URL)' : 'PGlite lokal'}`);
+  console.log(`Capture Network API siap di http://localhost:${config.port}/api · database: ${handle.kind === 'pg' ? 'PostgreSQL (DATABASE_URL)' : 'PGlite lokal'}`);
 }
 main();

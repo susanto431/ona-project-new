@@ -198,7 +198,7 @@ const today = new Date().toISOString().slice(0, 10);
           <div class="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 id="a6-list" class="h2">Pengguna platform</h2>
-              <p class="b2 muted m-0">Orang yang masuk ke ONA untuk mengelola atau membaca hasil. Responden tidak tercantum di sini.</p>
+              <p class="b2 muted m-0">Orang yang masuk ke Capture Network untuk mengelola atau membaca hasil. Responden tidak tercantum di sini.</p>
             </div>
             <span class="b3 muted tnum">{{ counts.users }} pengguna · {{ data.hr.max - data.hr.used }} slot HR manager kosong</span>
           </div>

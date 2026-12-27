@@ -451,7 +451,7 @@ const heroStatus = computed(() => {
               </tbody>
             </table>
           </div>
-          <p class="help m-0"><i class="ri-information-line" aria-hidden="true"></i> Terapkan hanya mengubah data di ONA. Berkas Anda tidak berubah.</p>
+          <p class="help m-0"><i class="ri-information-line" aria-hidden="true"></i> Terapkan hanya mengubah data di Capture Network. Berkas Anda tidak berubah.</p>
         </section>
 
         <div v-if="preview" class="card flex flex-wrap items-center justify-between gap-3">

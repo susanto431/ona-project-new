@@ -1,6 +1,7 @@
 <script setup lang="ts">
-/** Kerangka layar responden ponsel (B1–B4): kepala ONA + nama perusahaan, isi bergulir, kaki menempel. */
+/** Kerangka layar responden ponsel (B1–B4): kepala Capture Network + nama perusahaan, isi bergulir, kaki menempel. */
 import './responden.css';
+import LogoCapture from '@/components/LogoCapture.vue';
 defineProps<{ company?: string; center?: boolean }>();
 </script>
 
@@ -8,11 +9,13 @@ defineProps<{ company?: string; center?: boolean }>();
   <div class="r-app">
     <div class="r-frame">
       <header class="r-head">
-        <div class="flex items-center gap-2">
-          <div class="r-logo" aria-hidden="true"><i class="ri-git-merge-line"></i></div>
-          <span class="b2s">ONA</span>
+        <div class="r-merek">
+          <LogoCapture :size="28" />
+          <div class="r-merek-teks">
+            <span class="b2s">Capture Network</span>
+            <span v-if="company" class="b3 muted r-merek-pt" :title="company">{{ company }}</span>
+          </div>
         </div>
-        <span v-if="company" class="b3 muted">{{ company }}</span>
       </header>
       <main id="konten" class="r-isi" :class="{ 'r-isi-tengah': center }">
         <slot />

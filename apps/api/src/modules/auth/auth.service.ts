@@ -169,11 +169,11 @@ export class AuthService {
     await this.db.insert(mfaCodes).values({ userId: u.id, codeHash: this.codeHash(u.id, code), expiresAt: new Date(Date.now() + 10 * 60_000) });
     await this.mail.send({
       to: u.email,
-      subject: untuk === 'unduh' ? 'Kode untuk mengunduh data mentah ONA' : 'Kode verifikasi masuk ONA',
+      subject: untuk === 'unduh' ? 'Kode untuk mengunduh data mentah Capture Network' : 'Kode verifikasi masuk Capture Network',
       text:
         untuk === 'unduh'
           ? `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai, untuk mengunduh data mentah survei.\n\nBila Anda tidak sedang mengunduh data, jangan berikan kode ini kepada siapa pun dan segera ganti kata sandi Anda.`
-          : `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai.\n\nBila Anda tidak sedang masuk ke ONA, abaikan email ini dan segera ganti kata sandi Anda.`,
+          : `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai.\n\nBila Anda tidak sedang masuk ke Capture Network, abaikan email ini dan segera ganti kata sandi Anda.`,
     });
     if (config.devTools) this.devCodes.set(u.id, code);
     return { tujuan, jedaDetik: 60, devCode: config.devTools ? code : undefined };
@@ -243,7 +243,7 @@ export class AuthService {
     const link = `${config.appUrl}/atur-ulang-sandi?t=${raw}`;
     await this.mail.send({
       to: u.email,
-      subject: 'Atur ulang kata sandi ONA',
+      subject: 'Atur ulang kata sandi Capture Network',
       text: `Halo ${u.name},\n\nBuka tautan ini dalam 15 menit untuk membuat kata sandi baru:\n${link}\n\nBila Anda tidak memintanya, abaikan email ini.`,
     });
     await this.audit.log(null, 'minta_atur_ulang_sandi', { type: 'user', id: u.id, actorLabel: u.name });

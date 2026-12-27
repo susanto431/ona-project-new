@@ -894,7 +894,7 @@ export class PemantauanService {
         companyId,
         to: a.email,
         subject: `Jadwal pengumpulan ${company.name} diperpanjang`,
-        text: `Halo ${a.name},\n\n${ctx.userName} memperpanjang pengumpulan survei jaringan kerja ${company.name} dari ${fmtTutup(lama)} menjadi ${fmtTutup(baru)}.\n\nPesan ini dikirim otomatis oleh ONA.`,
+        text: `Halo ${a.name},\n\n${ctx.userName} memperpanjang pengumpulan survei jaringan kerja ${company.name} dari ${fmtTutup(lama)} menjadi ${fmtTutup(baru)}.\n\nPesan ini dikirim otomatis oleh Capture Network.`,
       });
     }
     return { tutup: baru, tutupLama: lama, pemberitahuan: hasil };
@@ -934,7 +934,7 @@ export class PemantauanService {
           `${ctx.userName} menutup pengumpulan survei jaringan kerja ${company.name} pada ${fmtTutup(now)}.`,
           `${rk.angka.selesai} dari ${rk.angka.diundang} orang selesai (${String(rk.angka.persen).replace('.', ',')}%).`,
           diBawah ? `Ditutup di bawah ambang. Alasan admin: "${alasan}"` : 'Ambang tercapai.',
-          'Pesan ini dikirim otomatis oleh ONA.',
+          'Pesan ini dikirim otomatis oleh Capture Network.',
         ].join('\n\n'),
       });
     }
