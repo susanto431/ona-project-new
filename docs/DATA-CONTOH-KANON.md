@@ -96,7 +96,7 @@ Jaringan dan kode item:
 ## 7. Aturan peran yang ditegaskan peninjau
 
 - Verifikasi dua langkah HANYA untuk peran yang membuka data dengan identitas peserta (tim analis, HR manager). Admin dan kepala unit tidak.
-- Bentuknya (keputusan 27 Des 2026, komentar MVP-00): kode 6 angka lewat email, hanya saat masuk dari perangkat baru; berlaku 10 menit, sekali pakai; jeda kirim ulang 60 detik; 5 kode salah → kunci 15 menit. "Ingat perangkat ini" (bawaan dicentang) = 30 hari; dicabut saat ganti/atur ulang kata sandi. Aplikasi authenticator = Gelombang 2.
+- Bentuknya (keputusan 27 Des 2026, komentar MVP-00): kode 6 angka lewat email, hanya saat masuk dari perangkat baru; berlaku 10 menit, sekali pakai; jeda kirim ulang 60 detik; 5 kode salah → kunci 15 menit. "Ingat perangkat ini" (bawaan dicentang) = 30 hari; dicabut saat ganti/atur ulang kata sandi. Tidak ada aplikasi authenticator (keputusan Kartika 28 Des 2026, komentar MVP-E10): di Gelombang 2 membuka data dengan identitas peserta meminta kode email lagi bila sudah lebih dari 15 menit tidak dipakai; kode lewat WhatsApp menyusul (layanan berbayar).
 - Kepala unit: angka unit diperbarui **sekali sehari pukul 18.00** (menampilkan data sampai kemarin), hanya % selesai unit dan progres harian unit, TANPA rincian departemen, TANPA hitungan "sebagian", TANPA selisih harian per orang. Kepala unit juga responden: tampilkan "Pengisian Anda" + tombol isi lewat tautan pribadi.
 - Aksi yang tidak bisa dibatalkan (Tutup pengumpulan, Batalkan jadwal, Kunci kuesioner) selalu dengan modal konfirmasi akhir yang menyebut dampaknya.
 - Istilah awam: "riwayat perubahan" (bukan audit log) di menu admin, "batas minimal pengisian" boleh menemani "ambang tutup", hindari "token", "variabel", "autentikator" tanpa penjelasan.
