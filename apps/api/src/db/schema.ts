@@ -396,8 +396,10 @@ export const declineReasons = pgTable(
     category: text('category').notNull().default('lainnya'),
     /** Isian bebas: lama masa kerja (masa_kerja_singkat) atau alasan (lainnya); kosong untuk cuti_panjang. */
     reason: text('reason'),
+    /** Kode samaran HMAC (bukan id responden): hanya untuk menghapus/mengganti alasan bila orang yang sama berubah pikiran. */
+    ref: text('ref'),
   },
-  (t) => [index('decline_reasons_wave_idx').on(t.waveId)],
+  (t) => [index('decline_reasons_wave_idx').on(t.waveId), index('decline_reasons_ref_idx').on(t.ref)],
 );
 
 export const auditLogs = pgTable(

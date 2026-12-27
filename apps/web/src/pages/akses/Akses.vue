@@ -22,7 +22,7 @@ async function load() {
   try {
     info.value = await get<Info>(`/akses/${encodeURIComponent(token)}`);
   } catch (e) {
-    if (e instanceof ApiError && e.status === 404) tidakBerlaku.value = true;
+    if (e instanceof ApiError && (e.status === 404 || e.status === 400)) tidakBerlaku.value = true;
     else error.value = (e as Error).message;
   }
 }
@@ -54,6 +54,6 @@ onMounted(load);
       <h1 class="h1">Permintaan persetujuan</h1>
       <p class="r-b1 muted m-0">{{ info.perusahaan }} meminta izin agar {{ info.peran }} bisa melihat data survei jaringan kerja Anda.</p>
     </div>
-    <PermintaanAkses :peran="info.peran" :alasan="info.alasan" :diajukan="info.diajukan" :keputusan="info.keputusan" :busy="busy" :err="err" @putuskan="putuskan" />
+    <PermintaanAkses :peran="info.peran" :alasan="info.alasan" :diajukan="info.diajukan" :keputusan="info.keputusan" :busy="busy" :err="err" pic @putuskan="putuskan" />
   </RespFrame>
 </template>

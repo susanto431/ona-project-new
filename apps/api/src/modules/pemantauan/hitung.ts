@@ -3,6 +3,9 @@ import { addDays, wibAt, wibDate, wibWeekday } from '../../common/time';
 import type { Wave } from '../../common/wave.service';
 
 /** Persen 1 desimal (69,3). */
+/** US-62: alasan tidak ikut baru dirinci bila minimal sebanyak ini, agar tidak bisa dicocokkan dengan nama berstatus "Tidak ikut". */
+export const MIN_ALASAN = 5;
+
 export const pct1 = (num: number, den: number) => (den > 0 ? Math.round((num * 1000) / den) / 10 : 0);
 /** Persen bilangan bulat (65). */
 export const pct0 = (num: number, den: number) => (den > 0 ? Math.round((num * 100) / den) : 0);

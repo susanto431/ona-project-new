@@ -61,7 +61,10 @@ export type Ringkasan = {
   /** Hanya untuk tim analis (US-62); admin menerima null. Tanpa nama dan tanpa urutan waktu. */
   alasanTidakIkut: {
     total: number;
-    perKategori: { masa_kerja_singkat: number; cuti_panjang: number; lainnya: number };
+    /** Kurang dari `minimal` orang: rincian ditahan (perKategori null, isian kosong). */
+    ditahan: boolean;
+    minimal: number;
+    perKategori: { masa_kerja_singkat: number; cuti_panjang: number; lainnya: number } | null;
     isian: { kategori: 'masa_kerja_singkat' | 'lainnya'; isi: string }[];
   } | null;
 };
@@ -84,7 +87,7 @@ export type BarisOrang = {
   kaliTerkirim: number;
   perluDicek: boolean;
 };
-export type DaftarOrang = { total: number; halaman: number; perHalaman: number; jumlahHalaman: number; langkahTotal: number; mulai: string | null; baris: BarisOrang[] };
+export type DaftarOrang = { total: number; halaman: number; perHalaman: number; jumlahHalaman: number; langkahTotal: number; mulai: string | null; baris: BarisOrang[]; /** US-64: khusus HR manager. */ disembunyikan?: number };
 
 export type HasilKirim = {
   jumlah: number;

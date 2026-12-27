@@ -57,6 +57,10 @@ async function kirim(agree: boolean) {
   if (agree && !(c1.value && c2.value)) {
     coba.value = true;
     err.value = '';
+    // Pesan galat ada di bawah lembar: gulir ke sana dan fokus ke centang pertama yang belum diisi.
+    await nextTick();
+    document.getElementById('b2-konfirmasi')?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    document.getElementById(c1.value ? 'b2-c2' : 'b2-c1')?.focus({ preventScroll: true });
     return;
   }
   busy.value = true;
@@ -167,18 +171,18 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
       </div>
     </div>
 
-    <fieldset class="flex flex-col gap-2" style="border: 0; margin: 0; padding: 0">
+    <fieldset id="b2-konfirmasi" class="flex flex-col gap-2" style="border: 0; margin: 0; padding: 0; scroll-margin-top: 16px">
       <legend class="r-b1s" style="margin-bottom: 8px">Konfirmasi Anda</legend>
       <div v-if="coba && !(c1 && c2)" role="alert" class="r-err">
         <i class="ri-error-warning-line" aria-hidden="true"></i>
         <p class="b2">Centang dua konfirmasi wajib untuk mulai, atau pilih Tidak ikut.</p>
       </div>
       <label :class="cls(c1)">
-        <input v-model="c1" type="checkbox" />
+        <input id="b2-c1" v-model="c1" type="checkbox" :aria-invalid="coba && !c1" />
         <span class="flex flex-col"><span class="b2s">Saya sudah membaca dan memahami pemberitahuan ini</span><span class="b3 muted">Wajib</span></span>
       </label>
       <label :class="cls(c2)">
-        <input v-model="c2" type="checkbox" />
+        <input id="b2-c2" v-model="c2" type="checkbox" :aria-invalid="coba && !c2" />
         <span class="flex flex-col"><span class="b2s">Saya menyetujui Syarat &amp; ketentuan</span><span class="b3 muted">Wajib</span></span>
       </label>
       <label :class="['r-cek', c3 ? 'r-cek-on' : '']">

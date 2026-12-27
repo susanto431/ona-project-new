@@ -76,12 +76,12 @@ const view = computed(() => {
     eyebrow = `${todayLabel.value} · Pengumpulan hari ke-${p.day} dari ${s?.days ?? '—'}`;
     title = `ONA ${year} · Pengumpulan berjalan`;
     const left = p.daysLeft === 0 ? 'Ditutup hari ini.' : `Ditutup ${p.daysLeft} hari lagi.`;
-    status = `${fmtNum(p.complete)} dari ${fmtNum(p.invited)} orang selesai (${fmtPct(p.percent)}). ${p.need > 0 ? `Perlu ${fmtNum(p.need)} orang lagi untuk batas minimal ${d.wave.thresholdTotal}%.` : `Batas minimal ${d.wave.thresholdTotal}% sudah tercapai.`} ${left}`;
+    status = `${fmtNum(p.complete)} dari ${fmtNum(p.invited)} orang selesai. ${p.need > 0 ? `Perlu ${fmtNum(p.need)} orang lagi untuk batas minimal ${d.wave.thresholdTotal}%.` : `Batas minimal ${d.wave.thresholdTotal}% sudah tercapai.`} ${left}`;
     cta = { label: 'Pantau pengisian', to: '/admin/pemantauan' };
   } else if (st === 'closed') {
     eyebrow = `${todayLabel.value} · Pengumpulan ditutup`;
     title = `ONA ${year} · Pengumpulan ditutup`;
-    status = d.progress ? `${fmtNum(d.progress.complete)} dari ${fmtNum(d.progress.invited)} orang selesai (${fmtPct(d.progress.percent)}). Tim analis menyiapkan hasil.` : 'Pengumpulan sudah ditutup.';
+    status = d.progress ? `${fmtNum(d.progress.complete)} dari ${fmtNum(d.progress.invited)} orang selesai. Tim analis menyiapkan hasil.` : 'Pengumpulan sudah ditutup.';
     cta = { label: 'Lihat pemantauan', to: '/admin/pemantauan' };
   } else if (st === 'scheduled') {
     eyebrow = `${todayLabel.value} · Terjadwal`;
@@ -108,6 +108,8 @@ const view = computed(() => {
 });
 
 /** US-58/61: tingkat pengisian dengan kategori warna + label teks + panel "Cara membaca". */
+/** Diundang dikurangi yang memilih tidak ikut = penyebut persentase pengisian; selisihnya dijelaskan di Ringkasan. */
+const tidakIkut = computed(() => (data.value?.progress ? Math.max(0, data.value.summary.invited - data.value.progress.invited) : 0));
 const tingkat = computed(() => (data.value?.progress ? tingkatDari(data.value.progress.percent, data.value.wave.thresholdTotal) : null));
 const infoOpen = ref(false);
 
@@ -123,46 +125,47 @@ const dotStyle = (s: 'done' | 'now' | 'next') =>
   <AppShell :breadcrumb="[{ label: 'Beranda' }]">
     <LoadState :loading="loading" :error="error ? `Beranda gagal dimuat. Data Anda aman. (${error})` : null" @retry="load()">
       <template v-if="data && view">
-        <section class="card flex flex-wrap items-center justify-between gap-4" style="padding: 24px" aria-labelledby="a1-h">
-          <div class="flex flex-col gap-2" style="flex: 1 1 480px; min-width: 0">
-            <span class="b3s muted">{{ view.eyebrow }}</span>
-            <h1 id="a1-h" class="h1">{{ view.title }}</h1>
-            <p class="b2 m-0 tnum" style="max-width: 720px">{{ view.status }}</p>
-          </div>
-          <RouterLink class="btn btn-primary" :to="view.cta.to">{{ view.cta.label }}<i class="ri-arrow-right-s-line" aria-hidden="true"></i></RouterLink>
-        </section>
-
-        <section v-if="data.progress && tingkat" class="flex flex-col gap-3" aria-labelledby="a1-isi">
-          <div class="kpi flex flex-col gap-2" :class="KPI_TINGKAT[tingkat]" style="min-width: 0">
-            <h2 id="a1-isi" class="b2s m-0">Tingkat pengisian</h2>
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="h1 tnum">{{ fmtPct(data.progress.percent) }}</span>
-              <span class="pill" :class="PILL_TINGKAT[tingkat]"><i :class="IKON_TINGKAT[tingkat]" aria-hidden="true"></i>{{ LABEL_TINGKAT[tingkat] }}</span>
+        <section class="card flex flex-col gap-4" style="padding: 24px" aria-labelledby="a1-h">
+          <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex flex-col gap-2" style="flex: 1 1 420px; min-width: 0">
+              <span class="b3s muted">{{ view.eyebrow }}</span>
+              <h1 id="a1-h" class="h1">{{ view.title }}</h1>
+              <p class="b2 m-0 tnum" style="max-width: 720px">{{ view.status }}</p>
             </div>
-            <p class="b2 m-0 tnum">{{ fmtNum(data.progress.complete) }} dari {{ fmtNum(data.progress.invited) }} orang selesai · batas minimal {{ data.wave.thresholdTotal }}%.</p>
-            <button class="btn btn-ghost btn-sm self-start" style="padding-left: 0; min-height: 44px" type="button" :aria-expanded="infoOpen" aria-controls="a1-cara-membaca" @click="infoOpen = !infoOpen">
-              <i class="ri-information-line" aria-hidden="true"></i>Cara membaca
-            </button>
+            <!-- US-61: tingkat pengisian ringkas di samping judul (angka + label warna), tanpa mengulang kalimat status. -->
+            <div v-if="data.progress && tingkat" class="kpi a1-kpi flex flex-col gap-1" :class="KPI_TINGKAT[tingkat]" role="group" aria-labelledby="a1-isi">
+              <span id="a1-isi" class="b3s">Tingkat pengisian</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="h2 tnum">{{ fmtPct(data.progress.percent) }}</span>
+                <span class="pill" :class="PILL_TINGKAT[tingkat]"><i :class="IKON_TINGKAT[tingkat]" aria-hidden="true"></i>{{ LABEL_TINGKAT[tingkat] }}</span>
+              </div>
+              <span class="b3 tnum">Batas minimal {{ data.wave.thresholdTotal }}%</span>
+              <button class="btn btn-ghost btn-sm self-start" style="padding-left: 0; min-height: 44px" type="button" :aria-expanded="infoOpen" aria-controls="a1-cara-membaca" @click="infoOpen = !infoOpen">
+                <i class="ri-information-line" aria-hidden="true"></i>Cara membaca
+              </button>
+            </div>
+            <RouterLink class="btn btn-primary" :to="view.cta.to">{{ view.cta.label }}<i class="ri-arrow-right-s-line" aria-hidden="true"></i></RouterLink>
           </div>
-          <div v-if="infoOpen" id="a1-cara-membaca" class="card flex flex-col gap-4" role="region" aria-label="Cara membaca tingkat pengisian">
+          <!-- Gaya panel sama dengan komponen CaraMembaca (US-58). -->
+          <div v-if="infoOpen && data.progress" id="a1-cara-membaca" class="section flex flex-col gap-3" role="region" aria-label="Cara membaca: Tingkat pengisian" style="background: var(--bg-light)">
             <div class="flex items-center justify-between gap-3">
-              <h3 class="h3 flex items-center gap-2"><i class="ri-information-line" aria-hidden="true" style="font-size: 20px; color: var(--action)"></i>Cara membaca: Tingkat pengisian</h3>
+              <span class="b2s flex items-center gap-2"><i class="ri-information-line" aria-hidden="true" style="font-size: 20px; color: var(--action)"></i>Cara membaca: Tingkat pengisian</span>
               <button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Tutup penjelasan" style="min-height: 44px; width: 44px" @click="infoOpen = false"><i class="ri-close-line" aria-hidden="true"></i></button>
             </div>
-            <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr))">
-              <div class="section flex flex-col gap-1"><span class="b2s">Apa yang diukur</span><span class="b2">Persentase orang yang diundang dan sudah menyelesaikan survei. Yang dikeluarkan atau memilih tidak ikut tidak dihitung.</span></div>
-              <div class="section flex flex-col gap-1">
+            <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr))">
+              <div class="flex flex-col gap-1"><span class="b2s">Apa yang diukur</span><span class="b2">Persentase orang yang diundang dan sudah menyelesaikan survei. Yang dikeluarkan atau memilih tidak ikut tidak dihitung.</span></div>
+              <div class="flex flex-col gap-1">
                 <span class="b2s">Batas warna</span>
                 <span class="b2 tnum">Baik: {{ data.wave.thresholdTotal }}% atau lebih. Perlu perhatian: {{ data.wave.thresholdTotal - 10 }}–{{ data.wave.thresholdTotal - 1 }}%. Alert: di bawah {{ data.wave.thresholdTotal - 10 }}%.</span>
               </div>
-              <div class="section flex flex-col gap-1"><span class="b2s">Bukan ukuran kinerja</span><span class="b2">Angka ini hanya menunjukkan seberapa lengkap data terkumpul, bukan penilaian pegawai atau unit.</span></div>
+              <div class="flex flex-col gap-1"><span class="b2s">Bukan ukuran kinerja</span><span class="b2">Angka ini hanya menunjukkan seberapa lengkap data terkumpul, bukan penilaian pegawai atau unit.</span></div>
             </div>
           </div>
         </section>
 
         <section class="card flex flex-col gap-4" aria-labelledby="a1-tahap">
           <h2 id="a1-tahap" class="h2">Tahap</h2>
-          <ol class="grid gap-3 m-0 p-0" style="list-style: none; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr))">
+          <ol class="grid gap-3 m-0 p-0 a1-tahap" style="list-style: none">
             <li
               v-for="s in view.steps"
               :key="s.n"
@@ -184,7 +187,7 @@ const dotStyle = (s: 'done' | 'now' | 'next') =>
                 <span class="b2s">{{ s.title }}</span>
               </div>
               <span class="b3 muted tnum">{{ s.status }}</span>
-              <RouterLink v-if="s.to && s.link" class="link b3s" :to="s.to">{{ s.link }}</RouterLink>
+              <RouterLink v-if="s.to && s.link" class="link b3s a1-lihat" :to="s.to">{{ s.link }}</RouterLink>
             </li>
           </ol>
         </section>
@@ -195,7 +198,9 @@ const dotStyle = (s: 'done' | 'now' | 'next') =>
             <div>
               <dt class="b3 muted">Diundang</dt>
               <dd class="b2s tnum" style="margin: 4px 0 0">{{ fmtNum(data.summary.invited) }} dari {{ fmtNum(data.summary.employees) }} pegawai</dd>
-              <dd class="b3 muted m-0">{{ data.summary.excluded }} dikeluarkan</dd>
+              <dd class="b3 muted m-0">
+                {{ data.summary.excluded }} dikeluarkan<template v-if="tidakIkut"> · {{ tidakIkut }} memilih tidak ikut, jadi tidak dihitung dalam persentase ({{ fmtNum(data.progress!.invited) }} orang)</template>
+              </dd>
             </div>
             <div>
               <dt class="b3 muted">Cara masuk</dt>
@@ -231,3 +236,14 @@ const dotStyle = (s: 'done' | 'now' | 'next') =>
     </LoadState>
   </AppShell>
 </template>
+
+<style scoped>
+/* Lima tahap dalam satu baris di layar lebar; menurun ke kolom otomatis di layar sempit. */
+.a1-tahap { grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); }
+@media (min-width: 1100px) { .a1-tahap { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+/* Kotak tingkat pengisian: ringkas di layar lebar, selebar kartu di ponsel. */
+.a1-kpi { flex: 0 1 240px; min-width: 200px; }
+@media (max-width: 640px) { .a1-kpi { flex: 1 1 100%; } }
+/* Tautan "Lihat" cukup besar untuk diketuk. */
+.a1-lihat { display: inline-flex; align-items: center; min-height: 44px; align-self: flex-start; }
+</style>

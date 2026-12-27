@@ -3,7 +3,7 @@
  * US-65 · Unduh data mentah (C1): hanya tim analis dan HR manager. Kode email dulu (berlaku 10 menit),
  * lalu .xlsx (semua lembar) atau .csv per lembar. Setiap unduhan tercatat di riwayat perubahan.
  */
-import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import ModalDialog from '@/components/ui/ModalDialog.vue';
 import { ApiError, get, post } from '@/lib/api';
 import { jam } from './tipe';
@@ -23,7 +23,25 @@ const lembar = ref<'responden' | 'ikatan' | 'alasan' | 'panduan'>('responden');
 const devCode = ref('');
 let timer: number | undefined;
 
-const izinAktif = computed(() => !!st.value?.izinSampai && new Date(st.value.izinSampai) > new Date());
+/** Jam berjalan agar tombol unduh hilang sendiri saat izin 10 menit habis. */
+const sekarang = ref(Date.now());
+let jamTimer: number | undefined;
+watch(open, (o) => {
+  window.clearInterval(jamTimer);
+  sekarang.value = Date.now();
+  if (o) jamTimer = window.setInterval(() => (sekarang.value = Date.now()), 5000);
+});
+onBeforeUnmount(() => window.clearInterval(jamTimer));
+const izinAktif = computed(() => !!st.value?.izinSampai && new Date(st.value.izinSampai).getTime() > sekarang.value);
+// Izin 10 menit habis: kode lama sudah terpakai, jadi minta kode baru (jangan tampilkan kode lama).
+watch(izinAktif, (aktif, tadi) => {
+  if (tadi && !aktif) {
+    tujuan.value = '';
+    kode.value = '';
+    devCode.value = '';
+    err.value = 'Izin unduh 10 menit sudah habis. Kirim kode baru untuk mengunduh lagi.';
+  }
+});
 const href = computed(() => `/api/admin/data-mentah/unduh?format=${format.value}${format.value === 'csv' ? `&lembar=${lembar.value}` : ''}`);
 
 function mulaiJeda(d: number) {
@@ -111,7 +129,7 @@ async function verifikasi() {
       <!-- Langkah 1: kode email -->
       <template v-if="!izinAktif">
         <div class="flex flex-col gap-2">
-          <span class="b2s">1. Verifikasi dengan kode dari email</span>
+          <span class="b2s">Verifikasi dengan kode dari email</span>
           <p v-if="tujuan" class="b2 m-0">Kode 6 angka sudah dikirim ke <span class="b2s">{{ tujuan }}</span>. Berlaku 10 menit.</p>
           <p v-if="devCode" class="b3 muted m-0">Mode lokal: kode {{ devCode }}</p>
           <div v-if="tujuan" class="flex flex-col gap-1">
@@ -141,6 +159,7 @@ async function verifikasi() {
 
       <!-- Langkah 2: pilih format lalu unduh -->
       <template v-else>
+        <span class="b2s">Pilih format lalu unduh</span>
         <p class="b2 m-0 flex items-center gap-2" role="status">
           <i class="ri-checkbox-circle-line" aria-hidden="true" style="font-size: 20px; color: var(--status-good-text)"></i>Terverifikasi. Izin unduh berlaku sampai pukul {{ jam(st.izinSampai!) }} WIB.
         </p>

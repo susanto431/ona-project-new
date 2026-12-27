@@ -13,6 +13,7 @@ import type { UserCtx } from '../../common/auth/context';
 import { conflict, forbidden } from '../../common/errors';
 import { wibDate } from '../../common/time';
 import { MASA_KERJA_MIN_BULAN, isNewHire, safeCell } from '../persiapan/util';
+import { MIN_ALASAN } from './hitung';
 
 /** Lama izin unduh setelah kode email benar. */
 const IZIN_MENIT = 10;
@@ -36,7 +37,7 @@ const KOLOM: Record<Exclude<Lembar, 'panduan'>, { judul: string; kolom: Kolom[] 
       { header: 'Divisi', key: 'divisi', width: 22, arti: 'Divisi pegawai saat survei.' },
       { header: 'Departemen', key: 'departemen', width: 22, arti: 'Departemen pegawai (kosong bila tidak ada).' },
       { header: 'Jabatan', key: 'jabatan', width: 24, arti: 'Jabatan pegawai.' },
-      { header: 'Tanggal mulai bekerja', key: 'mulaiKerja', width: 18, arti: 'Dari data pegawai (YYYY-MM-DD); kosong bila tidak diisi.' },
+      { header: 'Tanggal masuk', key: 'mulaiKerja', width: 18, arti: 'Dari data pegawai (YYYY-MM-DD); kosong bila tidak diisi.' },
       { header: 'Pegawai baru', key: 'baru', width: 14, arti: `Ya bila masa kerja kurang dari ${MASA_KERJA_MIN_BULAN} bulan saat survei dibuka; jaringan kerjanya belum terbentuk. Kosong bila tanggal mulai bekerja tidak diisi.` },
       { header: 'Status', key: 'status', width: 14, arti: 'Selesai, Sebagian, Belum mulai, atau Tidak ikut.' },
       { header: 'Mulai mengisi (WIB)', key: 'mulai', width: 20, arti: 'Waktu pertama menjawab (YYYY-MM-DD HH:MM, WIB).' },
@@ -170,7 +171,7 @@ export class DataMentahService {
     }));
 
     const URUT = ['masa_kerja_singkat', 'cuti_panjang', 'lainnya'];
-    const alasan = (
+    const alasanSemua = (
       await this.db
         .select({ k: declineReasons.category, isi: declineReasons.reason })
         .from(declineReasons)
@@ -178,8 +179,14 @@ export class DataMentahService {
     )
       .sort((a, b) => URUT.indexOf(a.k) - URUT.indexOf(b.k) || (a.isi ?? '').localeCompare(b.isi ?? '', 'id'))
       .map((a) => ({ kategori: KATEGORI[a.k] ?? a.k, isian: a.isi ?? '' }));
+    // US-62: di bawah MIN_ALASAN orang, rincian ditahan agar tidak bisa dicocokkan dengan lembar Responden.
+    const alasanTampil = alasanSemua.length >= MIN_ALASAN
+      ? alasanSemua
+      : alasanSemua.length
+        ? [{ kategori: `Ditahan: baru ${alasanSemua.length} orang`, isian: `Rincian alasan tampil bila minimal ${MIN_ALASAN} orang memilih tidak ikut, agar tidak bisa dikaitkan dengan nama.` }]
+        : [];
 
-    return { responden, ikatan, alasan, disembunyikan: sembunyi.size };
+    return { responden, ikatan, alasan: alasanTampil, disembunyikan: sembunyi.size };
   }
 
   private panduan(statusGelombang: string, disembunyikan = 0) {

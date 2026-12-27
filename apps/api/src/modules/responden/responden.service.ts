@@ -27,7 +27,7 @@ import { WaveService, type Wave } from '../../common/wave.service';
 import { AuditService } from '../../common/audit.service';
 import { MailService, esc } from '../../common/mail.service';
 import { RateLimitService } from '../../common/rate-limit.service';
-import { sha256 } from '../../common/crypto';
+import { samaran, sha256 } from '../../common/crypto';
 import { AppError, badRequest, conflict, notFound, tooMany } from '../../common/errors';
 import {
   CONSENT_TEXT,
@@ -492,6 +492,9 @@ export class RespondenService {
       ip: req.ip ?? null,
       userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
     });
+    // US-62: satu alasan per orang. Berubah pikiran → alasan lama dihapus; tidak ikut lagi → alasan diganti.
+    const ref = samaran('alasan-tidak-ikut', r.id);
+    await this.db.delete(declineReasons).where(and(eq(declineReasons.companyId, ctx.companyId), eq(declineReasons.ref, ref)));
     if (dto.agree) {
       if (r.status === 'declined') {
         const steps = await this.recomputeSteps(r.id, (await this.items(r.waveId)).map((i) => i.code));
@@ -504,11 +507,11 @@ export class RespondenService {
       await this.db.delete(answerItems).where(and(eq(answerItems.respondentId, r.id), eq(answerItems.companyId, ctx.companyId)));
       await this.db.update(respondents).set({ status: 'declined', stepsDone: 0, submittedAt: null }).where(eq(respondents.id, r.id));
       await this.audit.log(ctx, 'tidak_ikut', { type: 'respondent', id: r.id, actorLabel: 'Responden' });
-      // Alasan disimpan terpisah, tanpa id responden dan tanpa waktu (US-62: tidak dikaitkan dengan nama).
+      // Alasan disimpan terpisah, tanpa id responden dan tanpa waktu (US-62: tidak dikaitkan dengan nama); hanya kode samaran.
       if (dto.alasan)
         await this.db
           .insert(declineReasons)
-          .values({ companyId: ctx.companyId, waveId: r.waveId, category: dto.alasan.kategori, reason: dto.alasan.detail ?? null });
+          .values({ companyId: ctx.companyId, waveId: r.waveId, category: dto.alasan.kategori, reason: dto.alasan.detail ?? null, ref });
     }
     return this.me(ctx);
   }

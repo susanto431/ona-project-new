@@ -5,6 +5,7 @@ import { CurrentCtx, Public, RespondentOnly } from '../../common/auth/decorators
 import type { RespondentCtx } from '../../common/auth/context';
 import { ZodPipe } from '../../common/zod.pipe';
 import { RespondenService } from './responden.service';
+import { notFound } from '../../common/errors';
 import { PerubahanAksesService } from '../../common/perubahan-akses.service';
 
 const TokenDto = z.object({ token: z.string().trim().min(10, 'Tautan tidak lengkap.').max(200) });
@@ -42,13 +43,13 @@ const AlasanDto = z.discriminatedUnion(
   ],
   { errorMap: () => ({ message: 'Pilih alasan Anda tidak ikut.' }) },
 );
-const ConsentDto = z.union([
+const ConsentDto = z.discriminatedUnion('agree', [
   z.object({ agree: z.literal(true), researchOptIn: z.boolean().default(false) }),
   z.object({
     agree: z.literal(false),
     alasan: AlasanDto,
   }),
-]);
+], { errorMap: () => ({ message: 'Pilih mulai mengisi atau tidak ikut.' }) });
 const AnswerDto = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('none') }),
   z.object({
@@ -162,7 +163,7 @@ export class RespondenController {
   @RespondentOnly()
   @Post('akses/:id')
   @HttpCode(200)
-  putuskanAkses(@CurrentCtx() ctx: RespondentCtx, @Param('id', new ParseUUIDPipe()) id: string, @Body(new ZodPipe(KeputusanDto)) b: z.infer<typeof KeputusanDto>) {
+  putuskanAkses(@CurrentCtx() ctx: RespondentCtx, @Param('id', new ParseUUIDPipe({ exceptionFactory: () => notFound('Permintaan tidak ditemukan.') })) id: string, @Body(new ZodPipe(KeputusanDto)) b: z.infer<typeof KeputusanDto>) {
     return this.akses.putuskanPeserta(ctx.respondentId, ctx.companyId, id, b.setuju);
   }
 

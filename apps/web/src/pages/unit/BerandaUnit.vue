@@ -31,7 +31,8 @@ const u = computed(() => q.data.value);
 const tingkat = computed<Tingkat>(() => {
   const k = u.value?.keadaan;
   if (!k || !u.value) return 'baik';
-  return tingkatDari(k.persen, u.value.ambang);
+  // Persentase tepat (bukan yang dibulatkan untuk tampilan), sama dengan C1 dan dengan status "tercapai".
+  return tingkatDari(k.diundang > 0 ? (k.selesai * 100) / k.diundang : 0, u.value.ambang);
 });
 const sisaTeks = computed(() => (!u.value ? '' : u.value.gelombang.sisaHari > 0 ? `${u.value.gelombang.sisaHari} hari lagi` : 'hari terakhir'));
 const berjalan = computed(() => u.value?.gelombang.status === 'running');

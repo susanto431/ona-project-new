@@ -439,7 +439,7 @@ const grafikAria = computed(() => {
         </div>
         <div v-if="batas" id="tabel-batas" class="card flex flex-col gap-2">
           <div class="table-scroll">
-            <table class="t" style="min-width: 640px">
+            <table class="t">
               <thead>
                 <tr><th scope="col" style="width: 28%">Angka</th><th scope="col">Baik (hijau)</th><th scope="col">Perlu perhatian (kuning)</th><th scope="col">Alert (merah muda)</th></tr>
               </thead>
@@ -462,6 +462,9 @@ const grafikAria = computed(() => {
             </p>
           </div>
           <p v-if="!rk.alasanTidakIkut.total" class="b2 muted m-0">Belum ada yang memilih tidak ikut.</p>
+          <p v-else-if="rk.alasanTidakIkut.ditahan || !rk.alasanTidakIkut.perKategori" class="b2 m-0">
+            {{ rk.alasanTidakIkut.total }} orang memilih tidak ikut. Rincian alasan tampil bila minimal {{ rk.alasanTidakIkut.minimal }} orang, agar tidak bisa dikaitkan dengan nama di daftar.
+          </p>
           <template v-else>
             <ul class="flex flex-col gap-1 m-0 p-0" style="list-style: none">
               <li class="b2 tnum">Masa kerja terlalu singkat: {{ rk.alasanTidakIkut.perKategori.masa_kerja_singkat }} orang</li>
@@ -568,6 +571,10 @@ const grafikAria = computed(() => {
         <LoadState v-if="orangQ.isPending.value" loading />
         <LoadState v-else-if="orangQ.isError.value" :error="(orangQ.error.value as Error)?.message" @retry="orangQ.refetch()" />
         <template v-else-if="orang">
+          <div v-if="orang.disembunyikan" class="section flex items-start gap-2" role="note">
+            <i class="ri-eye-off-line" aria-hidden="true" style="font-size: 20px"></i>
+            <span class="b2">{{ orang.disembunyikan }} peserta tidak ditampilkan. Mereka mengisi sebelum HR manager ditambahkan dan belum atau tidak menyetujui HR manager melihat datanya.</span>
+          </div>
           <div v-if="orang.baris.length" class="table-scroll" :style="{ opacity: orangQ.isFetching.value && orangQ.isPlaceholderData.value ? 0.6 : 1 }">
             <table class="t" style="min-width: 1060px">
               <thead>

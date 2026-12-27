@@ -465,12 +465,13 @@ const heroStatus = computed(() => {
             <h2 id="a2-tabel" class="h2">Daftar pegawai</h2>
             <span class="b3 muted">Kolom divisi, departemen, posisi, dan cabang menjadi filter pencarian rekan bagi responden.</span>
           </div>
-          <div class="section flex flex-col gap-2" role="region" aria-labelledby="a2-baru">
+          <!-- Kotak hanya bila ada pegawai baru; bila 0 cukup satu baris kecil agar tidak bersaing dengan filter. -->
+          <div :class="data.pegawaiBaru.jumlah ? 'section flex flex-col gap-2' : 'flex flex-col gap-2 b3 muted'" role="region" aria-labelledby="a2-baru">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span id="a2-baru" class="b2 tnum">
                 <span class="b2s">{{ fmtNum(data.pegawaiBaru.jumlah) }} pegawai baru</span> (masa kerja kurang dari {{ data.pegawaiBaru.batasBulan }} bulan per
                 {{ fmtDateShort(data.pegawaiBaru.acuan) }}{{ data.pegawaiBaru.acuanJadwal ? ', tanggal survei dibuka' : '' }})<template v-if="data.pegawaiBaru.tanpaTanggal">
-                  · {{ fmtNum(data.pegawaiBaru.tanpaTanggal) }} tanpa tanggal mulai bekerja</template
+                  · {{ fmtNum(data.pegawaiBaru.tanpaTanggal) }} tanpa tanggal masuk</template
                 >
               </span>
               <button class="btn btn-ghost btn-sm" type="button" style="min-height: 44px" :aria-expanded="infoBaru" aria-controls="a2-baru-info" @click="infoBaru = !infoBaru">
@@ -510,9 +511,8 @@ const heroStatus = computed(() => {
                   <th scope="col">ID</th>
                   <th scope="col">Nama</th>
                   <th scope="col">Posisi</th>
-                  <th scope="col">Divisi / departemen</th>
-                  <th scope="col">Cabang</th>
-                  <th scope="col">Mulai bekerja</th>
+                  <th scope="col">Divisi / departemen · cabang</th>
+                  <th scope="col">Tanggal masuk</th>
                   <th scope="col">Kontak</th>
                   <th scope="col">Cara masuk</th>
                   <th scope="col"><span class="sr-only">Aksi</span></th>
@@ -523,13 +523,19 @@ const heroStatus = computed(() => {
                   <td class="b3 tnum" style="white-space: nowrap">{{ e.code }}</td>
                   <td class="b2s">{{ e.name }}</td>
                   <td>{{ e.position || '—' }}</td>
-                  <td>{{ e.division }} <span v-if="e.department" class="muted">/ {{ e.department }}</span></td>
-                  <td>{{ e.branch || '—' }}</td>
-                  <td class="tnum" style="white-space: nowrap">
-                    {{ e.joinedAt ? fmtDateShort(e.joinedAt) : '—' }}
-                    <span v-if="e.pegawaiBaru" class="pill pill-info" style="margin-left: 4px">Pegawai baru</span>
+                  <td>
+                    {{ e.division }} <span v-if="e.department" class="muted">/ {{ e.department }}</span>
+                    <div v-if="e.branch" class="b3 muted">{{ e.branch }}</div>
                   </td>
-                  <td class="b3 tnum">{{ e.email || e.whatsapp || '—' }}</td>
+                  <td class="tnum">
+                    <div style="white-space: nowrap">{{ e.joinedAt ? fmtDateShort(e.joinedAt) : '—' }}</div>
+                    <span v-if="e.pegawaiBaru" class="pill pill-info" style="margin-top: 4px">Pegawai baru</span>
+                  </td>
+                  <!-- Email dipatah hanya sesudah "@" (wbr), tidak di tengah kata. -->
+                  <td class="b3 tnum" style="overflow-wrap: break-word; max-width: 220px">
+                    <template v-if="e.email">{{ e.email.split('@')[0] }}<wbr />@{{ e.email.split('@').slice(1).join('@') }}</template>
+                    <template v-else>{{ e.whatsapp || '—' }}</template>
+                  </td>
                   <td><span class="pill pill-neutral"><i :class="CHANNEL_ICON[e.channel]" aria-hidden="true"></i>{{ CHANNEL_LABEL[e.channel] }}</span></td>
                   <td><button class="btn btn-ghost btn-sm" type="button" :aria-label="`Ubah ${e.name}`" @click="openEdit(e)">Ubah</button></td>
                 </tr>

@@ -199,7 +199,8 @@ export class PersiapanService {
       bank: bank.map((b) => ({ code: b.code, network: b.network, networkLabel: b.networkLabel, networkDesc: b.networkDesc, aspect: b.aspect, text: b.text, basedOn: b.basedOn, used: usedCodes.has(b.code), createdAt: b.createdAt })),
       networkChoices: [
         ...LIBRARY_NETWORKS.map((n) => ({ key: n.key, label: n.label, custom: false })),
-        ...[...new Map(bank.map((b) => [b.network, { key: b.network, label: b.networkLabel, custom: true }])).values()],
+        // Jaringan baru milik bank soal saja; jaringan pustaka yang dipakai bank soal sudah ada di atas.
+        ...[...new Map(bank.filter((b) => !LIBRARY_NETWORKS.some((n) => n.key === b.network)).map((b) => [b.network, { key: b.network, label: b.networkLabel, custom: true }])).values()],
       ],
       aspects: [...new Set([...LIBRARY_ITEMS.map((i) => i.aspect!), ...bank.map((b) => b.aspect)])].sort((a, b) => a.localeCompare(b, 'id')),
       items: q.items,

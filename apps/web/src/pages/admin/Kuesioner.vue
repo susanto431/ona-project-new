@@ -102,14 +102,31 @@ async function saveDraft(quiet = false) {
 }
 
 // ---------- Bank soal (US-66) ----------
+/**
+ * Jalankan aksi bank soal tanpa kehilangan pilihan jaringan pustaka yang belum disimpan.
+ * Respons server mengganti `data` (watch mengisi ulang `sel`), jadi pilihan lama dikembalikan lalu disimpan sesudahnya
+ * — termasuk bila semua jaringan pustaka dilepas, yang baru sah setelah ada pertanyaan bank soal.
+ */
+async function denganPilihan(aksi: () => Promise<Q>) {
+  const simpan = dirty.value ? [...sel.value] : null;
+  data.value = await aksi();
+  if (simpan) {
+    sel.value = simpan;
+    if (dirty.value && !(await saveDraft(true))) {
+      // Kuesioner akan kosong: kembalikan pilihan yang tersimpan dan jelaskan alasannya.
+      sel.value = data.value?.networks.filter((n) => n.selected).map((n) => n.key) ?? [];
+      lockErr.value = false;
+      actErr.value = 'Kuesioner tidak boleh kosong, jadi jaringan pustaka dikembalikan seperti yang tersimpan. Pilih paling sedikit 1 jaringan atau 1 pertanyaan bank soal.';
+    }
+  }
+}
 const bankBusy = ref('');
 async function pakaiBank(b: Bank, on: boolean) {
   if (bankBusy.value) return;
   bankBusy.value = b.code;
   actErr.value = '';
   try {
-    if (dirty.value && sel.value.length && !(await saveDraft(true))) return;
-    data.value = await put<Q>(`/admin/kuesioner/bank/${b.code}`, { pakai: on });
+    await denganPilihan(() => put<Q>(`/admin/kuesioner/bank/${b.code}`, { pakai: on }));
     lockErr.value = false;
   } catch (e) {
     actErr.value = errMsg(e);
@@ -136,13 +153,24 @@ function cekForm() {
   const v = f.value;
   if (!v.jaringan) e.jaringan = 'Pilih jaringan, atau buat jaringan baru.';
   if (v.jaringan === BARU && v.label.trim().length < 3) e.label = 'Tulis nama jaringan baru, paling sedikit 3 karakter.';
+  else if (v.jaringan === BARU && !/\p{L}{2,}/u.test(v.label)) e.label = 'Nama jaringan harus berupa kata, mis. "Berbagi pengetahuan".';
   if (v.aspek.trim().length < 3) e.aspek = 'Tulis aspek yang diukur, paling sedikit 3 karakter.';
   const t = v.teks.trim();
   if (t.length < 15) e.teks = 'Pertanyaan terlalu pendek. Tulis paling sedikit 15 karakter.';
   else if (!t.endsWith('?')) e.teks = 'Akhiri pertanyaan dengan tanda tanya.';
+  else if (/^(apakah|apa|bagaimana|mengapa|kenapa|berapa|kapan|di ?mana)\b/i.test(t)) e.teks = 'Pertanyaan ini dijawab ya/tidak atau dengan uraian. Ubah agar dijawab dengan memilih rekan, mis. "Siapa rekan yang …?".';
   else if (v.dariPustaka && t === data.value?.networks.flatMap((n) => n.items).find((i) => i.code === v.dariPustaka)?.text) e.teks = 'Ubah dulu kalimatnya. Pertanyaan yang sama sudah ada di pustaka baku.';
   return e;
 }
+// Galat sebuah isian hilang begitu isian itu diubah (tidak menunggu tombol Simpan).
+watch(
+  () => ({ ...f.value }),
+  (baru, lama) => {
+    if (!lama) return;
+    for (const k of Object.keys(baru) as (keyof typeof baru)[]) if (baru[k] !== lama[k] && fErr.value[k]) delete fErr.value[k];
+    if (baru.jaringan !== lama.jaringan) delete fErr.value.label;
+  },
+);
 async function simpanBank() {
   fErr.value = cekForm();
   if (Object.keys(fErr.value).length) {
@@ -152,20 +180,19 @@ async function simpanBank() {
   if (fBusy.value) return;
   fBusy.value = true;
   try {
-    if (dirty.value && sel.value.length && !(await saveDraft(true))) return;
     const v = f.value;
     const sebelum = new Set((data.value?.bank ?? []).map((b) => b.code));
-    data.value = await post<Q>('/admin/kuesioner/bank', {
+    await denganPilihan(() => post<Q>('/admin/kuesioner/bank', {
       jaringan: v.jaringan === BARU ? null : v.jaringan,
       jaringanBaru: v.jaringan === BARU ? { label: v.label.trim(), keterangan: v.keterangan.trim() || null } : null,
       aspek: v.aspek.trim(),
       teks: v.teks.trim(),
       dariPustaka: v.dariPustaka || null,
-    });
-    const baru = data.value.bank.find((b) => !sebelum.has(b.code));
+    }));
+    const baru = data.value?.bank.find((b) => !sebelum.has(b.code));
     formOpen.value = false;
     lockErr.value = false;
-    notice.value = `Pertanyaan ${baru?.code ?? ''} tersimpan di bank soal ${data.value.companyName} dan dipakai di kuesioner ini.`;
+    notice.value = `Pertanyaan ${baru?.code ?? ''} tersimpan di bank soal ${data.value?.companyName ?? ''} dan dipakai di kuesioner ini.`;
     toast.show(notice.value);
   } catch (e) {
     if (e instanceof ApiError && e.code === 'validation') {
@@ -426,7 +453,7 @@ async function confirm() {
         <label class="label" for="a3-f-teks">Pertanyaan <span aria-hidden="true">*</span></label>
         <textarea id="a3-f-teks" v-model="f.teks" :class="['field', fErr.teks ? 'field-error' : '']" rows="3" maxlength="250" :aria-invalid="!!fErr.teks"></textarea>
         <p v-if="fErr.teks" class="error-text m-0">{{ fErr.teks }}</p>
-        <p v-else class="help m-0">Responden menjawab dengan memilih nama rekan. Awali dengan "Siapa", "Kepada siapa", atau "Dengan siapa", lalu akhiri dengan tanda tanya.</p>
+        <p class="help m-0">Responden menjawab dengan memilih nama rekan. Awali dengan "Siapa", "Kepada siapa", atau "Dengan siapa", lalu akhiri dengan tanda tanya.</p>
       </div>
       <div v-if="actErr" class="error-summary b2" role="alert">{{ actErr }}</div>
       <template #actions>

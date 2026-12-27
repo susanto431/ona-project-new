@@ -251,8 +251,18 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(c.agreed).toBe(false);
     expect(c.documentVersion).toBe('v1.2 · 27 Des 2026');
     await a.put('/api/r/jawaban/KOL-1').send({ mode: 'none' }).expect(403);
+    const sebelum = (await t.db.select().from(declineReasons)).length;
     const back = await a.post('/api/r/persetujuan').send({ agree: true, researchOptIn: false }).expect(200);
     expect(back.body.status).toBe('not_started');
+    // US-62: berubah pikiran → alasannya ikut terhapus; tidak ikut lagi → tetap satu alasan (diganti)
+    expect((await t.db.select().from(declineReasons)).length).toBe(sebelum - 1);
+    await a.post('/api/r/persetujuan').send({ agree: false, alasan: { kategori: 'lainnya', detail: 'Sedang dinas luar' } }).expect(200);
+    await a.post('/api/r/persetujuan').send({ agree: false, alasan: { kategori: 'cuti_panjang' } }).expect(200);
+    const akhir = await t.db.select().from(declineReasons);
+    expect(akhir.length).toBe(sebelum);
+    expect(akhir.map((x) => x.reason)).not.toContain('Sedang dinas luar');
+    // Kode samaran tidak sama dengan id responden mana pun
+    expect(JSON.stringify(akhir)).not.toContain(respondentId);
   });
 
   it('menolak wajib memilih alasan (US-62); isian wajib untuk masa kerja singkat dan lainnya; tersimpan tanpa nama', async () => {
@@ -266,7 +276,11 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     const code = calon.map((x) => x.code).find((c) => !dipakai.has(c))!;
     const { a, respondentId } = await openAs(code);
     const tolak = (alasan: unknown) => a.post('/api/r/persetujuan').send({ agree: false, alasan });
-    await a.post('/api/r/persetujuan').send({ agree: false }).expect(400);
+    const kosong = await a.post('/api/r/persetujuan').send({}).expect(400);
+    expect(JSON.stringify(kosong.body)).not.toMatch(/Invalid|Expected/);
+    const tanpa = await a.post('/api/r/persetujuan').send({ agree: false }).expect(400);
+    expect(JSON.stringify(tanpa.body)).not.toMatch(/Invalid|Required|Expected/);
+    expect(JSON.stringify(tanpa.body)).toMatch(/alasan/i);
     await tolak({ kategori: 'tidak-dikenal' }).expect(400);
     await tolak({ kategori: 'masa_kerja_singkat' }).expect(400);
     await tolak({ kategori: 'masa_kerja_singkat', detail: '   ' }).expect(400);
@@ -276,7 +290,8 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     // Tersimpan tanpa tautan ke responden: tabel tidak punya kolom responden/pegawai/waktu
     const rows = await t.db.select().from(declineReasons);
     expect(rows.map((x) => [x.category, x.reason])).toContainEqual(['masa_kerja_singkat', '1 minggu']);
-    expect(Object.keys(rows[0]).sort()).toEqual(['category', 'companyId', 'id', 'reason', 'waveId']);
+    expect(Object.keys(rows[0]).sort()).toEqual(['category', 'companyId', 'id', 'reason', 'ref', 'waveId']);
+    expect(JSON.stringify(rows)).not.toContain(respondentId);
     const [c] = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
     expect(JSON.stringify(c)).not.toContain('1 minggu');
   });

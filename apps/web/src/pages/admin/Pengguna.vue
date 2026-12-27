@@ -345,14 +345,14 @@ const today = new Date().toISOString().slice(0, 10);
           <i class="ri-mail-send-line" style="font-size: 20px; color: var(--status-warn-text)" aria-hidden="true"></i>
           <span class="b2">
             <span class="b2s">Survei sudah dibuka, jadi peserta perlu dimintai persetujuan.</span><br />
-            Saat peserta mengisi, pemberitahuan menyebut HR manager belum ada. Setiap peserta yang sudah mengisi akan menerima email berisi alasan di bawah. Jawaban peserta yang belum atau tidak setuju tetap tersembunyi dari HR manager.
+            Peserta yang sudah mengisi belum diberi tahu soal HR manager. Mereka akan menerima email berisi alasan di bawah, dan data mereka baru terlihat oleh HR manager setelah mereka setuju.
           </span>
         </div>
         <div>
-          <label class="label" for="f-alasan">Alasan untuk peserta</label>
+          <label class="label" for="f-alasan">Alasan untuk peserta <span aria-hidden="true">*</span></label>
           <textarea id="f-alasan" v-model="inv.alasan" class="field" :class="{ 'field-error': errs.alasan }" rows="3" maxlength="300" style="min-height: 88px; resize: vertical"></textarea>
           <div v-if="errs.alasan" class="error-text">{{ errs.alasan }}</div>
-          <div v-else class="help">Contoh: HR manager baru akan memakai peta jaringan untuk menyusun program pengembangan pemimpin. {{ inv.alasan.length }}/300</div>
+          <div class="help flex justify-between gap-3"><span>Contoh: HR manager baru akan memakai peta jaringan untuk menyusun program pengembangan pemimpin.</span><span class="tnum" style="flex: none">{{ inv.alasan.length }}/300</span></div>
         </div>
       </div>
       <div v-if="inv.role === 'analyst' || inv.role === 'hr_manager'" class="b3 muted flex items-center gap-2">

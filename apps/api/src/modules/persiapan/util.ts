@@ -1,4 +1,4 @@
-import { WIB_OFFSET_MS } from '../../common/time';
+import { WIB_OFFSET_MS, wibDate } from '../../common/time';
 
 export type Channel = 'email' | 'whatsapp' | 'account';
 
@@ -49,8 +49,11 @@ export const MASA_KERJA_MIN_BULAN = 3;
 export function isNewHire(joinedAt: string | null | undefined, ref: Date, months = MASA_KERJA_MIN_BULAN): boolean {
   if (!joinedAt || !/^\d{4}-\d{2}-\d{2}$/.test(joinedAt)) return false;
   const [y, m, d] = joinedAt.split('-').map(Number);
-  const batas = new Date(Date.UTC(y, m - 1 + months, d));
-  return batas.getTime() > ref.getTime();
+  // Bandingkan per tanggal kalender WIB (bukan jam): tepat 3 bulan pada hari acuan = sudah bukan pegawai baru.
+  // Akhir bulan: 30 Nov + 3 bulan = 28/29 Feb (bukan meluap ke Maret).
+  const hariTerakhir = new Date(Date.UTC(y, m - 1 + months + 1, 0)).getUTCDate();
+  const batas = new Date(Date.UTC(y, m - 1 + months, Math.min(d, hariTerakhir))).toISOString().slice(0, 10);
+  return batas > wibDate(ref);
 }
 
 /** Label aksi riwayat perubahan (Bahasa Indonesia). */
@@ -72,7 +75,7 @@ export const ACTION_LABEL: Record<string, string> = {
   kunci_kuesioner: 'Mengunci kuesioner',
   buka_kunci_kuesioner: 'Membuka kunci kuesioner',
   unduh_data_mentah: 'Mengunduh data mentah',
-  ajukan_perubahan_akses: 'Meminta persetujuan peserta untuk akses data',
+  ajukan_perubahan_akses: 'Mengajukan perubahan akses',
   keputusan_akses_peserta: 'Peserta memberi keputusan akses data',
   verifikasi_unduh_data_mentah: 'Verifikasi kode untuk unduh data mentah',
   tambah_pertanyaan_bank: 'Menambah pertanyaan ke bank soal',

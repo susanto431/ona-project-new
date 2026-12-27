@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcryptjs';
-import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { DB, type Db } from '../../common/db.module';
 import {
@@ -24,12 +24,13 @@ import { AuditService } from '../../common/audit.service';
 import { MailService } from '../../common/mail.service';
 import { SessionService } from '../../common/auth/session.service';
 import { AuthService } from '../auth/auth.service';
+import { PerubahanAksesService } from '../../common/perubahan-akses.service';
 import type { UserCtx } from '../../common/auth/context';
 import { badRequest, conflict, notFound } from '../../common/errors';
 import { randomPassword } from '../../common/crypto';
 import { addDays, daysBetween, wibAt, wibDate } from '../../common/time';
 import { config } from '../../config';
-import { isReminderDay, isWeekend, maskPhone, nextReminder, normalizePhone, pct0, pct1, perlu, phoneDigits, target, tingkat } from './hitung';
+import { MIN_ALASAN, isReminderDay, isWeekend, maskPhone, nextReminder, normalizePhone, pct0, pct1, perlu, phoneDigits, target, tingkat } from './hitung';
 
 type Status = 'not_started' | 'partial' | 'complete' | 'declined';
 type Channel = 'email' | 'whatsapp' | 'account';
@@ -52,6 +53,7 @@ export class PemantauanService {
     private readonly mail: MailService,
     private readonly sessions: SessionService,
     private readonly auth: AuthService,
+    private readonly akses: PerubahanAksesService,
   ) {}
 
   // ---------------------------------------------------------------- bantuan umum
@@ -341,7 +343,9 @@ export class PemantauanService {
       .filter((r) => r.isi)
       .map((r) => ({ kategori: r.kategori as 'masa_kerja_singkat' | 'lainnya', isi: r.isi! }))
       .sort((a, b) => URUT.indexOf(a.kategori) - URUT.indexOf(b.kategori) || a.isi.localeCompare(b.isi, 'id'));
-    return { total: rows.length, perKategori, isian };
+    // Kurang dari MIN_ALASAN orang: rincian ditahan (bisa dicocokkan dengan daftar bernama berstatus "Tidak ikut").
+    if (rows.length < MIN_ALASAN) return { total: rows.length, ditahan: rows.length > 0, minimal: MIN_ALASAN, perKategori: null, isian: [] };
+    return { total: rows.length, ditahan: false, minimal: MIN_ALASAN, perKategori, isian };
   }
 
   /** Pratinjau teks email & WhatsApp yang benar-benar dikirim (sumber: NotifyService). Tautan disamarkan. */
@@ -377,6 +381,9 @@ export class PemantauanService {
     const dv = alias(units, 'dv');
     const dp = alias(units, 'dp');
     const conds: SQL[] = [eq(respondents.companyId, companyId), eq(respondents.waveId, w.id), ne(respondents.status, 'declined')];
+    // US-64: HR manager yang ditambahkan sesudah survei dibuka tidak melihat peserta yang belum/tidak menyetujui.
+    const sembunyi = ctx.role === 'hr_manager' ? [...(await this.akses.tersembunyi(companyId, w.id, 'hr_manager'))] : [];
+    if (sembunyi.length) conds.push(notInArray(respondents.id, sembunyi));
     const q = f.q?.trim();
     if (q) {
       const like = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
@@ -438,6 +445,7 @@ export class PemantauanService {
       halaman,
       perHalaman: per,
       langkahTotal,
+      disembunyikan: sembunyi.length,
       jumlahHalaman: Math.max(1, Math.ceil(total / per)),
       mulai: w.startsAt,
       baris: rows.map((r) => {

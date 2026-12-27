@@ -56,7 +56,12 @@ const BankItemSchema = z
     jaringan: z.string().max(60).nullable().default(null),
     jaringanBaru: z
       .object({
-        label: z.string().trim().min(3, 'Nama jaringan paling sedikit 3 karakter.').max(40, 'Nama jaringan paling banyak 40 karakter.'),
+        label: z
+          .string()
+          .trim()
+          .min(3, 'Nama jaringan paling sedikit 3 karakter.')
+          .max(40, 'Nama jaringan paling banyak 40 karakter.')
+          .refine((t) => /\p{L}{2,}/u.test(t), 'Nama jaringan harus berupa kata, mis. "Berbagi pengetahuan".'),
         keterangan: z.string().trim().max(80, 'Keterangan paling banyak 80 karakter.').nullable().optional(),
       })
       .nullable()
@@ -68,7 +73,9 @@ const BankItemSchema = z
       .min(15, 'Pertanyaan terlalu pendek. Tulis paling sedikit 15 karakter.')
       .max(250, 'Pertanyaan paling banyak 250 karakter.')
       .refine((t) => t.endsWith('?'), 'Akhiri pertanyaan dengan tanda tanya.')
-      .refine((t) => /\b(siapa|kepada siapa|dengan siapa|rekan)\b/i.test(t), 'Pertanyaan harus dijawab dengan memilih nama rekan, mis. diawali "Siapa", "Kepada siapa", atau "Dengan siapa".'),
+      .refine((t) => /\b(siapa|kepada siapa|dengan siapa|rekan)\b/i.test(t), 'Pertanyaan harus dijawab dengan memilih nama rekan, mis. diawali "Siapa", "Kepada siapa", atau "Dengan siapa".')
+      // Pertanyaan ya/tidak ("Apakah …", "Apa …") tidak bisa dijawab dengan memilih rekan.
+      .refine((t) => !/^(apakah|apa|bagaimana|mengapa|kenapa|berapa|kapan|di ?mana)\b/i.test(t), 'Pertanyaan ini dijawab ya/tidak atau dengan uraian. Ubah agar dijawab dengan memilih rekan, mis. "Siapa rekan yang …?".'),
     dariPustaka: z.string().max(20).nullable().optional(),
   })
   .refine((v) => !!v.jaringan || !!v.jaringanBaru, { message: 'Pilih jaringan, atau buat jaringan baru.', path: ['jaringan'] });

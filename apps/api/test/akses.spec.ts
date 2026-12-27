@@ -80,6 +80,7 @@ describe('perubahan akses sesudah survei dibuka (US-64)', () => {
     // Tidak bisa memutuskan permintaan orang lain
     const [punyaLain] = await t.db.select().from(accessApprovals).where(ne(accessApprovals.respondentId, lain.rid)).limit(1);
     await a.post(`/api/r/akses/${punyaLain.id}`).send({ setuju: true }).expect(404);
+    await a.post('/api/r/akses/bukan-uuid').send({ setuju: true }).expect(404);
 
     // Riwayat tanpa identitas peserta
     const log = await t.db.select().from(auditLogs).where(eq(auditLogs.action, 'keputusan_akses_peserta'));
@@ -100,6 +101,12 @@ describe('perubahan akses sesudah survei dibuka (US-64)', () => {
     await h.post('/api/auth/mfa/verify').send({ code: k.body.devCode }).expect(200);
     await h.post('/api/auth/terms').send({ terms: true, dataProcessing: true }).expect(200);
     await h.post('/api/auth/select').send({ companyId: t.ids.sinarId, role: 'hr_manager' }).expect(200);
+    // C1 Per orang: peserta yang belum/tidak setuju tidak tampil untuk HR manager
+    const orangHr = (await h.get('/api/admin/pemantauan/orang').expect(200)).body;
+    const orangAdmin = (await rina.get('/api/admin/pemantauan/orang').expect(200)).body;
+    expect(orangHr.disembunyikan).toBe(p.peserta - 1);
+    expect(orangHr.total).toBe(orangAdmin.total - (p.peserta - 1));
+    expect(orangAdmin.disembunyikan).toBe(0);
     const st = await h.get('/api/admin/data-mentah').expect(200);
     expect(st.body.disembunyikan).toBe(p.peserta - 1);
     const kode = await h.post('/api/admin/data-mentah/kode').expect(200);

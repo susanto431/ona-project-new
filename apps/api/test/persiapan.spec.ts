@@ -151,6 +151,11 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     const v2 = await fajar.post('/api/admin/kuesioner/bank').send({ ...base, jaringanBaru: null, teks: 'Dengan siapa Anda membahas ide baru?' }).expect(400);
     expect(v2.body.fields.jaringan).toBeTruthy();
     await fajar.post('/api/admin/kuesioner/bank').send({ ...base, teks: 'Siapa yang biasanya datang kepada Anda untuk meminta informasi terkait pekerjaan?' }).expect(400);
+    // Pertanyaan ya/tidak ditolak walau memuat kata "rekan"; nama jaringan harus berupa kata
+    const yaTidak = await fajar.post('/api/admin/kuesioner/bank').send({ ...base, teks: 'Apakah rekan kerja Anda ramah dan sopan?' }).expect(400);
+    expect(yaTidak.body.fields.teks).toMatch(/ya\/tidak/);
+    const simbol = await fajar.post('/api/admin/kuesioner/bank').send({ ...base, jaringanBaru: { label: '!!!' }, teks: 'Dengan siapa Anda membahas ide baru untuk tim?' }).expect(400);
+    expect(Object.keys(simbol.body.fields).join()).toMatch(/jaringanBaru/);
     // Admin hanya melihat
     await sari.post('/api/admin/kuesioner/bank').send({ ...base, teks: 'Dengan siapa Anda membahas ide baru untuk memperbaiki cara kerja?' }).expect(403);
 
@@ -170,6 +175,9 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     // Jaringan pustaka tidak menghapus pertanyaan bank
     const k3 = await fajar.put('/api/admin/kuesioner/jaringan').send({ networks: ['kolaborasi'] }).expect(200);
     expect(k3.body.items.map((i: any) => i.code)).toEqual(['KOL-1', 'KOL-2', 'KHS-1', 'KHS-2']);
+    // Pilihan jaringan tidak dobel: KHS-2 memakai jaringan bank, KOL-2 asalnya pustaka — pustaka cukup muncul sekali
+    const keys = k3.body.networkChoices.map((n: any) => n.key);
+    expect(new Set(keys).size).toBe(keys.length);
     // Lepas lalu pakai lagi
     const off = await fajar.put('/api/admin/kuesioner/bank/KHS-2').send({ pakai: false }).expect(200);
     expect(off.body.items.some((i: any) => i.code === 'KHS-2')).toBe(false);
@@ -452,6 +460,13 @@ describe('pegawai baru (US-63)', () => {
     expect(isNewHire('2026-09-21', acuan)).toBe(true);
     expect(isNewHire('2026-09-20', acuan)).toBe(false);
     expect(isNewHire('2020-01-01', acuan)).toBe(false);
+    // Batas per tanggal WIB: dini hari WIB (masih tanggal sebelumnya di UTC) tepat 3 bulan → bukan pegawai baru
+    const diniHari = new Date('2026-12-19T18:30:00Z'); // 20 Des 2026 pukul 01.30 WIB
+    expect(isNewHire('2026-09-20', diniHari)).toBe(false);
+    expect(isNewHire('2026-09-21', diniHari)).toBe(true);
+    // Akhir bulan tidak meluap: masuk 30 Nov 2026 → bukan pegawai baru lagi sejak 28 Feb 2027
+    expect(isNewHire('2026-11-30', new Date('2027-02-28T03:00:00Z'))).toBe(false);
+    expect(isNewHire('2026-11-30', new Date('2027-02-27T03:00:00Z'))).toBe(true);
     expect(isNewHire(null, acuan)).toBe(false);
     expect(isNewHire('15/01/2026', acuan)).toBe(false);
   });

@@ -149,7 +149,7 @@ export class AuthService {
 
   /**
    * Kirim kode baru ke email pengguna. Jeda 60 detik antar-kiriman; maks. 5 kiriman per 15 menit.
-   * tujuan 'unduh' = kode sebelum mengunduh data mentah (US-65); memakai tabel dan batas yang sama.
+   * tujuan 'unduh' = kode sebelum mengunduh data mentah (US-65); memakai tabel yang sama, tetapi batasnya terpisah agar unduhan tidak menghabiskan jatah kode masuk.
    */
   async mfaSend(ctx: UserCtx, untuk: 'masuk' | 'unduh' = 'masuk') {
     const [u] = await this.db.select().from(users).where(eq(users.id, ctx.userId)).limit(1);
@@ -162,7 +162,7 @@ export class AuthService {
       .limit(1);
     const sisa = last && !last.usedAt ? Math.ceil((last.createdAt.getTime() + 60_000 - Date.now()) / 1000) : 0;
     if (sisa > 0) return { tujuan, jedaDetik: sisa, devCode: config.devTools ? this.devCodes.get(u.id) : undefined };
-    if (!(await this.rl.hit(`mfa-kirim:${u.id}`, 5, 15 * 60))) throw tooMany('Terlalu sering meminta kode. Coba lagi 15 menit lagi.');
+    if (!(await this.rl.hit(`mfa-kirim${untuk === 'unduh' ? '-unduh' : ''}:${u.id}`, 5, 15 * 60))) throw tooMany('Terlalu sering meminta kode. Coba lagi 15 menit lagi.');
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     // Kode lama tidak berlaku lagi
     await this.db.update(mfaCodes).set({ usedAt: new Date() }).where(and(eq(mfaCodes.userId, u.id), isNull(mfaCodes.usedAt)));
