@@ -1,0 +1,161 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { z } from 'zod';
+import { CurrentCtx, Public, RespondentOnly } from '../../common/auth/decorators';
+import type { RespondentCtx } from '../../common/auth/context';
+import { ZodPipe } from '../../common/zod.pipe';
+import { RespondenService } from './responden.service';
+
+const TokenDto = z.object({ token: z.string().trim().min(10, 'Tautan tidak lengkap.').max(200) });
+const RequestLinkDto = TokenDto.extend({ alasan: z.enum(['baru', 'bukan_saya']).default('baru') });
+const AccountDto = z.object({
+  p: z.string().trim().min(1, 'Tautan masuk tidak lengkap. Minta tautan masuk ke admin perusahaan.').max(100),
+  username: z.string().trim().min(1, 'Isi username Anda.').max(100),
+  password: z.string().min(1, 'Isi kata sandi Anda.').max(200),
+});
+const PasswordDto = z.object({
+  password: z
+    .string()
+    .min(10, 'Minimal 10 karakter.')
+    .max(200)
+    .regex(/[A-Za-z]/, 'Gunakan huruf dan angka.')
+    .regex(/\d/, 'Gunakan huruf dan angka.'),
+});
+const ConsentDto = z.union([
+  z.object({ agree: z.literal(true), researchOptIn: z.boolean().default(false) }),
+  z.object({ agree: z.literal(false) }),
+]);
+const AnswerDto = z.discriminatedUnion('mode', [
+  z.object({ mode: z.literal('none') }),
+  z.object({
+    mode: z.literal('picks'),
+    employeeIds: z.array(z.string().uuid('Data rekan tidak valid.')).max(50),
+    shownOrder: z.record(z.string(), z.number().int().min(0).max(10_000)).optional(),
+  }),
+]);
+const SubmitDto = z.object({ confirmPattern: z.boolean().optional() });
+const opt = z.string().trim().max(120).optional().transform((v) => (v ? v : undefined));
+const SearchDto = z.object({
+  q: z.string().max(100).optional(),
+  divisi: opt,
+  departemen: opt,
+  posisi: opt,
+  cabang: opt,
+  preset: z.enum(['divisi', 'cabang']).optional(),
+});
+const FilterDto = SearchDto.omit({ q: true, preset: true });
+const WithdrawDto = z.object({
+  confirm: z.literal(true, { errorMap: () => ({ message: 'Konfirmasi penarikan persetujuan.' }) }),
+});
+
+/** Pembangun B: tautan pribadi, persetujuan, isi jaringan, kirim (B1–B5). Semua di bawah /api/r. */
+@Controller('r')
+export class RespondenController {
+  constructor(private readonly svc: RespondenService) {}
+
+  @Public()
+  @Post('buka')
+  @HttpCode(200)
+  open(@Body(new ZodPipe(TokenDto)) dto: z.infer<typeof TokenDto>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return this.svc.open(dto.token, req, res);
+  }
+
+  @Public()
+  @Post('minta-tautan-baru')
+  @HttpCode(200)
+  async requestLink(@Body(new ZodPipe(RequestLinkDto)) dto: z.infer<typeof RequestLinkDto>, @Req() req: Request) {
+    await this.svc.requestNewLink(dto.token, dto.alasan, req.ip ?? null);
+    return { ok: true };
+  }
+
+  @Public()
+  @Post('masuk-akun')
+  @HttpCode(200)
+  login(@Body(new ZodPipe(AccountDto)) dto: z.infer<typeof AccountDto>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    return this.svc.loginAccount(dto, req, res);
+  }
+
+  @RespondentOnly()
+  @Post('ganti-sandi')
+  @HttpCode(200)
+  changePassword(@CurrentCtx() ctx: RespondentCtx, @Body(new ZodPipe(PasswordDto)) dto: z.infer<typeof PasswordDto>) {
+    return this.svc.changePassword(ctx, dto.password);
+  }
+
+  @RespondentOnly()
+  @Get('saya')
+  me(@CurrentCtx() ctx: RespondentCtx) {
+    return this.svc.me(ctx);
+  }
+
+  @RespondentOnly()
+  @Post('bukan-saya')
+  @HttpCode(200)
+  notMe(@CurrentCtx() ctx: RespondentCtx, @Res({ passthrough: true }) res: Response) {
+    return this.svc.notMe(ctx, res);
+  }
+
+  @RespondentOnly()
+  @Post('persetujuan')
+  @HttpCode(200)
+  consent(@CurrentCtx() ctx: RespondentCtx, @Body(new ZodPipe(ConsentDto)) dto: z.infer<typeof ConsentDto>, @Req() req: Request) {
+    return this.svc.consent(ctx, dto, req);
+  }
+
+  @RespondentOnly()
+  @Get('butir/:code')
+  item(@CurrentCtx() ctx: RespondentCtx, @Param('code') code: string) {
+    return this.svc.item(ctx, code);
+  }
+
+  @RespondentOnly()
+  @Get('rekan')
+  search(@CurrentCtx() ctx: RespondentCtx, @Query(new ZodPipe(SearchDto)) q: z.infer<typeof SearchDto>) {
+    return this.svc.search(ctx, q);
+  }
+
+  @RespondentOnly()
+  @Get('filter')
+  filters(@CurrentCtx() ctx: RespondentCtx, @Query(new ZodPipe(FilterDto)) q: z.infer<typeof FilterDto>) {
+    return this.svc.filters(ctx, q);
+  }
+
+  @RespondentOnly()
+  @Put('jawaban/:code')
+  save(
+    @CurrentCtx() ctx: RespondentCtx,
+    @Param('code') code: string,
+    @Body(new ZodPipe(AnswerDto)) dto: z.infer<typeof AnswerDto>,
+    @Req() req: Request,
+  ) {
+    return this.svc.saveAnswer(ctx, code, dto, req);
+  }
+
+  @RespondentOnly()
+  @Post('kirim')
+  @HttpCode(200)
+  submit(@CurrentCtx() ctx: RespondentCtx, @Body(new ZodPipe(SubmitDto)) dto: z.infer<typeof SubmitDto>) {
+    return this.svc.submit(ctx, !!dto.confirmPattern);
+  }
+
+  @RespondentOnly()
+  @Post('keluar')
+  @HttpCode(200)
+  logout(@CurrentCtx() ctx: RespondentCtx, @Res({ passthrough: true }) res: Response) {
+    return this.svc.logout(ctx, res);
+  }
+
+  @RespondentOnly()
+  @Post('data/salinan')
+  @HttpCode(200)
+  copy(@CurrentCtx() ctx: RespondentCtx) {
+    return this.svc.copy(ctx);
+  }
+
+  @RespondentOnly()
+  @Post('data/tarik')
+  @HttpCode(200)
+  withdraw(@CurrentCtx() ctx: RespondentCtx, @Body(new ZodPipe(WithdrawDto)) _dto: z.infer<typeof WithdrawDto>) {
+    return this.svc.withdraw(ctx);
+  }
+}
