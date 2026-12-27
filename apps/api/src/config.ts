@@ -6,7 +6,8 @@ import { config as loadEnv } from 'dotenv';
 export const REPO_ROOT = path.resolve(__dirname, '..', '..', '..');
 
 // .env.local di akar repo (tidak pernah di-commit). Variabel yang sudah ada di lingkungan tidak ditimpa.
-for (const f of ['.env.local', '.env']) {
+// Tes (vitest) tidak membaca .env.local: selalu terisolasi dari database dan rahasia lokal.
+if (!process.env.VITEST) for (const f of ['.env.local', '.env']) {
   const p = path.join(REPO_ROOT, f);
   if (fs.existsSync(p)) loadEnv({ path: p, override: false, quiet: true } as never);
 }

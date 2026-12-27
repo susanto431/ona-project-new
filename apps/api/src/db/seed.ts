@@ -339,8 +339,8 @@ export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: bool
       }
     }
     if (p.code === 'SC-0217') {
-      // Dedi: 5 pengingat WhatsApp sebelumnya ditandai terkirim, tautan belum pernah dibuka (total 6 dengan hari ini)
-      for (let i = 1; i <= 5; i++) {
+      // Dedi: undangan + 4 pengingat sebelumnya + pengingat hari ini = 6 kali ditandai terkirim, tautan belum pernah dibuka
+      for (let i = 1; i <= 4; i++) {
         const day = addDays(startDay, i + (i > 3 ? 2 : 0));
         await db.insert(s.dispatches).values({ companyId: sinar.id, waveId: wave.id, respondentId: r.id, kind: 'reminder', channel: 'whatsapp', mode: 'manual', status: 'marked_sent', actorUserId: rina.id, createdAt: wibAt(day, '09:00'), sentAt: wibAt(day, '09:20') });
       }
