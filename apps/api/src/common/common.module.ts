@@ -7,10 +7,11 @@ import { SessionService } from './auth/session.service';
 import { AuthGuard } from './auth/auth.guard';
 import { WaveService } from './wave.service';
 import { AccessService } from './access.service';
+import { NotifyService } from './notify.service';
 
 @Global()
 @Module({
-  providers: [AuditService, MailService, RateLimitService, SessionService, WaveService, AccessService, { provide: APP_GUARD, useClass: AuthGuard }],
-  exports: [AuditService, MailService, RateLimitService, SessionService, WaveService, AccessService],
+  providers: [AuditService, MailService, RateLimitService, SessionService, WaveService, AccessService, NotifyService, { provide: APP_GUARD, useClass: AuthGuard }],
+  exports: [AuditService, MailService, RateLimitService, SessionService, WaveService, AccessService, NotifyService],
 })
 export class CommonModule {}
