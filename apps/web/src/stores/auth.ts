@@ -5,7 +5,7 @@ export type Role = 'company_admin' | 'unit_head' | 'analyst' | 'hr_manager' | 'o
 export type Choice = { companyId: string; companyName: string; role: Role; unitName: string | null; isPartner: boolean; expiresAt: string | null; needsMfa: boolean };
 export type Me = {
   user: { id: string; name: string; email: string };
-  mfa: { required: boolean; enabled: boolean; passed: boolean };
+  mfa: { required: boolean; enabled: boolean; passed: boolean; devCode?: string };
   termsAccepted: boolean;
   termsVersion: string;
   active: Choice | null;

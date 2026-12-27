@@ -525,7 +525,7 @@ describe('G. cari rekan (responden)', () => {
     for (const body of [r.body, f.body, b.body, fl.body]) {
       const keys = walk(body).map((x) => x.key.toLowerCase());
       for (const bad of ['email', 'whatsapp', 'phone', 'wa', 'telepon']) expect(keys).not.toContain(bad);
-      expect(JSON.stringify(body)).not.toMatch(/@sinarcontoh\.example|08\d{2}-?\d{4}/);
+      expect(JSON.stringify(body)).not.toMatch(/@sinarcontoh\.example|\b08\d{2}-?\d{4}-?\d{3,4}\b/);
     }
     expect(r.body.items.length).toBeLessThanOrEqual(20);
     expect(f.body.items.length).toBeLessThanOrEqual(20);

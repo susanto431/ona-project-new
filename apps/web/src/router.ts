@@ -11,7 +11,7 @@ declare module 'vue-router' {
 }
 
 const ADMIN: Role[] = ['company_admin'];
-const MONITOR: Role[] = ['company_admin', 'analyst'];
+const MONITOR: Role[] = ['company_admin', 'analyst', 'hr_manager'];
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: () => '/mulai', meta: { area: 'public' } },
@@ -68,6 +68,9 @@ router.beforeEach(async (to) => {
   }
   if (me.next !== 'home') return STEP_ROUTE[me.next];
   if (to.path === '/mulai') return me.home ?? '/masuk/pilih-perusahaan';
-  if (to.meta.roles && (!auth.role || !to.meta.roles.includes(auth.role))) return me.home ?? '/masuk/pilih-perusahaan';
+  if (to.meta.roles && (!auth.role || !to.meta.roles.includes(auth.role))) {
+    // Cegah putaran: bila beranda peran itu sendiri tidak boleh dibuka, kembali ke pilih perusahaan.
+    return me.home && me.home !== to.path ? me.home : '/masuk/pilih-perusahaan';
+  }
   return true;
 });

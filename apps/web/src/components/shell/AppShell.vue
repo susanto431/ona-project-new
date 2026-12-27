@@ -41,6 +41,14 @@ const menu = computed<{ main: Item[]; settings: Item[] }>(() => {
         ],
         settings: [],
       };
+    case 'hr_manager':
+      return {
+        main: [
+          { label: 'Pemantauan', to: '/admin/pemantauan', icon: 'bar-chart-box' },
+          { label: 'Analisis', icon: 'pie-chart-2', note: 'Setelah pengumpulan' },
+        ],
+        settings: [],
+      };
     case 'unit_head':
       return { main: [{ label: 'Beranda unit', to: '/unit', icon: 'home' }], settings: [] };
     default:

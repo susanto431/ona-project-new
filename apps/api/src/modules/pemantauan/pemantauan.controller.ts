@@ -88,13 +88,13 @@ export class PemantauanController {
     private readonly jadwal: JadwalService,
   ) {}
 
-  @Roles('company_admin', 'analyst')
+  @Roles('company_admin', 'analyst', 'hr_manager')
   @Get('ringkasan')
   ringkasan(@CurrentCtx() ctx: UserCtx) {
     return this.svc.ringkasan(ctx);
   }
 
-  @Roles('company_admin', 'analyst')
+  @Roles('company_admin', 'analyst', 'hr_manager')
   @Get('orang')
   orang(@CurrentCtx() ctx: UserCtx, @Query(new ZodPipe(OrangQuery)) q: z.infer<typeof OrangQuery>) {
     return this.svc.orang(ctx, q);

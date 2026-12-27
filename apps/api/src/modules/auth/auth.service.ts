@@ -25,7 +25,7 @@ export const HOME_BY_ROLE: Record<Role, string> = {
   company_admin: '/admin',
   unit_head: '/unit',
   analyst: '/admin/kuesioner',
-  hr_manager: '/admin',
+  hr_manager: '/admin/pemantauan', // beranda HR manager di luar MVP: sementara Pemantauan (baca saja)
   operator: '/admin',
 };
 
