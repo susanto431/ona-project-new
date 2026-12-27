@@ -1,0 +1,215 @@
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { z } from 'zod';
+import { CronOnly, CurrentCtx, Roles } from '../../common/auth/decorators';
+import type { UserCtx } from '../../common/auth/context';
+import { ZodPipe } from '../../common/zod.pipe';
+import { notFound } from '../../common/errors';
+import { config } from '../../config';
+import { PemantauanService } from './pemantauan.service';
+import { JadwalService } from './jadwal.service';
+import { LINK_RE, phoneDigits } from './hitung';
+
+const uuid = new ParseUUIDPipe({ exceptionFactory: () => notFound('Data tidak ditemukan.') });
+
+const OrangQuery = z.object({
+  q: z.string().max(100).optional(),
+  status: z.enum(['not_started', 'partial', 'complete']).optional().or(z.literal('').transform(() => undefined)),
+  divisi: z.string().uuid('Divisi tidak dikenal.').optional().or(z.literal('').transform(() => undefined)),
+  kanal: z.enum(['email', 'whatsapp', 'account']).optional().or(z.literal('').transform(() => undefined)),
+  halaman: z.coerce.number().int().min(1).max(10000).default(1),
+});
+
+const Catatan = z
+  .string()
+  .max(300, 'Catatan paling banyak 300 karakter.')
+  .refine((v) => !LINK_RE.test(v), 'Catatan tidak boleh berisi tautan. Tautan pribadi sudah ditambahkan otomatis.');
+
+const PengingatDto = z.object({
+  sasaran: z.enum(['semua', 'divisi', 'terpilih'], { errorMap: () => ({ message: 'Pilih penerima.' }) }),
+  divisiId: z.string().uuid('Pilih divisi.').optional(),
+  respondentIds: z.array(z.string().uuid()).max(1000).optional(),
+  catatan: Catatan.optional(),
+  kirimEmail: z.boolean().optional(),
+});
+
+const OtomatisDto = z.object({
+  aktif: z.boolean(),
+  jam: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Pilih jam kirim.')
+    .optional(),
+  hari: z.array(z.number().int().min(0).max(7)).min(1, 'Pilih minimal satu hari, atau matikan email otomatis.').max(7).optional(),
+});
+
+const KontakDto = z
+  .object({
+    email: z.string().trim().email('Format email belum benar, misalnya nama@perusahaan.co.id.').max(200).optional(),
+    whatsapp: z
+      .string()
+      .max(30)
+      .superRefine((v, c) => {
+        const d = phoneDigits(v);
+        if (!d) c.addIssue({ code: 'custom', message: 'Isi nomor WhatsApp yang baru.' });
+        else if (!d.startsWith('08')) c.addIssue({ code: 'custom', message: 'Nomor diawali 08 atau +62, misalnya 0812-3456-4417.' });
+        else if (d.length < 10 || d.length > 13) c.addIssue({ code: 'custom', message: 'Nomor belum lengkap. Isi 10–13 angka, misalnya 0812-3456-4417.' });
+      })
+      .optional(),
+    kirimUlang: z.boolean().optional(),
+  })
+  .refine((v) => v.email !== undefined || v.whatsapp !== undefined, { message: 'Isi kontak yang baru.', path: ['whatsapp'] });
+
+const SandiDto = z.object({ password: z.string().min(1, 'Kata sandi Anda belum diisi.').max(200) });
+
+const PerpanjangDto = z.object({
+  tutupBaru: z.string().datetime({ offset: true, message: 'Pilih tanggal tutup baru.' }),
+  beriTahu: z.boolean().optional(),
+});
+
+const TutupDto = z.object({
+  alasan: z.string().max(300, 'Alasan paling banyak 300 karakter.').optional(),
+  konfirmasi: z.literal(true, { errorMap: () => ({ message: 'Konfirmasi penutupan diperlukan.' }) }),
+});
+
+const DevCronDto = z.object({ jenis: z.enum(['pengingat', 'gambar-harian']) });
+
+/** C1–C4: pemantauan admin perusahaan (analis boleh melihat ringkasan & daftar, tanpa aksi kirim). */
+@Controller('admin/pemantauan')
+export class PemantauanController {
+  constructor(
+    private readonly svc: PemantauanService,
+    private readonly jadwal: JadwalService,
+  ) {}
+
+  @Roles('company_admin', 'analyst')
+  @Get('ringkasan')
+  ringkasan(@CurrentCtx() ctx: UserCtx) {
+    return this.svc.ringkasan(ctx);
+  }
+
+  @Roles('company_admin', 'analyst')
+  @Get('orang')
+  orang(@CurrentCtx() ctx: UserCtx, @Query(new ZodPipe(OrangQuery)) q: z.infer<typeof OrangQuery>) {
+    return this.svc.orang(ctx, q);
+  }
+
+  @Roles('company_admin')
+  @Get('orang/:id')
+  detail(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string) {
+    return this.svc.detail(ctx, id);
+  }
+
+  @Roles('company_admin')
+  @Patch('orang/:id/kontak')
+  kontak(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string, @Body(new ZodPipe(KontakDto)) dto: z.infer<typeof KontakDto>) {
+    return this.svc.ubahKontak(ctx, id, dto);
+  }
+
+  @Roles('company_admin')
+  @Post('orang/:id/kirim-ulang-akses')
+  @HttpCode(200)
+  kirimUlang(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string) {
+    return this.svc.kirimUlangAkses(ctx, id);
+  }
+
+  @Roles('company_admin')
+  @Post('orang/:id/atur-ulang-sandi')
+  @HttpCode(200)
+  aturUlangSandi(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string, @Body(new ZodPipe(SandiDto)) dto: z.infer<typeof SandiDto>) {
+    return this.svc.aturUlangSandi(ctx, id, dto.password);
+  }
+
+  @Roles('company_admin')
+  @Post('pengingat')
+  @HttpCode(200)
+  pengingat(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(PengingatDto)) dto: z.infer<typeof PengingatDto>) {
+    return this.svc.kirimPengingat(ctx, dto);
+  }
+
+  @Roles('company_admin')
+  @Put('pengingat-otomatis')
+  otomatis(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(OtomatisDto)) dto: z.infer<typeof OtomatisDto>) {
+    return this.svc.aturOtomatis(ctx, dto);
+  }
+
+  @Roles('company_admin')
+  @Get('antrean-wa')
+  antrean(@CurrentCtx() ctx: UserCtx) {
+    return this.svc.antreanWa(ctx);
+  }
+
+  @Roles('company_admin')
+  @Post('antrean-wa/:dispatchId/tandai')
+  @HttpCode(200)
+  tandai(@CurrentCtx() ctx: UserCtx, @Param('dispatchId', uuid) id: string) {
+    return this.svc.tandaiWa(ctx, id);
+  }
+
+  @Roles('company_admin')
+  @Post('perpanjang')
+  @HttpCode(200)
+  perpanjang(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(PerpanjangDto)) dto: z.infer<typeof PerpanjangDto>) {
+    return this.svc.perpanjang(ctx, dto);
+  }
+
+  @Roles('company_admin')
+  @Post('tutup')
+  @HttpCode(200)
+  tutup(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(TutupDto)) dto: z.infer<typeof TutupDto>) {
+    return this.svc.tutup(ctx, dto);
+  }
+
+  /** Alat uji lokal: hanya bila config.devTools (tidak pernah di produksi). */
+  @Roles('company_admin')
+  @Get('dev')
+  devStatus() {
+    if (!config.devTools) throw notFound();
+    return { tersedia: true };
+  }
+
+  @Roles('company_admin')
+  @Post('dev/jalankan-cron')
+  @HttpCode(200)
+  devCron(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(DevCronDto)) dto: z.infer<typeof DevCronDto>) {
+    if (!config.devTools) throw notFound();
+    return dto.jenis === 'pengingat'
+      ? this.jadwal.cronPengingat({ companyId: ctx.companyId!, paksa: true })
+      : this.jadwal.cronGambarHarian({ companyId: ctx.companyId! });
+  }
+}
+
+/** C5: beranda kepala unit (hanya unit miliknya, tanpa nama). */
+@Controller('unit')
+export class UnitController {
+  constructor(private readonly jadwal: JadwalService) {}
+
+  @Roles('unit_head')
+  @Get('ringkasan')
+  ringkasan(@CurrentCtx() ctx: UserCtx) {
+    return this.jadwal.ringkasanUnit(ctx);
+  }
+
+  @Roles('unit_head')
+  @Post('minta-pengingat')
+  @HttpCode(200)
+  minta(@CurrentCtx() ctx: UserCtx) {
+    return this.jadwal.mintaPengingat(ctx);
+  }
+}
+
+/** Vercel Cron memanggil dengan GET + Authorization: Bearer CRON_SECRET. */
+@Controller('cron')
+export class CronController {
+  constructor(private readonly jadwal: JadwalService) {}
+
+  @CronOnly()
+  @Get('pengingat')
+  pengingat() {
+    return this.jadwal.cronPengingat();
+  }
+
+  @CronOnly()
+  @Get('gambar-harian')
+  gambar() {
+    return this.jadwal.cronGambarHarian();
+  }
+}
