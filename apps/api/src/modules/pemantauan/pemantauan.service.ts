@@ -105,14 +105,6 @@ export class PemantauanService {
     return rows.filter((r) => !r.expiresAt || r.expiresAt > now);
   }
 
-  private async admins(companyId: string) {
-    return this.db
-      .select({ name: users.name, email: users.email })
-      .from(userRoles)
-      .innerJoin(users, eq(users.id, userRoles.userId))
-      .where(and(eq(userRoles.companyId, companyId), eq(userRoles.role, 'company_admin'), isNull(userRoles.deactivatedAt), eq(users.isActive, true)));
-  }
-
   // ---------------------------------------------------------------- C1 ringkasan
 
   async ringkasan(ctx: UserCtx) {
@@ -138,9 +130,10 @@ export class PemantauanService {
     const persen = pct1(selesai, invited);
 
     // Per divisi (unit < 5 orang digabung "Lainnya")
-    type Div = { id: string | null; nama: string; kepala: string | null; diundang: number; selesai: number; sebagian: number; belumMulai: number };
+    type Div = { id: string | null; ids: (string | null)[]; nama: string; kepala: string | null; diundang: number; selesai: number; sebagian: number; belumMulai: number };
     const per: Div[] = divs.map((d) => ({
       id: d.id,
+      ids: [d.id],
       nama: d.name,
       kepala: d.headName ?? null,
       diundang: sum((r) => r.divisionId === d.id && r.status !== 'declined'),
@@ -151,6 +144,7 @@ export class PemantauanService {
     const known = new Set(divs.map((d) => d.id));
     const lain: Div = {
       id: null,
+      ids: [],
       nama: 'Lainnya',
       kepala: null,
       diundang: sum((r) => (!r.divisionId || !known.has(r.divisionId)) && r.status !== 'declined'),
@@ -162,6 +156,7 @@ export class PemantauanService {
     for (const d of per) {
       if (d.diundang === 0) continue;
       if (d.diundang < 5) {
+        lain.ids.push(d.id);
         lain.diundang += d.diundang;
         lain.selesai += d.selesai;
         lain.sebagian += d.sebagian;
@@ -169,11 +164,15 @@ export class PemantauanService {
       } else shown.push(d);
     }
     if (lain.diundang > 0) shown.push(lain);
-    const perDivisi = shown.map((d) => {
+    const inGroup = (d: Div, divisionId: string | null) => (d.id === null ? !divisionId || !known.has(divisionId) || d.ids.includes(divisionId) : divisionId === d.id);
+    const perDivisi = shown.map(({ ids: _ids, ...d }) => {
       const p = pct1(d.selesai, d.diundang);
       const kurang = perlu(d.diundang, d.selesai, w.thresholdUnit);
+      const g = { ...d, ids: _ids } as Div;
+      const kb = (c: Channel) => sum((r) => inGroup(g, r.divisionId) && r.channel === c && (r.status === 'partial' || r.status === 'not_started'));
       return {
         ...d,
+        kanalBelumSelesai: { email: kb('email'), whatsapp: kb('whatsapp'), akun: kb('account') },
         digabung: d.id === null,
         belumSelesai: d.sebagian + d.belumMulai,
         persen: pct0(d.selesai, d.diundang),
@@ -318,6 +317,7 @@ export class PemantauanService {
       },
       perluDicek: cek.map((c) => ({ id: c.id, nama: c.nama, kali: c.kali, sejak: c.sejak ? new Date(c.sejak) : null })),
       pesanUmum: this.pesanUmum(company.name, w.endsAt, ctx.userName),
+      analis: (await this.analysts(companyId)).map((x) => x.name),
     };
   }
 
