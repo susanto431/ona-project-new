@@ -8,6 +8,69 @@
       "when": 1798350947284,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798354061832,
+      "tag": "0001_audit_append_only",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798372609912,
+      "tag": "0002_alasan_tidak_ikut",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798376048756,
+      "tag": "0003_alasan_tanpa_nama",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798376349711,
+      "tag": "0004_kategori_alasan",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798376580140,
+      "tag": "0005_verifikasi_email",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798378139361,
+      "tag": "0006_bank_soal",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798379673954,
+      "tag": "0007_unduh_data_mentah",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798380547556,
+      "tag": "0008_perubahan_akses",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798383039764,
+      "tag": "0009_alasan_samaran",
+      "breakpoints": true
     }
   ]
 }

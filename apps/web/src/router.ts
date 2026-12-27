@@ -11,7 +11,7 @@ declare module 'vue-router' {
 }
 
 const ADMIN: Role[] = ['company_admin'];
-const MONITOR: Role[] = ['company_admin', 'analyst'];
+const MONITOR: Role[] = ['company_admin', 'analyst', 'hr_manager'];
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: () => '/mulai', meta: { area: 'public' } },
@@ -41,6 +41,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/unit', component: () => import('@/pages/unit/BerandaUnit.vue'), meta: { area: 'user', roles: ['unit_head'], title: 'Beranda unit' } },
 
   // Responden (B1–B5)
+  { path: '/akses/:token', component: () => import('@/pages/akses/Akses.vue'), meta: { area: 'public', title: 'Permintaan persetujuan' } },
   { path: '/r/:token', component: () => import('@/pages/responden/Tautan.vue'), meta: { area: 'respondent', title: 'Survei jaringan kerja' } },
   { path: '/isi/masuk', component: () => import('@/pages/responden/MasukAkun.vue'), meta: { area: 'respondent', title: 'Masuk dengan akun' } },
   { path: '/isi/data-saya', component: () => import('@/pages/responden/DataSaya.vue'), meta: { area: 'respondent', title: 'Data saya' } },
@@ -68,6 +69,9 @@ router.beforeEach(async (to) => {
   }
   if (me.next !== 'home') return STEP_ROUTE[me.next];
   if (to.path === '/mulai') return me.home ?? '/masuk/pilih-perusahaan';
-  if (to.meta.roles && (!auth.role || !to.meta.roles.includes(auth.role))) return me.home ?? '/masuk/pilih-perusahaan';
+  if (to.meta.roles && (!auth.role || !to.meta.roles.includes(auth.role))) {
+    // Cegah putaran: bila beranda peran itu sendiri tidak boleh dibuka, kembali ke pilih perusahaan.
+    return me.home && me.home !== to.path ? me.home : '/masuk/pilih-perusahaan';
+  }
   return true;
 });

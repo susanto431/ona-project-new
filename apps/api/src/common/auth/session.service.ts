@@ -1,14 +1,16 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { DB, type Db } from '../db.module';
-import { sessions } from '../../db/schema';
+import { sessions, trustedDevices } from '../../db/schema';
 import { newToken, sha256 } from '../crypto';
 import { config } from '../../config';
 import type { Role } from './context';
 
 export const USER_COOKIE = 'ona_sid';
 export const RESP_COOKIE = 'ona_rsid';
+export const DEVICE_COOKIE = 'ona_dev';
+const DEVICE_TTL_D = 30;
 const USER_TTL_H = 12;
 
 @Injectable()
@@ -71,7 +73,7 @@ export class SessionService {
     return s ?? null;
   }
 
-  async update(id: string, v: Partial<{ companyId: string | null; activeRole: Role | null; mfaPassed: boolean }>) {
+  async update(id: string, v: Partial<{ companyId: string | null; activeRole: Role | null; mfaPassed: boolean; downloadUntil: Date | null }>) {
     await this.db.update(sessions).set(v).where(eq(sessions.id, id));
   }
 
@@ -86,6 +88,39 @@ export class SessionService {
 
   async revokeRespondent(respondentId: string) {
     await this.db.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.respondentId, respondentId), isNull(sessions.revokedAt)));
+  }
+
+  async revokeUserExcept(userId: string, keepSessionId: string) {
+    await this.db
+      .update(sessions)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(sessions.userId, userId), ne(sessions.id, keepSessionId), isNull(sessions.revokedAt)));
+  }
+
+  /** Perangkat tepercaya (verifikasi dua langkah tidak diminta lagi selama 30 hari di perangkat ini). */
+  async trustDevice(res: Response, req: Request, userId: string) {
+    const raw = newToken();
+    await this.db.insert(trustedDevices).values({
+      id: sha256(raw),
+      userId,
+      expiresAt: new Date(Date.now() + DEVICE_TTL_D * 86400_000),
+      userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
+    });
+    res.cookie(DEVICE_COOKIE, raw, this.cookieOpts(DEVICE_TTL_D * 86400_000));
+  }
+
+  async isTrustedDevice(raw: string | undefined, userId: string) {
+    if (!raw) return false;
+    const [d] = await this.db
+      .select({ id: trustedDevices.id })
+      .from(trustedDevices)
+      .where(and(eq(trustedDevices.id, sha256(raw)), eq(trustedDevices.userId, userId), isNull(trustedDevices.revokedAt), gt(trustedDevices.expiresAt, new Date())))
+      .limit(1);
+    return !!d;
+  }
+
+  async revokeDevices(userId: string) {
+    await this.db.update(trustedDevices).set({ revokedAt: new Date() }).where(and(eq(trustedDevices.userId, userId), isNull(trustedDevices.revokedAt)));
   }
 
   async revokeUser(userId: string) {

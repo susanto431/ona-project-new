@@ -1,6 +1,11 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module';
+import { PersiapanModule } from '../persiapan/persiapan.module';
+import { CronController, DataMentahController, PemantauanController, UnitController } from './pemantauan.controller';
+import { DataMentahService } from './data-mentah.service';
+import { PemantauanService } from './pemantauan.service';
+import { JadwalService } from './jadwal.service';
 
 /** Pembangun C: pemantauan, pengingat, detail responden, perpanjang/tutup, kepala unit, cron (C1–C5) */
-@Module({ imports: [AuthModule], controllers: [], providers: [] })
+@Module({ imports: [AuthModule, PersiapanModule], controllers: [PemantauanController, UnitController, CronController, DataMentahController], providers: [PemantauanService, JadwalService, DataMentahService] })
 export class PemantauanModule {}

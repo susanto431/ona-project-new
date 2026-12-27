@@ -2,18 +2,21 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AuthService } from './auth.service';
-import { AnyUser, CurrentCtx, Public } from '../../common/auth/decorators';
+import { AnyUser, CurrentCtx, OptionalUser, Public } from '../../common/auth/decorators';
 import type { Role, UserCtx } from '../../common/auth/context';
-import { SessionService, USER_COOKIE } from '../../common/auth/session.service';
+import { DEVICE_COOKIE, SessionService, USER_COOKIE } from '../../common/auth/session.service';
 import { ZodPipe } from '../../common/zod.pipe';
 import { AuditService } from '../../common/audit.service';
 import { badRequest } from '../../common/errors';
 
 const LoginDto = z.object({
-  email: z.string().trim().min(1, 'Isi email atau username.'),
-  password: z.string().min(1, 'Isi kata sandi.'),
+  email: z.string().trim().min(1, 'Isi email atau username.').max(200, 'Maksimal 200 karakter.'),
+  password: z.string().min(1, 'Isi kata sandi.').max(200, 'Maksimal 200 karakter.'),
 });
-const CodeDto = z.object({ code: z.string().trim().min(6, 'Isi 6 angka dari aplikasi pembuat kode.') });
+const CodeDto = z.object({
+  code: z.string().trim().min(6, 'Isi 6 angka dari email.').max(20),
+  ingat: z.boolean().default(false),
+});
 const SelectDto = z.object({
   companyId: z.string().uuid(),
   role: z.enum(['company_admin', 'unit_head', 'analyst', 'hr_manager', 'operator']),
@@ -25,11 +28,13 @@ const TermsDto = z.object({
 const strongPassword = z
   .string()
   .min(10, 'Minimal 10 karakter.')
+  .max(200, 'Maksimal 200 karakter.')
   .regex(/[A-Za-z]/, 'Gunakan huruf.')
   .regex(/\d/, 'Gunakan minimal satu angka.');
-const ChangeDto = z.object({ current: z.string().min(1, 'Isi kata sandi saat ini.'), password: strongPassword });
-const ForgotDto = z.object({ email: z.string().trim().min(1, 'Isi email Anda.') });
-const ResetDto = z.object({ token: z.string().min(10), password: strongPassword });
+const ChangeDto = z.object({ current: z.string().min(1, 'Isi kata sandi saat ini.').max(200, 'Maksimal 200 karakter.'), password: strongPassword });
+const ForgotDto = z.object({ email: z.string().trim().min(1, 'Isi email Anda.').max(200, 'Maksimal 200 karakter.') });
+const ResetCheckDto = z.object({ token: z.string().min(10).max(200) });
+const ResetDto = z.object({ token: z.string().min(10).max(200), password: strongPassword });
 
 @Controller('auth')
 export class AuthController {
@@ -59,8 +64,9 @@ export class AuthController {
       await this.sessions.revoke(sid);
       throw badRequest('no_role', 'Akun Anda belum punya peran aktif. Hubungi admin perusahaan.');
     }
-    // Tanpa peran berdata bernama → verifikasi dua langkah tidak diperlukan.
-    if (!this.auth.needsMfa(ch)) {
+    // Tanpa peran berdata bernama, atau perangkat ini sudah diingat (30 hari) → verifikasi dua langkah tidak diminta.
+    const cookies = (req as Request & { cookies?: Record<string, string> }).cookies ?? {};
+    if (!this.auth.needsMfa(ch) || (await this.sessions.isTrustedDevice(cookies[DEVICE_COOKIE], u.id))) {
       await this.sessions.update(sid, { mfaPassed: true });
       ctx.mfaPassed = true;
     }
@@ -69,26 +75,34 @@ export class AuthController {
     return this.auth.state(ctx);
   }
 
-  @AnyUser()
+  /** Tanpa sesi → 200 { anonymous: true } (bukan 401), supaya halaman publik bisa memeriksa sesi tanpa error. */
+  @OptionalUser()
   @Get('me')
-  me(@CurrentCtx() ctx: UserCtx) {
+  me(@CurrentCtx() ctx: UserCtx | undefined) {
+    if (!ctx) return { anonymous: true };
     return this.auth.state(ctx);
   }
 
   @AnyUser()
-  @Post('mfa/setup')
+  @Post('mfa/kirim')
   @HttpCode(200)
-  mfaSetup(@CurrentCtx() ctx: UserCtx) {
-    return this.auth.mfaSetup(ctx);
+  mfaSend(@CurrentCtx() ctx: UserCtx) {
+    return this.auth.mfaSend(ctx);
   }
 
   @AnyUser()
   @Post('mfa/verify')
   @HttpCode(200)
-  async mfaVerify(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(CodeDto)) dto: z.infer<typeof CodeDto>) {
-    const r = await this.auth.mfaVerify(ctx, dto.code);
+  async mfaVerify(
+    @CurrentCtx() ctx: UserCtx,
+    @Body(new ZodPipe(CodeDto)) dto: z.infer<typeof CodeDto>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.auth.mfaVerify(ctx, dto.code);
+    if (dto.ingat) await this.sessions.trustDevice(res, req, ctx.userId);
     await this.auth.autoSelect(ctx);
-    return { ...(await this.auth.state(ctx)), backupCodes: r.backupCodes };
+    return this.auth.state(ctx);
   }
 
   @AnyUser()
@@ -133,6 +147,13 @@ export class AuthController {
   async forgot(@Body(new ZodPipe(ForgotDto)) dto: z.infer<typeof ForgotDto>, @Req() req: Request) {
     await this.auth.forgot(dto.email, req.ip ?? null);
     return { message: 'Bila email terdaftar, tautan atur ulang sudah dikirim. Periksa kotak masuk dalam beberapa menit.' };
+  }
+
+  @Public()
+  @Post('reset/cek')
+  @HttpCode(200)
+  resetCheck(@Body(new ZodPipe(ResetCheckDto)) dto: z.infer<typeof ResetCheckDto>, @Req() req: Request) {
+    return this.auth.resetValid(dto.token, req.ip ?? null);
   }
 
   @Public()

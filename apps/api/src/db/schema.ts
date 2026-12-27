@@ -182,7 +182,53 @@ export const waveEmployeeSnapshots = pgTable(
   (t) => [primaryKey({ columns: [t.waveId, t.employeeId] })],
 );
 
-export type QuestionItem = { code: string; network: string; networkLabel: string; text: string };
+/**
+ * Satu pertanyaan di kuesioner. `aspect` = hal yang diukur pertanyaan itu (US-66).
+ * `custom` = berasal dari bank soal perusahaan, bukan pustaka baku.
+ */
+export type QuestionItem = { code: string; network: string; networkLabel: string; text: string; aspect?: string; custom?: boolean };
+
+/**
+ * Bank soal per perusahaan (US-66): aspek, jaringan, dan pertanyaan buatan perusahaan.
+ * Hanya terlihat oleh perusahaan pemiliknya; bisa dipakai ulang di gelombang berikutnya.
+ */
+export const questionBank = pgTable(
+  'question_bank',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id),
+    code: text('code').notNull(),
+    network: text('network').notNull(),
+    networkLabel: text('network_label').notNull(),
+    networkDesc: text('network_desc'),
+    aspect: text('aspect').notNull(),
+    text: text('text').notNull(),
+    /** Kode item pustaka baku bila disalin lalu diubah. */
+    basedOn: text('based_on'),
+    createdBy: uuid('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('question_bank_company_code_uq').on(t.companyId, t.code)],
+);
+
+/**
+ * Database global milik pemilik platform (US-66): salinan setiap item baru beserta asal perusahaannya.
+ * Hanya untuk arsip dan riset internal; tidak pernah dikirim ke perusahaan mana pun.
+ * status: 'arsip' (bawaan) → 'disetujui' oleh tim analis platform (HCC), baru boleh masuk pustaka baku.
+ */
+export const globalQuestionItems = pgTable('global_question_items', {
+  id: id(),
+  sourceCompanyId: uuid('source_company_id').notNull().references(() => companies.id),
+  sourceItemId: uuid('source_item_id').notNull().references(() => questionBank.id),
+  network: text('network').notNull(),
+  networkLabel: text('network_label').notNull(),
+  aspect: text('aspect').notNull(),
+  text: text('text').notNull(),
+  status: text('status').notNull().default('arsip'),
+  reviewedBy: uuid('reviewed_by'),
+  reviewedAt: ts('reviewed_at'),
+  createdAt: createdAt(),
+});
 
 export const questionnaires = pgTable('questionnaires', {
   id: id(),
@@ -336,6 +382,26 @@ export const outbox = pgTable('outbox', {
   sentAt: ts('sent_at'),
 });
 
+/**
+ * Alasan tidak ikut (US-62): disimpan TANPA tautan ke responden, pegawai, akun, atau sesi, dan tanpa waktu
+ * (agar tidak bisa dicocokkan dengan riwayat). Tim analis membaca daftar tanpa nama; admin hanya melihat jumlah.
+ */
+export const declineReasons = pgTable(
+  'decline_reasons',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id),
+    waveId: uuid('wave_id').notNull().references(() => waves.id),
+    /** 'masa_kerja_singkat' | 'cuti_panjang' | 'lainnya' */
+    category: text('category').notNull().default('lainnya'),
+    /** Isian bebas: lama masa kerja (masa_kerja_singkat) atau alasan (lainnya); kosong untuk cuti_panjang. */
+    reason: text('reason'),
+    /** Kode samaran HMAC (bukan id responden): hanya untuk menghapus/mengganti alasan bila orang yang sama berubah pikiran. */
+    ref: text('ref'),
+  },
+  (t) => [index('decline_reasons_wave_idx').on(t.waveId), index('decline_reasons_ref_idx').on(t.ref)],
+);
+
 export const auditLogs = pgTable(
   'audit_logs',
   {
@@ -362,6 +428,8 @@ export const sessions = pgTable('sessions', {
   companyId: uuid('company_id'),
   activeRole: roleEnum('active_role'),
   mfaPassed: boolean('mfa_passed').notNull().default(false),
+  /** US-65: unduh data mentah diizinkan sampai waktu ini (10 menit setelah kode email benar). */
+  downloadUntil: ts('download_until'),
   accessTokenId: uuid('access_token_id'),
   expiresAt: ts('expires_at').notNull(),
   ip: text('ip'),
@@ -416,6 +484,30 @@ export const rateLimits = pgTable('rate_limits', {
   lockedUntil: ts('locked_until'),
 });
 
+/** Verifikasi dua langkah lewat email: kode 6 angka (hanya hash), berlaku 10 menit, sekali pakai. */
+export const mfaCodes = pgTable(
+  'mfa_codes',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    codeHash: text('code_hash').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('mfa_codes_user_idx').on(t.userId, t.createdAt)],
+);
+
+/** "Ingat perangkat ini selama 30 hari": id = sha256 dari nilai cookie ona_dev. */
+export const trustedDevices = pgTable('trusted_devices', {
+  id: text('id').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  expiresAt: ts('expires_at').notNull(),
+  revokedAt: ts('revoked_at'),
+  userAgent: text('user_agent'),
+  createdAt: createdAt(),
+});
+
 export const passwordResets = pgTable('password_resets', {
   id: id(),
   userId: uuid('user_id').notNull().references(() => users.id),
@@ -424,3 +516,41 @@ export const passwordResets = pgTable('password_resets', {
   usedAt: ts('used_at'),
   createdAt: createdAt(),
 });
+
+/**
+ * US-64: perubahan akses data bernama sesudah survei dimulai (MVP: peran HR manager ditambahkan
+ * saat sebelumnya belum ada). Peserta yang sudah membaca pemberitahuan diminta persetujuan.
+ */
+export const accessRequests = pgTable(
+  'access_requests',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id),
+    waveId: uuid('wave_id').notNull().references(() => waves.id),
+    /** Peran yang ditambahkan, mis. 'hr_manager'. */
+    role: roleEnum('role').notNull(),
+    userRoleId: uuid('user_role_id').references(() => userRoles.id),
+    /** Alasan dari admin; dikirim apa adanya ke peserta. */
+    reason: text('reason').notNull(),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('access_requests_wave_idx').on(t.waveId)],
+);
+
+/** Keputusan tiap peserta. decision null = belum menjawab (dihitung tidak setuju). */
+export const accessApprovals = pgTable(
+  'access_approvals',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id),
+    requestId: uuid('request_id').notNull().references(() => accessRequests.id),
+    respondentId: uuid('respondent_id').notNull().references(() => respondents.id),
+    tokenHash: text('token_hash').notNull().unique(),
+    /** 'setuju' | 'tolak' | null */
+    decision: text('decision'),
+    decidedAt: ts('decided_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('access_approvals_req_resp_uq').on(t.requestId, t.respondentId), index('access_approvals_resp_idx').on(t.respondentId)],
+);

@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 
 /** Token acak 256 bit, aman untuk URL. Simpan hanya hash-nya. */
 export const newToken = (bytes = 32) => randomBytes(bytes).toString('base64url');
@@ -22,6 +22,15 @@ import { config } from '../config';
 
 let KEY: Buffer | null = null;
 const key = () => (KEY ??= scryptSync(config.sessionSecret, 'ona-token-enc', 32));
+let KEY_SAMARAN: Buffer | null = null;
+/**
+ * Kode samaran satu arah (HMAC) untuk menautkan baris yang sengaja tidak menyimpan id, mis. alasan tidak ikut (US-62).
+ * Tidak bisa dibalik menjadi id tanpa kunci server; hanya dipakai untuk mengganti/menghapus baris milik orang yang sama.
+ */
+export function samaran(tujuan: string, nilai: string): string {
+  KEY_SAMARAN ??= scryptSync(config.sessionSecret, 'ona-samaran', 32);
+  return createHmac('sha256', KEY_SAMARAN).update(`${tujuan}:${nilai}`).digest('hex');
+}
 
 /** Enkripsi simetris untuk token tautan pribadi (dibutuhkan untuk mengirim ulang tautan yang sama). */
 export function encrypt(plain: string): string {

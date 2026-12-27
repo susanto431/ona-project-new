@@ -4,7 +4,7 @@ import type { Role } from './context';
 export const ACCESS_KEY = 'ona_access';
 export type Access =
   | { type: 'public' }
-  | { type: 'user'; roles: Role[] | 'any'; needCompany: boolean }
+  | { type: 'user'; roles: Role[] | 'any'; needCompany: boolean; optional?: boolean }
   | { type: 'respondent' }
   | { type: 'cron' };
 
@@ -14,6 +14,8 @@ export const Public = () => SetMetadata(ACCESS_KEY, { type: 'public' } satisfies
 export const Roles = (...roles: Role[]) => SetMetadata(ACCESS_KEY, { type: 'user', roles, needCompany: true } satisfies Access);
 /** Pengguna yang sudah masuk, apa pun perannya (mis. /auth/me, pilih perusahaan). */
 export const AnyUser = () => SetMetadata(ACCESS_KEY, { type: 'user', roles: 'any', needCompany: false } satisfies Access);
+/** Seperti AnyUser, tetapi tanpa sesi tetap lolos (ctx = undefined). Untuk /auth/me agar halaman masuk tidak memicu 401. */
+export const OptionalUser = () => SetMetadata(ACCESS_KEY, { type: 'user', roles: 'any', needCompany: false, optional: true } satisfies Access);
 /** Responden dengan sesi dari tautan pribadi atau akun responden. */
 export const RespondentOnly = () => SetMetadata(ACCESS_KEY, { type: 'respondent' } satisfies Access);
 /** Dipanggil Vercel Cron dengan header Authorization: Bearer CRON_SECRET. */

@@ -5,19 +5,17 @@ export type Role = 'company_admin' | 'unit_head' | 'analyst' | 'hr_manager' | 'o
 export type Choice = { companyId: string; companyName: string; role: Role; unitName: string | null; isPartner: boolean; expiresAt: string | null; needsMfa: boolean };
 export type Me = {
   user: { id: string; name: string; email: string };
-  mfa: { required: boolean; enabled: boolean; passed: boolean };
+  mfa: { required: boolean; passed: boolean; email: string | null };
   termsAccepted: boolean;
   termsVersion: string;
   active: Choice | null;
   choices: Choice[];
-  next: 'mfa_setup' | 'mfa' | 'terms' | 'change_password' | 'pick' | 'home';
+  next: 'mfa' | 'terms' | 'change_password' | 'pick' | 'home';
   home: string | null;
-  backupCodes?: string[];
 };
 
 /** Rute untuk setiap langkah masuk yang belum selesai. */
 export const STEP_ROUTE: Record<Me['next'], string> = {
-  mfa_setup: '/masuk/verifikasi',
   mfa: '/masuk/verifikasi',
   terms: '/masuk/syarat',
   change_password: '/masuk/ganti-sandi',
@@ -41,7 +39,8 @@ export const useAuth = defineStore('auth', {
     async load(force = false) {
       if (this.loaded && !force) return this.me;
       try {
-        this.me = await get<Me>('/auth/me');
+        const r = await get<Me | { anonymous: true }>('/auth/me');
+        this.me = 'anonymous' in r ? null : r;
       } catch (e) {
         if (e instanceof ApiError && (e.status === 401 || e.status === 403)) this.me = null;
         else throw e;

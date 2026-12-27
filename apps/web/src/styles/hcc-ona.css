@@ -316,6 +316,8 @@ html, body { font-family: var(--font-family); color: var(--text-black); backgrou
 .btn-danger { background: var(--bg-error); color: var(--text-light); }
 .btn-disabled, .btn[disabled] { background: var(--bg-disabled); color: var(--text-black-secondary); cursor: not-allowed; border-color: transparent; }
 .btn-sm { min-height: 32px; padding: 4px 12px; font-size: 14px; line-height: 20px; }
+/* Layar sentuh/ponsel: target ketuk minimal 44px (UI UX Pro Max · touch targets). */
+@media (max-width: 640px) { .btn, .btn-sm { min-height: 44px; } }
 .btn-icon { width: 40px; padding: 8px; }
 .btn:focus-visible, .field:focus-visible, a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: none; box-shadow: var(--focus-ring); }
 .link { color: var(--action); font-weight: 600; text-decoration: none; }
@@ -352,6 +354,10 @@ strong, b { font-weight: 600; }
 .kpi-good { background: var(--status-good-bg); border-color: var(--status-good-line); }
 .kpi-warn { background: var(--status-warn-bg); border-color: var(--status-warn-line); }
 .kpi-alert { background: var(--status-alert-bg); border-color: var(--status-alert-line); }
+/* Pil di dalam kartu berwarna sama: beri garis agar bentuk pil tetap terbaca. */
+.kpi-good .pill { border: 1px solid var(--status-good-line); }
+.kpi-warn .pill { border: 1px solid var(--status-warn-line); }
+.kpi-alert .pill { border: 1px solid var(--status-alert-line); }
 
 /* Tabel */
 .t { width: 100%; border-collapse: separate; border-spacing: 0; overflow: clip; border: 1px solid var(--line-grey); border-radius: var(--radius-cards); font-size: 14px; line-height: 20px; }

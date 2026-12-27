@@ -1,10 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
-import { authenticator } from 'otplib';
-import * as QRCode from 'qrcode';
+import { randomInt } from 'node:crypto';
 import { DB, type Db } from '../../common/db.module';
-import { companies, passwordResets, units, userRoles, users } from '../../db/schema';
+import { companies, mfaCodes, passwordResets, units, userRoles, users } from '../../db/schema';
 import { MFA_ROLES, type Role, type UserCtx } from '../../common/auth/context';
 import { newToken, sha256 } from '../../common/crypto';
 import { RateLimitService } from '../../common/rate-limit.service';
@@ -16,15 +15,21 @@ import { config } from '../../config';
 
 let DUMMY_HASH: string | undefined;
 
-export const TERMS_VERSION = 'v1.0 · 23 Des 2026';
+export const TERMS_VERSION = 'v1.1 · 27 Des 2026';
 export const LOGIN_FAIL = 'Username atau kata sandi salah. Coba lagi atau minta bantuan admin perusahaan.';
 
 /** Beranda per peran (kanon §8 alur masuk). */
+/** "fajar@mitra-analis.example" → "fa***@mitra-analis.example" */
+export function maskEmail(email: string) {
+  const [local, domain] = email.split('@');
+  return `${local.slice(0, 2)}***@${domain ?? ''}`;
+}
+
 export const HOME_BY_ROLE: Record<Role, string> = {
   company_admin: '/admin',
   unit_head: '/unit',
   analyst: '/admin/kuesioner',
-  hr_manager: '/admin',
+  hr_manager: '/admin/pemantauan', // beranda HR manager di luar MVP: sementara Pemantauan (baca saja)
   operator: '/admin',
 };
 
@@ -91,15 +96,15 @@ export class AuthService {
     const [u] = await this.db.select().from(users).where(eq(users.id, ctx.userId)).limit(1);
     const ch = await this.choices(ctx.userId);
     const mfaRequired = this.needsMfa(ch);
-    let next: 'mfa_setup' | 'mfa' | 'terms' | 'change_password' | 'pick' | 'home' = 'home';
-    if (mfaRequired && !ctx.mfaPassed) next = u.totpEnabledAt ? 'mfa' : 'mfa_setup';
+    let next: 'mfa' | 'terms' | 'change_password' | 'pick' | 'home' = 'home';
+    if (mfaRequired && !ctx.mfaPassed) next = 'mfa';
     else if (!u.termsAcceptedAt) next = 'terms';
     else if (u.mustChangePassword) next = 'change_password';
     else if (!ctx.companyId || !ctx.role) next = 'pick';
     const active = ctx.companyId ? ch.find((c) => c.companyId === ctx.companyId && c.role === ctx.role) ?? null : null;
     return {
       user: { id: u.id, name: u.name, email: u.email },
-      mfa: { required: mfaRequired, enabled: !!u.totpEnabledAt, passed: ctx.mfaPassed },
+      mfa: { required: mfaRequired, passed: ctx.mfaPassed, email: mfaRequired ? maskEmail(u.email) : null },
       termsAccepted: !!u.termsAcceptedAt,
       termsVersion: TERMS_VERSION,
       active,
@@ -118,7 +123,7 @@ export class AuthService {
       // Satu perusahaan: pilih peran utama (admin > analis > kepala unit > lainnya).
       const order: Role[] = ['company_admin', 'analyst', 'hr_manager', 'unit_head', 'operator'];
       const pick = [...ch].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
-      await this.sessions.update(ctx.sessionId, { companyId: pick.companyId, activeRole: pick.role });
+      await this.sessions.update(ctx.sessionId, { companyId: pick.companyId, activeRole: pick.role, downloadUntil: null });
       ctx.companyId = pick.companyId;
       ctx.role = pick.role;
     }
@@ -129,53 +134,81 @@ export class AuthService {
     const c = ch.find((x) => x.companyId === companyId && x.role === role);
     if (!c) throw forbidden('Anda tidak punya peran ini di perusahaan tersebut.');
     if (MFA_ROLES.includes(role) && !ctx.mfaPassed) throw forbidden('Selesaikan verifikasi dua langkah terlebih dahulu.');
-    await this.sessions.update(ctx.sessionId, { companyId, activeRole: role });
+    await this.sessions.update(ctx.sessionId, { companyId, activeRole: role, downloadUntil: null });
     await this.audit.log(ctx, 'masuk_sebagai', { companyId, type: 'role', new: { role } });
     return HOME_BY_ROLE[role];
   }
 
-  // ---------- Verifikasi dua langkah (TOTP) ----------
-  async mfaSetup(ctx: UserCtx) {
+  // ---------- Verifikasi dua langkah lewat email (kode 6 angka, perangkat baru) ----------
+  /** Kode uji lokal terakhir per pengguna (hanya bila devTools; tidak pernah di produksi). */
+  private devCodes = new Map<string, string>();
+
+  private codeHash(userId: string, code: string) {
+    return sha256(`${config.sessionSecret}:${userId}:${code}`);
+  }
+
+  /**
+   * Kirim kode baru ke email pengguna. Jeda 60 detik antar-kiriman; maks. 5 kiriman per 15 menit.
+   * tujuan 'unduh' = kode sebelum mengunduh data mentah (US-65); memakai tabel yang sama, tetapi batasnya terpisah agar unduhan tidak menghabiskan jatah kode masuk.
+   */
+  async mfaSend(ctx: UserCtx, untuk: 'masuk' | 'unduh' = 'masuk') {
     const [u] = await this.db.select().from(users).where(eq(users.id, ctx.userId)).limit(1);
-    if (u.totpEnabledAt) throw badRequest('mfa_enabled', 'Verifikasi dua langkah sudah aktif.');
-    const secret = u.totpSecret ?? authenticator.generateSecret();
-    if (!u.totpSecret) await this.db.update(users).set({ totpSecret: secret }).where(eq(users.id, u.id));
-    const uri = authenticator.keyuri(u.email, 'ONA', secret);
-    const qr = await QRCode.toDataURL(uri, { margin: 1, width: 192 });
-    return { manualKey: secret.match(/.{1,4}/g)?.join(' ') ?? secret, qr, devCode: config.devTools ? authenticator.generate(secret) : undefined };
+    const tujuan = maskEmail(u.email);
+    const [last] = await this.db
+      .select()
+      .from(mfaCodes)
+      .where(eq(mfaCodes.userId, u.id))
+      .orderBy(desc(mfaCodes.createdAt))
+      .limit(1);
+    const sisa = last && !last.usedAt ? Math.ceil((last.createdAt.getTime() + 60_000 - Date.now()) / 1000) : 0;
+    if (sisa > 0) return { tujuan, jedaDetik: sisa, devCode: config.devTools ? this.devCodes.get(u.id) : undefined };
+    if (!(await this.rl.hit(`mfa-kirim${untuk === 'unduh' ? '-unduh' : ''}:${u.id}`, 5, 15 * 60))) throw tooMany('Terlalu sering meminta kode. Coba lagi 15 menit lagi.');
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    // Kode lama tidak berlaku lagi
+    await this.db.update(mfaCodes).set({ usedAt: new Date() }).where(and(eq(mfaCodes.userId, u.id), isNull(mfaCodes.usedAt)));
+    await this.db.insert(mfaCodes).values({ userId: u.id, codeHash: this.codeHash(u.id, code), expiresAt: new Date(Date.now() + 10 * 60_000) });
+    await this.mail.send({
+      to: u.email,
+      subject: untuk === 'unduh' ? 'Kode untuk mengunduh data mentah ONA' : 'Kode verifikasi masuk ONA',
+      text:
+        untuk === 'unduh'
+          ? `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai, untuk mengunduh data mentah survei.\n\nBila Anda tidak sedang mengunduh data, jangan berikan kode ini kepada siapa pun dan segera ganti kata sandi Anda.`
+          : `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai.\n\nBila Anda tidak sedang masuk ke ONA, abaikan email ini dan segera ganti kata sandi Anda.`,
+    });
+    if (config.devTools) this.devCodes.set(u.id, code);
+    return { tujuan, jedaDetik: 60, devCode: config.devTools ? code : undefined };
   }
 
   async mfaVerify(ctx: UserCtx, code: string) {
-    const ok = await this.rl.hit(`mfa:${ctx.userId}`, 5, 15 * 60);
-    if (!ok) throw tooMany('Kode salah 5 kali. Coba lagi 15 menit lagi.');
-    const [u] = await this.db.select().from(users).where(eq(users.id, ctx.userId)).limit(1);
-    if (!u.totpSecret) throw badRequest('mfa_not_setup', 'Pasang aplikasi pembuat kode terlebih dahulu.');
-    const clean = code.replace(/\s|-/g, '');
-    let valid = /^\d{6}$/.test(clean) && authenticator.check(clean, u.totpSecret);
-    let backupUsed = false;
-    if (!valid && /^\d{8}$/.test(clean) && u.backupCodeHashes?.length) {
-      const h = sha256(clean);
-      if (u.backupCodeHashes.includes(h)) {
-        valid = true;
-        backupUsed = true;
-        await this.db.update(users).set({ backupCodeHashes: u.backupCodeHashes.filter((x) => x !== h) }).where(eq(users.id, u.id));
-      }
-    }
-    if (!valid) throw badRequest('mfa_wrong', 'Kode tidak cocok. Periksa jam di ponsel Anda, lalu coba kode terbaru.', { fields: { code: 'Kode tidak cocok.' } });
-    await this.rl.reset(`mfa:${ctx.userId}`);
-    let backupCodes: string[] | undefined;
-    if (!u.totpEnabledAt) {
-      backupCodes = Array.from({ length: 8 }, () => String(Math.floor(10_000_000 + Math.random() * 89_999_999)));
-      await this.db
-        .update(users)
-        .set({ totpEnabledAt: new Date(), backupCodeHashes: backupCodes.map(sha256) })
-        .where(eq(users.id, u.id));
-      await this.audit.log(ctx, 'aktifkan_verifikasi_dua_langkah', { type: 'user', id: u.id });
-    }
+    await this.consumeCode(ctx, code);
     await this.sessions.update(ctx.sessionId, { mfaPassed: true });
     ctx.mfaPassed = true;
-    if (backupUsed) await this.audit.log(ctx, 'pakai_kode_cadangan', { type: 'user', id: u.id });
-    return { backupCodes };
+    await this.audit.log(ctx, 'verifikasi_dua_langkah', { type: 'user', id: ctx.userId });
+  }
+
+  /** Cocokkan dan habiskan kode email (salah 5 kali → tunggu 15 menit). Dipakai masuk dan unduh data mentah. */
+  async consumeCode(ctx: UserCtx, code: string) {
+    const ok = await this.rl.hit(`mfa:${ctx.userId}`, 5, 15 * 60);
+    if (!ok) throw tooMany('Kode salah 5 kali. Coba lagi 15 menit lagi.');
+    const clean = code.replace(/\s|-/g, '');
+    const [c] = /^\d{6}$/.test(clean)
+      ? await this.db
+          .select()
+          .from(mfaCodes)
+          .where(
+            and(
+              eq(mfaCodes.userId, ctx.userId),
+              eq(mfaCodes.codeHash, this.codeHash(ctx.userId, clean)),
+              isNull(mfaCodes.usedAt),
+              gt(mfaCodes.expiresAt, new Date()),
+            ),
+          )
+          .limit(1)
+      : [];
+    if (!c) throw badRequest('mfa_wrong', 'Kode tidak cocok atau sudah kedaluwarsa. Periksa email terbaru, atau minta kode baru.', { fields: { code: 'Kode tidak cocok.' } });
+    await this.db.update(mfaCodes).set({ usedAt: new Date() }).where(eq(mfaCodes.id, c.id));
+    await this.rl.reset(`mfa:${ctx.userId}`);
+    this.devCodes.delete(ctx.userId);
   }
 
   async acceptTerms(ctx: UserCtx) {
@@ -183,12 +216,17 @@ export class AuthService {
       .update(users)
       .set({ termsAcceptedVersion: TERMS_VERSION, termsAcceptedAt: new Date(), dataProcessingAcceptedAt: new Date() })
       .where(eq(users.id, ctx.userId));
+    // Undangan peran dianggap diterima saat pengguna pertama kali menyetujui syarat.
+    await this.db.update(userRoles).set({ acceptedAt: new Date() }).where(and(eq(userRoles.userId, ctx.userId), isNull(userRoles.acceptedAt)));
     await this.audit.log(ctx, 'setujui_syarat', { type: 'user', id: ctx.userId, new: { version: TERMS_VERSION } });
   }
 
   async changePassword(ctx: UserCtx, current: string, next: string) {
     await this.verifyPasswordOf(ctx.userId, current);
     await this.db.update(users).set({ passwordHash: await bcrypt.hash(next, 12), mustChangePassword: false }).where(eq(users.id, ctx.userId));
+    // Cabut semua sesi lain milik pengguna ini (mis. perangkat yang dicuri); sesi saat ini tetap.
+    await this.sessions.revokeUserExcept(ctx.userId, ctx.sessionId);
+    await this.sessions.revokeDevices(ctx.userId);
     await this.audit.log(ctx, 'ganti_kata_sandi', { type: 'user', id: ctx.userId });
   }
 
@@ -211,6 +249,17 @@ export class AuthService {
     await this.audit.log(null, 'minta_atur_ulang_sandi', { type: 'user', id: u.id, actorLabel: u.name });
   }
 
+  /** Cek tautan atur ulang/undangan tanpa memakainya (agar halaman bisa langsung menyatakan "tidak berlaku"). */
+  async resetValid(token: string, ip: string | null) {
+    if (!(await this.rl.hit(`reset-cek:${ip ?? '-'}`, 30, 600))) throw tooMany('Terlalu banyak percobaan. Coba lagi beberapa menit lagi.');
+    const [r] = await this.db
+      .select({ id: passwordResets.id })
+      .from(passwordResets)
+      .where(and(eq(passwordResets.tokenHash, sha256(token)), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, new Date())))
+      .limit(1);
+    return { valid: !!r };
+  }
+
   async reset(token: string, password: string) {
     const [r] = await this.db
       .select()
@@ -221,6 +270,7 @@ export class AuthService {
     await this.db.update(passwordResets).set({ usedAt: new Date() }).where(eq(passwordResets.id, r.id));
     await this.db.update(users).set({ passwordHash: await bcrypt.hash(password, 12), mustChangePassword: false }).where(eq(users.id, r.userId));
     await this.sessions.revokeUser(r.userId);
+    await this.sessions.revokeDevices(r.userId);
     await this.audit.log(null, 'atur_ulang_sandi', { type: 'user', id: r.userId });
   }
 }
