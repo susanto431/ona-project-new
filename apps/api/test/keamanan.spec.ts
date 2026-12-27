@@ -249,7 +249,7 @@ describe('B. peran: kepala unit, analis tanpa 2FA, responden, tukar cookie', () 
     await s.a.get('/api/admin/pemantauan/ringkasan').expect(401);
     await s.a.get('/api/admin/pemantauan/orang').expect(401);
     await s.a.get('/api/unit/ringkasan').expect(401);
-    await s.a.get('/api/auth/me').expect(401);
+    expect((await s.a.get('/api/auth/me').expect(200)).body).toEqual({ anonymous: true });
     // Tukar cookie: nilai sesi responden di cookie pengguna, dan sebaliknya.
     await t.agent().get('/api/admin/pemantauan/ringkasan').set('Cookie', `ona_sid=${s.cookie}`).expect(401);
     const rina = t.agent();
@@ -324,7 +324,7 @@ describe('C. tautan pribadi, kirim ulang akses, keluar', () => {
     const baru = await login(t, SARI);
     await baru.post('/api/auth/password').send({ current: PASS, password: 'SandiBaru2027x' }).expect(200);
     await baru.get('/api/auth/me').expect(200);
-    await lama.get('/api/auth/me').expect(401);
+    expect((await lama.get('/api/auth/me').expect(200)).body).toEqual({ anonymous: true });
   });
 
   it('atur ulang kata sandi lewat email: token sekali pakai dan mencabut semua sesi', async () => {
@@ -336,7 +336,7 @@ describe('C. tautan pribadi, kirim ulang akses, keluar', () => {
     const rows = (await t.db.execute(sql`select token_hash from password_resets`)).rows as any[];
     expect(rows.some((r) => r.token_hash === token)).toBe(false);
     await t.agent().post('/api/auth/reset').send({ token, password: 'SandiBaru2027y' }).expect(200);
-    await budi.get('/api/auth/me').expect(401);
+    expect((await budi.get('/api/auth/me').expect(200)).body).toEqual({ anonymous: true });
     await t.agent().post('/api/auth/reset').send({ token, password: 'SandiLain2027z' }).expect(400);
   });
 
@@ -344,7 +344,7 @@ describe('C. tautan pribadi, kirim ulang akses, keluar', () => {
     await t.db.delete(rateLimits).where(like(rateLimits.key, 'login:%'));
     const r = await t.agent().post('/api/auth/login').set('Cookie', 'ona_sid=penyerang-menetapkan-ini').send({ email: RINA, password: PASS }).expect(200);
     expect(cookieOf(r, 'ona_sid')).not.toBe('penyerang-menetapkan-ini');
-    await t.agent().get('/api/auth/me').set('Cookie', 'ona_sid=penyerang-menetapkan-ini').expect(401);
+    expect((await t.agent().get('/api/auth/me').set('Cookie', 'ona_sid=penyerang-menetapkan-ini').expect(200)).body).toEqual({ anonymous: true });
   });
 });
 
