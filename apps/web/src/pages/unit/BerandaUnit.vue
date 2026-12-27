@@ -7,7 +7,7 @@ import LoadState from '@/components/ui/LoadState.vue';
 import GrafikHarian from '@/pages/pemantauan/_komponen/GrafikHarian.vue';
 import { ApiError, get, post } from '@/lib/api';
 import { useToast } from '@/stores/toast';
-import { KPI_TINGKAT, IKON_TINGKAT, LABEL_TINGKAT, PILL_TINGKAT, hariTglPendek, jam, salin, tglPanjang, tglPendek, type Tingkat } from '@/pages/pemantauan/_komponen/tipe';
+import { CATATAN_RILIS, KPI_TINGKAT, IKON_TINGKAT, LABEL_TINGKAT, PILL_TINGKAT, hariTglPendek, tingkatDari, jam, salin, tglPanjang, tglPendek, type Tingkat } from '@/pages/pemantauan/_komponen/tipe';
 
 type Unit = {
   unit: string;
@@ -30,9 +30,7 @@ const u = computed(() => q.data.value);
 const tingkat = computed<Tingkat>(() => {
   const k = u.value?.keadaan;
   if (!k || !u.value) return 'baik';
-  if (k.persen >= u.value.ambang) return 'baik';
-  if (k.persen >= u.value.ambang - 20) return 'perhatian';
-  return 'alert';
+  return tingkatDari(k.persen, u.value.ambang);
 });
 const sisaTeks = computed(() => (!u.value ? '' : u.value.gelombang.sisaHari > 0 ? `${u.value.gelombang.sisaHari} hari lagi` : 'hari terakhir'));
 const berjalan = computed(() => u.value?.gelombang.status === 'running');
@@ -59,7 +57,7 @@ const infoIsi = computed(() => {
       'Sudah selesai',
       [
         ['Apa yang diukur', `Persentase anggota Divisi ${u.value.unit} yang sudah menyelesaikan survei, dibulatkan.`],
-        ['Batas warna', `Baik: ${a}% atau lebih. Perlu perhatian: ${a - 20}–${a - 1}%. Di bawah ${a - 20}%: merah.`],
+        ['Batas warna', `Baik: ${a}% atau lebih. Perlu perhatian: ${a - 10}–${a - 1}%. Alert: di bawah ${a - 10}%.`],
         ['Bukan ukuran kinerja', 'Angka ini hanya kelengkapan data, bukan kinerja Anda atau tim.'],
       ],
     ],
@@ -255,6 +253,11 @@ const grafikAria = computed(() => {
         </div>
       </div>
 
+      <div class="section flex items-center gap-3" style="background: var(--bg-light)" role="note">
+        <i class="ri-pie-chart-2-line" style="font-size: 20px; color: var(--text-black-secondary)" aria-hidden="true"></i>
+        <span class="b2">{{ CATATAN_RILIS }}</span>
+      </div>
+
       <!-- 4. Privasi -->
       <div class="info flex flex-col gap-2" role="note">
         <div class="flex flex-wrap items-center justify-between gap-2">
@@ -264,8 +267,8 @@ const grafikAria = computed(() => {
           </button>
         </div>
         <p v-if="priv" id="privasi-lengkap" class="b2 m-0">
-          Nama dan pilihan Anda hanya dibuka oleh tim analis dan HR manager untuk keperluan analisis. Atasan, kepala unit, dan admin tidak melihat jawaban Anda. Admin hanya melihat apakah Anda sudah selesai
-          mengisi. Kepala unit hanya melihat persentase pengisian unitnya, tanpa nama.
+          Siapa yang bisa membuka nama dan pilihan responden mengikuti pengaturan akses {{ u.perusahaan }} untuk survei ini. Atasan, kepala unit, dan admin tidak melihat jawaban.
+          Admin hanya melihat siapa yang sudah selesai mengisi. Kepala unit hanya melihat persentase pengisian unitnya, tanpa nama.
         </p>
       </div>
     </template>

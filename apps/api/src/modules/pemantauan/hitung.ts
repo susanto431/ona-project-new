@@ -14,7 +14,7 @@ export const perlu = (invited: number, complete: number, threshold: number) => M
 /** Tingkat warna: baik bila mencapai ambang, perhatian bila kurang ≤ 20 poin, alert bila lebih. */
 export function tingkat(percent: number, threshold: number): 'baik' | 'perhatian' | 'alert' {
   if (percent >= threshold) return 'baik';
-  if (percent >= threshold - 20) return 'perhatian';
+  if (percent >= threshold - 10) return 'perhatian'; // US-61: organisasi 80 / 70–79 / <70; per tim 70 / 60–69 / <60
   return 'alert';
 }
 

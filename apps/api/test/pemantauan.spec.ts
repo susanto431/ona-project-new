@@ -30,7 +30,8 @@ describe('pemantauan C1–C3 (admin)', () => {
     const r = await rina.get('/api/admin/pemantauan/ringkasan').expect(200);
     const b = r.body;
     expect(b.angka).toMatchObject({ diundang: 140, selesai: 97, sebagian: 18, belumMulai: 25, belumSelesai: 43, persen: 69.3, pegawai: 142, dikeluarkan: 2, tidakIkut: 0 });
-    expect(b.ambang).toMatchObject({ total: 80, unit: 70, perlu: 15, tingkat: 'perhatian' });
+    // US-61: organisasi Baik ≥80, Perlu perhatian 70–79, Alert <70 → 69,3% = alert
+    expect(b.ambang).toMatchObject({ total: 80, unit: 70, perlu: 15, tingkat: 'alert' });
     expect(b.gelombang).toMatchObject({ status: 'running', hariKe: 8, totalHari: 15, sisaHari: 7 });
     expect(b.kanalBelumSelesai).toEqual({ email: 14, whatsapp: 23, akun: 6 });
     // Seed menaruh pengingat terakhir pada hari kerja terakhir: di akhir pekan tidak ada yang "ditandai hari ini".

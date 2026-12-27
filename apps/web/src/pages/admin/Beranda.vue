@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /** A1 · Beranda gelombang (desain MVP-A1): tahap, ringkasan, satu CTA sesuai tahap. */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import AppShell from '@/components/shell/AppShell.vue';
 import LoadState from '@/components/ui/LoadState.vue';
 import { get } from '@/lib/api';
 import { fmtDateShort, fmtNum, fmtPct } from '@/lib/format';
 import { fmtYmd, hm, useLoad } from './_komponen/useLoad';
+import { CATATAN_RILIS, IKON_TINGKAT, KPI_TINGKAT, LABEL_TINGKAT, PILL_TINGKAT, tingkatDari } from '@/pages/pemantauan/_komponen/tipe';
 
 type Sched = { startDate: string; startTime: string; endDate: string; endTime: string; days: number; workDays: number };
 type Beranda = {
@@ -106,6 +107,10 @@ const view = computed(() => {
   return { steps, eyebrow, title, status, cta };
 });
 
+/** US-58/61: tingkat pengisian dengan kategori warna + label teks + panel "Cara membaca". */
+const tingkat = computed(() => (data.value?.progress ? tingkatDari(data.value.progress.percent, data.value.wave.thresholdTotal) : null));
+const infoOpen = ref(false);
+
 const dotStyle = (s: 'done' | 'now' | 'next') =>
   s === 'done'
     ? { background: 'var(--status-good-bg)', color: 'var(--status-good-text)' }
@@ -125,6 +130,34 @@ const dotStyle = (s: 'done' | 'now' | 'next') =>
             <p class="b2 m-0 tnum" style="max-width: 720px">{{ view.status }}</p>
           </div>
           <RouterLink class="btn btn-primary" :to="view.cta.to">{{ view.cta.label }}<i class="ri-arrow-right-s-line" aria-hidden="true"></i></RouterLink>
+        </section>
+
+        <section v-if="data.progress && tingkat" class="flex flex-col gap-3" aria-labelledby="a1-isi">
+          <div class="kpi flex flex-col gap-2" :class="KPI_TINGKAT[tingkat]" style="min-width: 0">
+            <h2 id="a1-isi" class="b2s m-0">Tingkat pengisian</h2>
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="h1 tnum">{{ fmtPct(data.progress.percent) }}</span>
+              <span class="pill" :class="PILL_TINGKAT[tingkat]"><i :class="IKON_TINGKAT[tingkat]" aria-hidden="true"></i>{{ LABEL_TINGKAT[tingkat] }}</span>
+            </div>
+            <p class="b2 m-0 tnum">{{ fmtNum(data.progress.complete) }} dari {{ fmtNum(data.progress.invited) }} orang selesai · batas minimal {{ data.wave.thresholdTotal }}%.</p>
+            <button class="btn btn-ghost btn-sm self-start" style="padding-left: 0; min-height: 44px" type="button" :aria-expanded="infoOpen" aria-controls="a1-cara-membaca" @click="infoOpen = !infoOpen">
+              <i class="ri-information-line" aria-hidden="true"></i>Cara membaca
+            </button>
+          </div>
+          <div v-if="infoOpen" id="a1-cara-membaca" class="card flex flex-col gap-4" role="region" aria-label="Cara membaca tingkat pengisian">
+            <div class="flex items-center justify-between gap-3">
+              <h3 class="h3 flex items-center gap-2"><i class="ri-information-line" aria-hidden="true" style="font-size: 20px; color: var(--action)"></i>Cara membaca: Tingkat pengisian</h3>
+              <button class="btn btn-ghost btn-icon btn-sm" type="button" aria-label="Tutup penjelasan" style="min-height: 44px; width: 44px" @click="infoOpen = false"><i class="ri-close-line" aria-hidden="true"></i></button>
+            </div>
+            <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr))">
+              <div class="section flex flex-col gap-1"><span class="b2s">Apa yang diukur</span><span class="b2">Persentase orang yang diundang dan sudah menyelesaikan survei. Yang dikeluarkan atau memilih tidak ikut tidak dihitung.</span></div>
+              <div class="section flex flex-col gap-1">
+                <span class="b2s">Batas warna</span>
+                <span class="b2 tnum">Baik: {{ data.wave.thresholdTotal }}% atau lebih. Perlu perhatian: {{ data.wave.thresholdTotal - 10 }}–{{ data.wave.thresholdTotal - 1 }}%. Alert: di bawah {{ data.wave.thresholdTotal - 10 }}%.</span>
+              </div>
+              <div class="section flex flex-col gap-1"><span class="b2s">Bukan ukuran kinerja</span><span class="b2">Angka ini hanya menunjukkan seberapa lengkap data terkumpul, bukan penilaian pegawai atau unit.</span></div>
+            </div>
+          </div>
         </section>
 
         <section class="card flex flex-col gap-4" aria-labelledby="a1-tahap">
@@ -192,9 +225,7 @@ const dotStyle = (s: 'done' | 'now' | 'next') =>
 
         <div class="section flex items-center gap-3" style="background: var(--bg-light)">
           <i class="ri-pie-chart-2-line" style="font-size: 20px; color: var(--text-black-secondary)" aria-hidden="true"></i>
-          <span class="b2"
-            ><span class="b2s">Hasil analisis belum ada.</span> Tampil di sini setelah tim analis menerbitkannya, paling cepat sesudah pengumpulan ditutup{{ data.wave.schedule ? ` ${fmtYmd(data.wave.schedule.endDate, false)}` : '' }}.</span
-          >
+          <span class="b2">{{ CATATAN_RILIS }}</span>
         </div>
       </template>
     </LoadState>

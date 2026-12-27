@@ -154,7 +154,14 @@ export const KANAL: Record<Kanal, { ikon: string; label: string }> = {
 
 export const PILL_TINGKAT: Record<Tingkat, string> = { baik: 'pill-good', perhatian: 'pill-warn', alert: 'pill-alert' };
 export const KPI_TINGKAT: Record<Tingkat, string> = { baik: 'kpi-good', perhatian: 'kpi-warn', alert: 'kpi-alert' };
-export const LABEL_TINGKAT: Record<Tingkat, string> = { baik: 'Baik', perhatian: 'Perlu perhatian', alert: 'Perlu perhatian segera' };
+export const LABEL_TINGKAT: Record<Tingkat, string> = { baik: 'Baik', perhatian: 'Perlu perhatian', alert: 'Alert' };
+/** US-61: Baik bila mencapai ambang, Perlu perhatian bila kurang hingga 10 poin, Alert bila lebih dari 10 poin di bawahnya. Sama dengan hitung.tingkat di API. */
+export function tingkatDari(persen: number, ambang: number): Tingkat {
+  if (persen >= ambang) return 'baik';
+  if (persen >= ambang - 10) return 'perhatian';
+  return 'alert';
+}
+export const CATATAN_RILIS = 'Analisis hasil baru akan dirilis setelah survei ditutup dan diperiksa tim analis.';
 export const IKON_TINGKAT: Record<Tingkat, string> = { baik: 'ri-checkbox-circle-line', perhatian: 'ri-error-warning-line', alert: 'ri-alert-line' };
 
 export function labelStatus(b: { status: StatusOrang; langkah: number; selesaiPada: string | null }, total = 6) {
