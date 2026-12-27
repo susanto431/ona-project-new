@@ -20,13 +20,17 @@ const devCode = ref<string | null>(null);
 const jeda = ref(0);
 const kirimErr = ref('');
 const kode = ref('');
-const ingat = ref(true);
+/** Alasan verifikasi: admin platform (mengelola akun klien) atau peran berdata bernama. */
+const alasanPlatform = computed(() => !!auth.me?.platform?.available && !(auth.me?.choices ?? []).some((c) => c.needsMfa));
+// Admin platform: "ingat perangkat" tidak dicentang otomatis (akun ini mengelola akun perusahaan klien).
+const ingat = ref(!auth.me?.platform?.available);
 const err = ref('');
 const terkunci = ref(false);
 const busy = ref(false);
 const mengirim = ref(false);
 const errBox = ref<HTMLElement | null>(null);
 let timer = 0;
+let buka = 0;
 
 function mulaiJeda(detik: number) {
   jeda.value = detik;
@@ -46,6 +50,11 @@ async function kirimKode() {
     tujuan.value = r.tujuan;
     devCode.value = r.devCode ?? null;
     mulaiJeda(r.jedaDetik);
+    // Kode baru terkirim: tampilkan lagi formulirnya. Bila server masih mengunci, percobaan berikutnya mengunci lagi.
+    if (terkunci.value) {
+      terkunci.value = false;
+      err.value = '';
+    }
   } catch (e) {
     kirimErr.value = (e as Error).message;
   } finally {
@@ -53,7 +62,10 @@ async function kirimKode() {
   }
 }
 onMounted(() => void kirimKode());
-onBeforeUnmount(() => window.clearInterval(timer));
+onBeforeUnmount(() => {
+  window.clearInterval(timer);
+  window.clearTimeout(buka);
+});
 
 /** Buang selain angka (kode yang ditempel dengan spasi/tanda hubung tetap terbaca). */
 function onKode(e: Event) {
@@ -78,7 +90,11 @@ async function verifikasi() {
     await router.push(await arahBerikut(me, lanjut.value, auth.target));
   } catch (e) {
     terkunci.value = e instanceof ApiError && e.status === 429;
-    err.value = terkunci.value ? 'Terlalu banyak percobaan. Coba lagi dalam 15 menit.' : (e as Error).message;
+    if (terkunci.value) {
+      window.clearTimeout(buka);
+      buka = window.setTimeout(() => { terkunci.value = false; err.value = ''; }, 15 * 60_000);
+    }
+    err.value = terkunci.value ? 'Kode salah 5 kali. Coba lagi 15 menit lagi.' : (e as Error).message;
     kode.value = '';
     await nextTick();
     errBox.value?.focus();
@@ -98,8 +114,11 @@ async function akunLain() {
     <div class="flex flex-col gap-2">
       <h1 class="h2">Masukkan kode verifikasi</h1>
       <p class="b2 muted">
-        Kami mengirim kode 6 angka ke <strong>{{ tujuan || 'email Anda' }}</strong>. Kode berlaku 10 menit. Langkah ini diminta saat Anda masuk
-        dari perangkat baru, karena peran Anda bisa membuka data bernama.
+        Kami mengirim kode 6 angka ke <strong>{{ tujuan || 'email Anda' }}</strong>. Kode berlaku 10 menit. {{
+          alasanPlatform
+            ? 'Langkah ini diminta saat Anda masuk dari perangkat baru, karena akun Anda mengelola akun perusahaan klien.'
+            : 'Langkah ini diminta saat Anda masuk dari perangkat baru, karena peran Anda bisa membuka data bernama.'
+        }}
       </p>
     </div>
     <p v-if="devCode" class="b3 pill pill-info" style="align-self: flex-start">Kode uji lokal: {{ devCode }}</p>
@@ -111,7 +130,8 @@ async function akunLain() {
       <i class="ri-error-warning-line" aria-hidden="true" style="font-size: 20px; color: var(--text-error); flex: none"></i>
       <p class="b2">{{ err }}</p>
     </div>
-    <form class="flex flex-col gap-5" novalidate @submit.prevent="verifikasi">
+    <!-- Terkunci (5 kode salah): isian dan tombol disembunyikan sampai jeda 15 menit selesai. -->
+    <form v-if="!terkunci" class="flex flex-col gap-5" novalidate @submit.prevent="verifikasi">
       <div>
         <label class="label" for="f-code">Kode 6 angka</label>
         <input
@@ -123,13 +143,18 @@ async function akunLain() {
           autocomplete="one-time-code"
           maxlength="12"
           :aria-invalid="!!err"
+          aria-describedby="f-code-h"
           @input="onKode"
         />
+        <div id="f-code-h" class="help">Tidak ada di kotak masuk? Periksa folder spam.</div>
       </div>
-      <label class="b2 flex items-center gap-2" style="min-height: 44px; cursor: pointer">
-        <input v-model="ingat" class="check" type="checkbox" />
-        Ingat perangkat ini selama 30 hari
-      </label>
+      <div>
+        <label class="b2 flex items-center gap-2" style="min-height: 44px; cursor: pointer">
+          <input v-model="ingat" class="check" type="checkbox" aria-describedby="f-ingat-h" />
+          Ingat perangkat ini selama 30 hari
+        </label>
+        <div id="f-ingat-h" class="help" style="margin-top: 0">Jangan centang di komputer bersama.</div>
+      </div>
       <button type="submit" class="btn btn-primary a-utama" :aria-busy="busy">{{ busy ? 'Memeriksa…' : 'Verifikasi' }}</button>
     </form>
     <div class="flex flex-wrap gap-4">
@@ -138,6 +163,5 @@ async function akunLain() {
       </button>
       <button type="button" class="a-linkbtn" @click="akunLain">Masuk dengan akun lain</button>
     </div>
-    <p class="b3 muted">Jangan centang "Ingat perangkat" di komputer bersama.</p>
   </AuthLayout>
 </template>

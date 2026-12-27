@@ -324,15 +324,17 @@ export class PemantauanService {
       perluDicek: cek.map((c) => ({ id: c.id, nama: c.nama, kali: c.kali, sejak: c.sejak ? new Date(c.sejak) : null })),
       pesanUmum: this.pesanUmum(company, w.endsAt, ctx.userName),
       analis: (await this.analysts(companyId)).map((x) => x.name),
-      alasanTidakIkut: ctx.role === 'analyst' ? await this.alasanTidakIkut(companyId, w.id) : null,
+      alasanTidakIkut: ctx.role === 'analyst' ? await this.alasanTidakIkut(companyId, w.id, w.status) : null,
     };
   }
 
   /**
    * US-62: hanya tim analis membaca alasan tidak ikut, tanpa nama dan tanpa urutan waktu
    * (diurutkan per kategori lalu isi, agar tidak bisa dicocokkan dengan riwayat). Admin hanya melihat jumlah.
+   * Rincian baru dibuka setelah pengumpulan DITUTUP: selama berjalan, membandingkan dua tampilan/unduhan
+   * bisa menunjukkan alasan siapa yang baru masuk (keputusan pemilik produk, 28 Des 2026).
    */
-  private async alasanTidakIkut(companyId: string, waveId: string) {
+  private async alasanTidakIkut(companyId: string, waveId: string, statusGelombang: string) {
     const rows = await this.db
       .select({ kategori: declineReasons.category, isi: declineReasons.reason })
       .from(declineReasons)
@@ -344,8 +346,9 @@ export class PemantauanService {
       .map((r) => ({ kategori: r.kategori as 'masa_kerja_singkat' | 'lainnya', isi: r.isi! }))
       .sort((a, b) => URUT.indexOf(a.kategori) - URUT.indexOf(b.kategori) || a.isi.localeCompare(b.isi, 'id'));
     // Kurang dari MIN_ALASAN orang: rincian ditahan (bisa dicocokkan dengan daftar bernama berstatus "Tidak ikut").
-    if (rows.length < MIN_ALASAN) return { total: rows.length, ditahan: rows.length > 0, minimal: MIN_ALASAN, perKategori: null, isian: [] };
-    return { total: rows.length, ditahan: false, minimal: MIN_ALASAN, perKategori, isian };
+    if (rows.length < MIN_ALASAN) return { total: rows.length, ditahan: rows.length > 0, sebab: rows.length > 0 ? ('jumlah' as const) : null, minimal: MIN_ALASAN, perKategori: null, isian: [] };
+    if (statusGelombang !== 'closed') return { total: rows.length, ditahan: true, sebab: 'berjalan' as const, minimal: MIN_ALASAN, perKategori: null, isian: [] };
+    return { total: rows.length, ditahan: false, sebab: null, minimal: MIN_ALASAN, perKategori, isian };
   }
 
   /** Pratinjau teks email & WhatsApp yang benar-benar dikirim (sumber: NotifyService). Tautan disamarkan. */
@@ -894,7 +897,7 @@ export class PemantauanService {
         companyId,
         to: a.email,
         subject: `Jadwal pengumpulan ${company.name} diperpanjang`,
-        text: `Halo ${a.name},\n\n${ctx.userName} memperpanjang pengumpulan survei jaringan kerja ${company.name} dari ${fmtTutup(lama)} menjadi ${fmtTutup(baru)}.\n\nPesan ini dikirim otomatis oleh ONA.`,
+        text: `Halo ${a.name},\n\n${ctx.userName} memperpanjang pengumpulan survei jaringan kerja ${company.name} dari ${fmtTutup(lama)} menjadi ${fmtTutup(baru)}.\n\nPesan ini dikirim otomatis oleh Capture Network.`,
       });
     }
     return { tutup: baru, tutupLama: lama, pemberitahuan: hasil };
@@ -934,7 +937,7 @@ export class PemantauanService {
           `${ctx.userName} menutup pengumpulan survei jaringan kerja ${company.name} pada ${fmtTutup(now)}.`,
           `${rk.angka.selesai} dari ${rk.angka.diundang} orang selesai (${String(rk.angka.persen).replace('.', ',')}%).`,
           diBawah ? `Ditutup di bawah ambang. Alasan admin: "${alasan}"` : 'Ambang tercapai.',
-          'Pesan ini dikirim otomatis oleh ONA.',
+          'Pesan ini dikirim otomatis oleh Capture Network.',
         ].join('\n\n'),
       });
     }

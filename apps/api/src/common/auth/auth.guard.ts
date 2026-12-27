@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import type { Request } from 'express';
 import { DB, type Db } from '../db.module';
-import { accessTokens, respondents, userRoles, users } from '../../db/schema';
+import { accessTokens, platformAdmins, respondents, userRoles, users } from '../../db/schema';
 import { ACCESS_KEY, type Access } from './decorators';
 import { MFA_ROLES, type RespondentCtx, type UserCtx } from './context';
 import { RESP_COOKIE, SessionService, USER_COOKIE } from './session.service';
@@ -13,7 +13,7 @@ import { safeEqual } from '../crypto';
 
 /**
  * Penjaga global (deny by default): setiap handler WAJIB menyatakan @Public, @Roles, @AnyUser,
- * @RespondentOnly, atau @CronOnly. company_id dan peran SELALU dari sesi, tidak pernah dari klien.
+ * @RespondentOnly, @PlatformOnly, atau @CronOnly. company_id dan peran SELALU dari sesi, tidak pernah dari klien.
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -63,7 +63,7 @@ export class AuthGuard implements CanActivate {
     }
 
     // Pengguna platform
-    const optional = access.optional === true;
+    const optional = access.type === 'user' && access.optional === true;
     const s = await this.sessions.find(req.cookies?.[USER_COOKIE], 'user');
     if (!s || !s.userId) {
       if (optional) return true;
@@ -112,9 +112,27 @@ export class AuthGuard implements CanActivate {
       unitId,
       employeeId,
       mfaPassed: s.mfaPassed,
+      platformMode: s.platformMode,
       ip: req.ip ?? null,
     };
     req.ona = ctx;
+
+    if (access.type === 'platform') {
+      // Admin platform diperiksa ulang setiap permintaan: yang dinonaktifkan langsung tidak berlaku.
+      const [pa] = await this.db
+        .select({ id: platformAdmins.id })
+        .from(platformAdmins)
+        .where(and(eq(platformAdmins.userId, u.id), isNull(platformAdmins.deactivatedAt)))
+        .limit(1);
+      if (!pa) {
+        if (s.platformMode) await this.sessions.update(s.id, { platformMode: false });
+        throw forbidden('Anda bukan admin platform.');
+      }
+      if (!s.mfaPassed) throw forbidden('Selesaikan verifikasi dua langkah terlebih dahulu.');
+      if (!u.termsAcceptedAt) throw forbidden('Setujui syarat dan ketentuan terlebih dahulu.');
+      if (!s.platformMode || s.companyId) throw forbidden('Pilih "Admin platform" terlebih dahulu.');
+      return true;
+    }
 
     if (access.roles === 'any') return true;
     if (!ctx.companyId || !ctx.role) throw forbidden('Pilih perusahaan terlebih dahulu.');

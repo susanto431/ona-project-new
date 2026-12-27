@@ -1,5 +1,6 @@
 /**
- * Alat pemilik platform: daftarkan perusahaan baru beserta admin perusahaan pertamanya.
+ * Daftarkan perusahaan baru beserta admin perusahaan pertamanya. Satu fungsi dipakai DUA jalur:
+ * perintah operator (di bawah) dan layar admin platform MVP-D1 (POST /api/platform/perusahaan).
  * Membuat perusahaan, gelombang draf + kuesioner pustaka baku, akun admin (tanpa kata sandi),
  * lalu mengirim undangan "buat kata sandi" (berlaku 72 jam). Tim analis dan peran lain diundang admin dari A6.
  *
@@ -8,93 +9,143 @@
  *     [--slug contoh-jaya] [--sebutan-kepala-unit "Kepala divisi"] [--alamat https://ona-project-new.vercel.app]
  * `platform:daftar` memakai database dari berkas .env.produksi di akar repo (tidak pernah di-commit).
  */
-import * as bcrypt from 'bcryptjs';
 import { eq } from 'drizzle-orm';
 import { config } from '../config';
 import { createDb, type Db } from './client';
 import * as s from './schema';
-import { newToken, sha256 } from '../common/crypto';
 import { CONSENT_VERSION, LIBRARY_ITEMS } from '../common/content';
-import { MailService, esc } from '../common/mail.service';
+import {
+  IsianSalah, PESAN_EMAIL_ADMIN_PLATFORM, cariAtauBuatPengguna, emailMilikAdminPlatform, kirimEmail, paragrafAdminPerusahaan, rapikan,
+  salahEmail, terbitkanTautan,
+} from '../modules/platform/undangan';
 
-export type DaftarInput = { perusahaan: string; adminNama: string; adminEmail: string; slug?: string; sebutanKepalaUnit?: string; alamat: string };
-export type DaftarHasil = { companyId: string; slug: string; userId: string; akunBaru: boolean; tautan: string; emailTerkirim: boolean };
+export type DaftarInput = {
+  perusahaan: string;
+  adminNama: string;
+  adminEmail: string;
+  slug?: string;
+  sebutanKepalaUnit?: string;
+  alamat: string;
+  /** Admin platform yang mendaftarkan (API); kosong = perintah operator. */
+  aktor?: { userId: string; nama: string; ip?: string | null };
+};
+export type DaftarHasil = {
+  companyId: string;
+  nama: string;
+  slug: string;
+  userId: string;
+  akunBaru: boolean;
+  tautan: string;
+  berlakuSampai: Date | null;
+  emailTerkirim: boolean;
+};
 
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+/** Label isian untuk pesan galat perintah operator (API mengirim `fields` per kunci). */
+export const LABEL_DAFTAR: Record<string, string> = { nama: 'Nama perusahaan', kode: 'Kode perusahaan', adminNama: 'Nama admin', adminEmail: 'Email admin' };
+export const SEBUTAN_KEPALA_UNIT = ['Kepala divisi', 'Kepala bagian', 'Kepala departemen', 'Manajer'];
+
+/** Kode dari nama: dipotong 40 karakter DULU, baru tanda hubung di ujung dibuang (kode tidak pernah berakhir "-"). */
 export const buatSlug = (nama: string) =>
   nama
     .toLocaleLowerCase('id')
     .normalize('NFKD')
     .replace(/^(pt|cv|tbk)\.?\s+/i, '')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 40);
+    .slice(0, 40)
+    .replace(/^-+|-+$/g, '');
+
+/** Nama gelombang draf pertama untuk perusahaan baru (sumber tunggal untuk perintah operator, API, dan layar D1). */
+export const namaSurveiPertama = (now = new Date()) => `Survei jaringan kerja ${now.getFullYear() + (now.getMonth() >= 10 ? 1 : 0)}`;
 
 export async function daftarPerusahaan(db: Db, input: DaftarInput): Promise<DaftarHasil> {
-  const perusahaan = input.perusahaan.trim().replace(/\s+/g, ' ');
-  const adminNama = input.adminNama.trim().replace(/\s+/g, ' ');
+  const perusahaan = rapikan(input.perusahaan);
+  const adminNama = rapikan(input.adminNama);
   const adminEmail = input.adminEmail.trim().toLowerCase();
   const alamat = input.alamat.trim().replace(/\/$/, '');
-  if (perusahaan.length < 3) throw new Error('Nama perusahaan minimal 3 karakter.');
-  if (adminNama.length < 3) throw new Error('Nama admin minimal 3 karakter.');
-  if (!EMAIL.test(adminEmail)) throw new Error(`Email admin tidak valid: ${adminEmail}`);
   if (!/^https?:\/\/[^\s/]+/.test(alamat)) throw new Error(`Alamat aplikasi tidak valid: ${alamat}`);
   const slug = (input.slug?.trim() || buatSlug(perusahaan)).toLowerCase();
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || slug.length < 3) throw new Error(`Slug tidak valid: "${slug}". Pakai huruf kecil, angka, dan tanda hubung.`);
 
-  const [ada] = await db.select({ id: s.companies.id }).from(s.companies).where(eq(s.companies.slug, slug)).limit(1);
-  if (ada) throw new Error(`Slug "${slug}" sudah dipakai perusahaan lain. Pilih --slug yang lain.`);
+  const f: Record<string, string> = {};
+  if (!perusahaan) f.nama = 'Isi nama perusahaan.';
+  else if (perusahaan.length < 3) f.nama = 'Nama perusahaan minimal 3 karakter.';
+  else if (perusahaan.length > 120) f.nama = 'Nama perusahaan maksimal 120 karakter.';
+  if (!slug) f.kode = 'Isi kode perusahaan.';
+  else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) f.kode = 'Pakai huruf kecil, angka, dan tanda hubung saja.';
+  else if (slug.length < 3 || slug.length > 40) f.kode = 'Kode perusahaan 3–40 karakter.';
+  if (!adminNama) f.adminNama = 'Isi nama admin perusahaan.';
+  else if (adminNama.length < 3) f.adminNama = 'Nama admin minimal 3 karakter.';
+  else if (adminNama.length > 120) f.adminNama = 'Nama admin maksimal 120 karakter.';
+  const galatEmail = salahEmail(adminEmail, 'Masukkan email yang valid, contoh nama@contohjaya.co.id.');
+  if (galatEmail) f.adminEmail = galatEmail;
+  // Admin platform (aktif atau masih diundang) tidak boleh menjadi admin perusahaan: privasi data klien (US-02).
+  else if (await emailMilikAdminPlatform(db, adminEmail)) f.adminEmail = PESAN_EMAIL_ADMIN_PLATFORM;
+  if (!f.kode) {
+    const [ada] = await db.select({ name: s.companies.name }).from(s.companies).where(eq(s.companies.slug, slug)).limit(1);
+    if (ada) f.kode = kodeDipakai(ada.name, slug);
+  }
+  if (Object.keys(f).length) throw new IsianSalah(f, LABEL_DAFTAR);
+  const sebutan = rapikan(input.sebutanKepalaUnit) || 'Kepala divisi';
 
+  // Pemeriksaan kode di atas bisa kalah balapan dengan pendaftaran lain yang bersamaan: indeks unik companies.slug
+  // tetap menolak, dan penolakannya diubah menjadi galat isian yang sama (bukan galat 500).
+  return buatPerusahaan(db, { perusahaan, slug, sebutan, adminNama, adminEmail, alamat, aktor: input.aktor }).catch(async (e) => {
+    if (!slugBentrok(e)) throw e;
+    const [ada] = await db.select({ name: s.companies.name }).from(s.companies).where(eq(s.companies.slug, slug)).limit(1);
+    throw new IsianSalah({ kode: kodeDipakai(ada?.name ?? 'perusahaan lain', slug) }, LABEL_DAFTAR);
+  });
+}
+
+const kodeDipakai = (nama: string, slug: string) => `Kode ini sudah dipakai ${nama}. Pakai kode lain, misalnya ${slug}-2.`;
+
+/** Galat unique violation (23505) pada companies.slug; drizzle membungkus galat driver di `cause`. */
+export function slugBentrok(e: unknown) {
+  for (let x = e as { code?: string; constraint?: string; message?: string; cause?: unknown } | undefined, i = 0; x && i < 4; x = x.cause as typeof x, i++) {
+    if (x.code === '23505' && `${x.constraint ?? ''} ${x.message ?? ''}`.includes('slug')) return true;
+  }
+  return false;
+}
+
+type Isian = { perusahaan: string; slug: string; sebutan: string; adminNama: string; adminEmail: string; alamat: string; aktor?: DaftarInput['aktor'] };
+
+async function buatPerusahaan(db: Db, { perusahaan, slug, sebutan, adminNama, adminEmail, alamat, aktor }: Isian): Promise<DaftarHasil> {
+  const input = { aktor };
   return db.transaction(async (tx) => {
     const t = tx as unknown as Db;
-    const [company] = await t
-      .insert(s.companies)
-      .values({ name: perusahaan, slug, unitHeadTitle: input.sebutanKepalaUnit?.trim() || 'Kepala divisi' })
-      .returning();
+    const [company] = await t.insert(s.companies).values({ name: perusahaan, slug, unitHeadTitle: sebutan.slice(0, 60) }).returning();
 
     // Akun admin: dipakai ulang bila email sudah terdaftar (satu akun bisa punya peran di beberapa perusahaan).
-    let [user] = await t.select().from(s.users).where(eq(s.users.email, adminEmail)).limit(1);
-    const akunBaru = !user;
-    if (!user) {
-      // Kata sandi acak yang tidak diketahui siapa pun; admin membuat sendiri lewat tautan undangan.
-      [user] = await t.insert(s.users).values({ email: adminEmail, name: adminNama, passwordHash: await bcrypt.hash(newToken(), 10) }).returning();
-    }
-    await t.insert(s.userRoles).values({ userId: user.id, companyId: company.id, role: 'company_admin', invitedAt: new Date() });
+    const { user, akunBaru } = await cariAtauBuatPengguna(t, adminEmail, adminNama);
+    const [role] = await t
+      .insert(s.userRoles)
+      .values({ userId: user.id, companyId: company.id, role: 'company_admin', invitedAt: new Date(), createdBy: input.aktor?.userId ?? null })
+      .returning();
 
     // Gelombang pertama (draf) + kuesioner pustaka baku; tim analis menyusun ulang di A3.
-    const [wave] = await t.insert(s.waves).values({ companyId: company.id, name: `Survei jaringan kerja ${new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0)}`, status: 'draft' }).returning();
+    const [wave] = await t.insert(s.waves).values({ companyId: company.id, name: namaSurveiPertama(), status: 'draft' }).returning();
     await t.insert(s.questionnaires).values({ companyId: company.id, waveId: wave.id, items: LIBRARY_ITEMS, consentVersion: CONSENT_VERSION });
 
-    let tautan = `${alamat}/masuk`;
-    let cara = 'Masuk dengan email dan kata sandi Anda yang sudah ada:';
-    if (!user.termsAcceptedAt) {
-      const raw = newToken();
-      await t.insert(s.passwordResets).values({ userId: user.id, tokenHash: sha256(raw), expiresAt: new Date(Date.now() + 72 * 3600_000) });
-      tautan = `${alamat}/atur-ulang-sandi?t=${raw}&undangan=1`;
-      cara = 'Buat kata sandi Anda lewat tautan ini (berlaku 72 jam):';
-    }
+    const link = await terbitkanTautan(t, user, alamat);
+    const tautan = link.tautan!;
     await t.insert(s.auditLogs).values({
       companyId: company.id,
-      actorLabel: 'Pemilik platform',
+      actorUserId: input.aktor?.userId ?? null,
+      actorLabel: input.aktor?.nama ?? 'Pemilik platform',
       action: 'daftar_perusahaan',
       objectType: 'company',
       objectId: company.id,
       newValue: { perusahaan, slug, admin: adminEmail },
+      ip: input.aktor?.ip ?? null,
     });
 
-    const text = [
-      `Halo ${user.name},`,
-      `${perusahaan} sudah terdaftar di ONA (analisis jaringan organisasi), dan Anda menjadi admin perusahaan.`,
-      `${cara}\n${tautan}`,
-      'Langkah pertama: unggah data pegawai, lalu undang tim analis dari menu Pengguna & peran.',
-      'Bila Anda tidak mengenal undangan ini, abaikan email ini.',
-    ].join('\n\n');
-    const html = text
-      .split('\n\n')
-      .map((p) => `<p>${esc(p).replace(/\n/g, '<br>').replace(esc(tautan), `<a href="${esc(tautan)}">${esc(tautan)}</a>`)}</p>`)
-      .join('');
-    const kirim = await new MailService(t).send({ companyId: company.id, to: adminEmail, subject: `Undangan ONA ${perusahaan}`, text, html });
-    return { companyId: company.id, slug, userId: user.id, akunBaru, tautan, emailTerkirim: kirim.delivered };
+    const emailTerkirim = await kirimEmail(t, {
+      companyId: company.id,
+      to: adminEmail,
+      subject: `Undangan Capture Network · ${perusahaan}`,
+      paragraf: paragrafAdminPerusahaan(user.name, perusahaan, { ...link, tautan }),
+      tautan,
+    });
+    if (!emailTerkirim) await t.update(s.userRoles).set({ inviteFailedAt: new Date() }).where(eq(s.userRoles.id, role.id));
+    return { companyId: company.id, nama: perusahaan, slug, userId: user.id, akunBaru, tautan, berlakuSampai: link.berlakuSampai, emailTerkirim };
   });
 }
 

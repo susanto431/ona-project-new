@@ -25,6 +25,8 @@ export const config = {
   sessionSecret: process.env.SESSION_SECRET ?? (isProd ? '' : 'dev-only-session-secret-ganti-di-produksi'),
   cronSecret: process.env.CRON_SECRET ?? (isProd ? '' : 'dev-cron'),
   timezone: 'Asia/Jakarta',
+  /** Hanya email berdomain ini yang boleh menjadi admin platform (MVP-D2). */
+  platformEmailDomain: (process.env.PLATFORM_EMAIL_DOMAIN ?? 'hcc.co.id').trim().toLowerCase().replace(/^@/, ''),
   /** Fitur pengembang (kotak surat, kode 2FA bantu) hanya di luar produksi. */
   devTools: !isProd && process.env.ONA_DEV_TOOLS !== '0',
 };

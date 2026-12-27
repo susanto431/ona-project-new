@@ -61,8 +61,9 @@ export type Ringkasan = {
   /** Hanya untuk tim analis (US-62); admin menerima null. Tanpa nama dan tanpa urutan waktu. */
   alasanTidakIkut: {
     total: number;
-    /** Kurang dari `minimal` orang: rincian ditahan (perKategori null, isian kosong). */
+    /** Rincian ditahan (perKategori null, isian kosong) bila kurang dari `minimal` orang ('jumlah') atau pengumpulan belum ditutup ('berjalan'). */
     ditahan: boolean;
+    sebab: 'jumlah' | 'berjalan' | null;
     minimal: number;
     perKategori: { masa_kerja_singkat: number; cuti_panjang: number; lainnya: number } | null;
     isian: { kategori: 'masa_kerja_singkat' | 'lainnya'; isi: string }[];

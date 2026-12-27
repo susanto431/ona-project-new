@@ -26,7 +26,7 @@ const DOKS = {
   sk: {
     judul: 'Syarat & ketentuan',
     isi: [
-      'ONA dipakai untuk menyiapkan, menjalankan, dan memantau survei jaringan kerja di perusahaan Anda.',
+      'Capture Network dipakai untuk menyiapkan, menjalankan, dan memantau survei jaringan kerja di perusahaan Anda.',
       'Akun bersifat pribadi. Jangan bagikan kata sandi atau kode verifikasi kepada siapa pun.',
       'Gunakan data hanya untuk keperluan pekerjaan sesuai peran Anda. Setiap perubahan penting tercatat di riwayat perubahan.',
     ],
@@ -42,7 +42,7 @@ const DOKS = {
   pd: {
     judul: 'Persetujuan pemrosesan data pribadi',
     isi: [
-      'Data pribadi Anda diproses untuk menjalankan layanan ONA sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi.',
+      'Data pribadi Anda diproses untuk menjalankan layanan Capture Network sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi.',
       'Anda dapat meminta salinan, perbaikan, atau penghapusan data melalui admin perusahaan Anda.',
     ],
   },

@@ -20,6 +20,8 @@ const plans = [
   { name: 'rina', email: 'rina@sinarcontoh.example', pages: ['/admin', '/admin/pegawai', '/admin/kuesioner', '/admin/jadwal', '/admin/tinjau', '/admin/pengguna', '/admin/riwayat', '/admin/pemantauan'] },
   { name: 'sari', email: 'sari@contohnusantara.example', pages: ['/admin', '/admin/pegawai', '/admin/kuesioner', '/admin/jadwal', '/admin/tinjau', '/admin/pengguna'] },
   { name: 'budi', email: 'budi@sinarcontoh.example', pages: ['/unit'] },
+  // Admin platform (MVP-D1/D2): kode email dari devCode lokal
+  { name: 'platform', email: 'admin.platform@hcc.co.id', mfa: true, pages: ['/platform', '/platform/admin'] },
 ];
 
 const problems = [];
@@ -51,6 +53,16 @@ for (const p of plans) {
     problems.push({ label: p.name, url: 'login', errs: [`login ${r.status()}`] });
     console.log(`✗ ${p.name} login ${r.status()}`);
     continue;
+  }
+  if (p.mfa) {
+    const k = await ctx.request.post(`${BASE}/api/auth/mfa/kirim`);
+    const code = (await k.json()).devCode;
+    const v = await ctx.request.post(`${BASE}/api/auth/mfa/verify`, { data: { code } });
+    if (!v.ok()) {
+      problems.push({ label: p.name, url: 'mfa', errs: [`mfa ${v.status()}`] });
+      console.log(`✗ ${p.name} mfa ${v.status()}`);
+      continue;
+    }
   }
   for (const u of p.pages) await visit(ctx, p.name, u, 1440);
   await visit(ctx, p.name, p.pages[0], 1280);

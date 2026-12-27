@@ -116,7 +116,7 @@ export class DataMentahService {
     if (!s) throw forbidden('Masukkan kode verifikasi dari email terlebih dahulu. Izin unduh berlaku 10 menit.');
   }
 
-  private async isi(ctx: UserCtx, waveId: string, acuan: Date) {
+  private async isi(ctx: UserCtx, waveId: string, acuan: Date, statusGelombang: string) {
     const companyId = ctx.companyId!;
     const div = alias(units, 'div');
     const dep = alias(units, 'dep');
@@ -179,11 +179,12 @@ export class DataMentahService {
     )
       .sort((a, b) => URUT.indexOf(a.k) - URUT.indexOf(b.k) || (a.isi ?? '').localeCompare(b.isi ?? '', 'id'))
       .map((a) => ({ kategori: KATEGORI[a.k] ?? a.k, isian: a.isi ?? '' }));
-    // US-62: di bawah MIN_ALASAN orang, rincian ditahan agar tidak bisa dicocokkan dengan lembar Responden.
-    const alasanTampil = alasanSemua.length >= MIN_ALASAN
+    // US-62: rincian ditahan sampai pengumpulan ditutup DAN minimal MIN_ALASAN orang, agar tidak bisa
+    // dicocokkan dengan lembar Responden atau dengan membandingkan dua unduhan.
+    const alasanTampil = alasanSemua.length >= MIN_ALASAN && statusGelombang === 'closed'
       ? alasanSemua
       : alasanSemua.length
-        ? [{ kategori: `Ditahan: baru ${alasanSemua.length} orang`, isian: `Rincian alasan tampil bila minimal ${MIN_ALASAN} orang memilih tidak ikut, agar tidak bisa dikaitkan dengan nama.` }]
+        ? [{ kategori: `Ditahan: ${alasanSemua.length} orang`, isian: `Rincian alasan tampil setelah pengumpulan ditutup, bila minimal ${MIN_ALASAN} orang memilih tidak ikut, agar tidak bisa dikaitkan dengan nama.` }]
         : [];
 
     return { responden, ikatan, alasan: alasanTampil, disembunyikan: sembunyi.size };
@@ -210,7 +211,7 @@ export class DataMentahService {
     await this.cekIzin(ctx);
     const w = await this.gelombang(ctx);
     const company = await this.waves.company(ctx.companyId!);
-    const data = await this.isi(ctx, w.id, w.startsAt ?? new Date());
+    const data = await this.isi(ctx, w.id, w.startsAt ?? new Date(), w.status);
     const tgl = wibDate(new Date());
     const dasar = `data-mentah-${company.slug}-${tgl}`;
     let buffer: Buffer;
@@ -219,7 +220,7 @@ export class DataMentahService {
 
     if (format === 'xlsx') {
       const wb = new ExcelJS.Workbook();
-      wb.creator = 'ONA';
+      wb.creator = 'Capture Network';
       for (const key of ['responden', 'ikatan', 'alasan'] as const) {
         const def = KOLOM[key];
         const ws = wb.addWorksheet(def.judul);

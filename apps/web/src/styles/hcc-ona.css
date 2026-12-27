@@ -189,7 +189,8 @@
   --border-width-bold: 2px;                    /* belum ada aturan pakai — konfirmasi UI/UX */
 
   /* Effect (§6.7) */
-  --focus-ring: 0 0 0 3px var(--color-additional-blue-400); /* #A3B5D9 */
+  /* Cincin fokus 3 px biru tua (#2C539B, 7,9:1 di putih) dengan celah putih 2 px agar tetap terlihat di panel/tombol teal. */
+  --focus-ring: 0 0 0 2px var(--bg-light, #FFFFFF), 0 0 0 5px var(--color-additional-blue-800); /* #2C539B */
 
   /* --------------------------------------------------------------------------
      3. TIPOGRAFI (§4) — Inter, 400 & 600, letter-spacing 0
@@ -313,7 +314,9 @@ html, body { font-family: var(--font-family); color: var(--text-black); backgrou
 .btn-secondary:hover { border-color: var(--action); background: var(--action-soft); }
 .btn-ghost { background: transparent; color: var(--action); }
 .btn-ghost:hover { background: var(--action-soft); }
-.btn-danger { background: var(--bg-error); color: var(--text-light); }
+/* Merah gelap supaya teks putih lolos kontras 4,5:1 (#D84747 hanya 4,09:1). */
+.btn-danger { background: var(--color-additional-red-1000); color: var(--text-light); }
+.btn-danger:hover { background: color-mix(in srgb, var(--color-additional-red-1000) 82%, #000); }
 .btn-disabled, .btn[disabled] { background: var(--bg-disabled); color: var(--text-black-secondary); cursor: not-allowed; border-color: transparent; }
 .btn-sm { min-height: 32px; padding: 4px 12px; font-size: 14px; line-height: 20px; }
 /* Layar sentuh/ponsel: target ketuk minimal 44px (UI UX Pro Max · touch targets). */

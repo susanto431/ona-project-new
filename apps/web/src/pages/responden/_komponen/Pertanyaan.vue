@@ -13,6 +13,7 @@ import { useToast } from '@/stores/toast';
 import { tanggalPanjang } from './fmt';
 import { lastSaved, useSaya, type AnswerStatus, type Person, type Saya } from './saya';
 import './responden.css';
+import LogoCapture from '@/components/LogoCapture.vue';
 
 const props = defineProps<{ saya: Saya; no: number }>();
 const emit = defineEmits<{ keluar: [kind: 'dulu' | 'perangkat'] }>();
@@ -368,7 +369,7 @@ onBeforeUnmount(() => {
     <header style="background: var(--bg-light); border-bottom: 1px solid var(--line-grey)">
       <div class="flex flex-wrap items-center justify-between gap-3" style="max-width: 1680px; margin: 0 auto; padding: 12px 24px">
         <div class="flex items-center gap-3">
-          <div aria-hidden="true" class="r-logo" style="width: 32px; height: 32px"><i class="ri-git-merge-line" style="font-size: 20px"></i></div>
+          <LogoCapture :size="32" />
           <div>
             <div class="b2s">{{ saya.wave.name }}</div>
             <div class="b3 muted">{{ saya.companyName }} · {{ saya.fullName }}</div>

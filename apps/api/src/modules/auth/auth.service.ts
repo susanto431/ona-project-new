@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, or } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
 import { randomInt } from 'node:crypto';
 import { DB, type Db } from '../../common/db.module';
-import { companies, mfaCodes, passwordResets, units, userRoles, users } from '../../db/schema';
+import { companies, mfaCodes, passwordResets, platformAdmins, units, userRoles, users } from '../../db/schema';
 import { MFA_ROLES, type Role, type UserCtx } from '../../common/auth/context';
 import { newToken, sha256 } from '../../common/crypto';
 import { RateLimitService } from '../../common/rate-limit.service';
@@ -12,11 +12,15 @@ import { AuditService } from '../../common/audit.service';
 import { SessionService } from '../../common/auth/session.service';
 import { badRequest, forbidden, tooMany } from '../../common/errors';
 import { config } from '../../config';
+import { cabutPeranAdmin } from '../platform/undangan';
 
 let DUMMY_HASH: string | undefined;
 
 export const TERMS_VERSION = 'v1.1 · 27 Des 2026';
-export const LOGIN_FAIL = 'Username atau kata sandi salah. Coba lagi atau minta bantuan admin perusahaan.';
+/** Pesan gagal masuk pengguna platform: sama untuk semua peran, tidak membocorkan keberadaan akun. */
+export const LOGIN_FAIL = 'Email atau kata sandi salah. Coba lagi, atau pilih Lupa kata sandi.';
+/** Akun responden masuk dengan username (bukan email), jadi pesannya tetap menyebut username. */
+export const LOGIN_FAIL_AKUN = 'Username atau kata sandi salah. Coba lagi atau minta bantuan admin perusahaan.';
 
 /** Beranda per peran (kanon §8 alur masuk). */
 /** "fajar@mitra-analis.example" → "fa***@mitra-analis.example" */
@@ -32,6 +36,9 @@ export const HOME_BY_ROLE: Record<Role, string> = {
   hr_manager: '/admin/pemantauan', // beranda HR manager di luar MVP: sementara Pemantauan (baca saja)
   operator: '/admin',
 };
+
+/** Beranda mode admin platform (MVP-D1). */
+export const PLATFORM_HOME = '/platform';
 
 export type Choice = { companyId: string; companyName: string; role: Role; unitName: string | null; isPartner: boolean; expiresAt: Date | null };
 
@@ -87,20 +94,33 @@ export class AuthService {
     return rows.filter((r) => r.companyId).map((r) => ({ ...r, companyId: r.companyId as string }));
   }
 
-  needsMfa(choices: Choice[]) {
-    return choices.some((c) => MFA_ROLES.includes(c.role));
+  /** Admin platform aktif (baris platform_admins tanpa deactivated_at). */
+  async isPlatformAdmin(userId: string) {
+    const [pa] = await this.db
+      .select({ id: platformAdmins.id })
+      .from(platformAdmins)
+      .where(and(eq(platformAdmins.userId, userId), isNull(platformAdmins.deactivatedAt)))
+      .limit(1);
+    return !!pa;
+  }
+
+  /** Verifikasi dua langkah wajib untuk peran berdata bernama dan untuk admin platform. */
+  needsMfa(choices: Choice[], platform = false) {
+    return platform || choices.some((c) => MFA_ROLES.includes(c.role));
   }
 
   /** Langkah berikutnya setelah masuk: verifikasi → syarat → pilih perusahaan → beranda. */
   async state(ctx: UserCtx) {
     const [u] = await this.db.select().from(users).where(eq(users.id, ctx.userId)).limit(1);
     const ch = await this.choices(ctx.userId);
-    const mfaRequired = this.needsMfa(ch);
+    const platform = await this.isPlatformAdmin(ctx.userId);
+    const platformActive = platform && !!ctx.platformMode && !ctx.companyId;
+    const mfaRequired = this.needsMfa(ch, platform);
     let next: 'mfa' | 'terms' | 'change_password' | 'pick' | 'home' = 'home';
     if (mfaRequired && !ctx.mfaPassed) next = 'mfa';
     else if (!u.termsAcceptedAt) next = 'terms';
     else if (u.mustChangePassword) next = 'change_password';
-    else if (!ctx.companyId || !ctx.role) next = 'pick';
+    else if (!platformActive && (!ctx.companyId || !ctx.role)) next = 'pick';
     const active = ctx.companyId ? ch.find((c) => c.companyId === ctx.companyId && c.role === ctx.role) ?? null : null;
     return {
       user: { id: u.id, name: u.name, email: u.email },
@@ -109,23 +129,31 @@ export class AuthService {
       termsVersion: TERMS_VERSION,
       active,
       choices: ch.map((c) => ({ ...c, needsMfa: MFA_ROLES.includes(c.role) })),
+      /** Pilihan "Admin platform · HCC" (selalu butuh verifikasi dua langkah); active = sesi sedang dalam mode platform. */
+      platform: { available: platform, active: platformActive },
       next,
-      home: active ? HOME_BY_ROLE[active.role] : null,
+      home: platformActive ? PLATFORM_HOME : active ? HOME_BY_ROLE[active.role] : null,
     };
   }
 
   /** Bila hanya ada satu pilihan yang boleh dipakai, langsung pilih. */
   async autoSelect(ctx: UserCtx) {
-    if (ctx.companyId) return;
+    if (ctx.companyId || ctx.platformMode) return;
+    if (await this.isPlatformAdmin(ctx.userId)) {
+      // Admin platform tanpa peran perusahaan → langsung mode platform (setelah verifikasi). Punya keduanya → layar pilih.
+      if ((await this.choices(ctx.userId)).length === 0 && ctx.mfaPassed) await this.enterPlatform(ctx);
+      return;
+    }
     const ch = (await this.choices(ctx.userId)).filter((c) => ctx.mfaPassed || !MFA_ROLES.includes(c.role));
     const uniqueCompanies = new Set(ch.map((c) => c.companyId));
     if (ch.length >= 1 && uniqueCompanies.size === 1) {
       // Satu perusahaan: pilih peran utama (admin > analis > kepala unit > lainnya).
       const order: Role[] = ['company_admin', 'analyst', 'hr_manager', 'unit_head', 'operator'];
       const pick = [...ch].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
-      await this.sessions.update(ctx.sessionId, { companyId: pick.companyId, activeRole: pick.role, downloadUntil: null });
+      await this.sessions.update(ctx.sessionId, { companyId: pick.companyId, activeRole: pick.role, downloadUntil: null, platformMode: false });
       ctx.companyId = pick.companyId;
       ctx.role = pick.role;
+      await this.terimaPeran(ctx, pick.companyId, pick.role);
     }
   }
 
@@ -134,9 +162,65 @@ export class AuthService {
     const c = ch.find((x) => x.companyId === companyId && x.role === role);
     if (!c) throw forbidden('Anda tidak punya peran ini di perusahaan tersebut.');
     if (MFA_ROLES.includes(role) && !ctx.mfaPassed) throw forbidden('Selesaikan verifikasi dua langkah terlebih dahulu.');
-    await this.sessions.update(ctx.sessionId, { companyId, activeRole: role, downloadUntil: null });
+    await this.sessions.update(ctx.sessionId, { companyId, activeRole: role, downloadUntil: null, platformMode: false });
+    ctx.platformMode = false;
+    await this.terimaPeran(ctx, companyId, role);
     await this.audit.log(ctx, 'masuk_sebagai', { companyId, type: 'role', new: { role } });
     return HOME_BY_ROLE[role];
+  }
+
+  /**
+   * Undangan peran dianggap diterima saat pengguna (yang sudah menyetujui syarat) pertama kali memakai peran itu.
+   * Lalu jalankan penggantian admin yang tertunda (MVP-D1 "Ganti admin").
+   */
+  private async terimaPeran(ctx: UserCtx, companyId: string, role: Role) {
+    const [u] = await this.db.select({ t: users.termsAcceptedAt }).from(users).where(eq(users.id, ctx.userId)).limit(1);
+    if (!u?.t) return;
+    await this.db
+      .update(userRoles)
+      .set({ acceptedAt: new Date() })
+      .where(and(eq(userRoles.userId, ctx.userId), eq(userRoles.companyId, companyId), eq(userRoles.role, role), isNull(userRoles.acceptedAt), isNull(userRoles.deactivatedAt)));
+    await this.terapkanPenggantian(ctx);
+  }
+
+  /** Admin baru sudah menerima undangan → cabut akses admin lama yang ditandai saat "Ganti admin". */
+  async terapkanPenggantian(ctx: UserCtx) {
+    const rows = await this.db
+      .select()
+      .from(userRoles)
+      .where(and(eq(userRoles.userId, ctx.userId), isNull(userRoles.deactivatedAt), isNotNull(userRoles.replacesRoleId), isNotNull(userRoles.acceptedAt)));
+    for (const r of rows) {
+      const lama = await cabutPeranAdmin(this.db, r.replacesRoleId!);
+      await this.db.update(userRoles).set({ replacesRoleId: null }).where(eq(userRoles.id, r.id));
+      if (lama) {
+        const [lu] = await this.db.select({ email: users.email }).from(users).where(eq(users.id, lama.userId)).limit(1);
+        await this.audit.log(ctx, 'cabut_admin_lama', { companyId: r.companyId, type: 'user_role', id: lama.id, old: { email: lu?.email } });
+      }
+    }
+  }
+
+  /** Pilih "Admin platform · HCC": sesi tanpa perusahaan aktif, hanya membuka /api/platform/*. */
+  async selectPlatform(ctx: UserCtx) {
+    if (!(await this.isPlatformAdmin(ctx.userId))) throw forbidden('Anda bukan admin platform.');
+    if (!ctx.mfaPassed) throw forbidden('Selesaikan verifikasi dua langkah terlebih dahulu.');
+    await this.enterPlatform(ctx);
+    return PLATFORM_HOME;
+  }
+
+  private async enterPlatform(ctx: UserCtx) {
+    await this.sessions.update(ctx.sessionId, { platformMode: true, companyId: null, activeRole: null, downloadUntil: null });
+    ctx.platformMode = true;
+    ctx.companyId = null;
+    ctx.role = null;
+    // Pengguna lama (sudah menyetujui syarat sebelumnya) dianggap menerima undangan saat pertama masuk mode platform.
+    const [u] = await this.db.select({ t: users.termsAcceptedAt }).from(users).where(eq(users.id, ctx.userId)).limit(1);
+    if (u?.t) {
+      await this.db
+        .update(platformAdmins)
+        .set({ acceptedAt: new Date() })
+        .where(and(eq(platformAdmins.userId, ctx.userId), isNull(platformAdmins.acceptedAt), isNull(platformAdmins.deactivatedAt)));
+    }
+    await this.audit.log(ctx, 'masuk_platform', { type: 'user', id: ctx.userId, companyId: null });
   }
 
   // ---------- Verifikasi dua langkah lewat email (kode 6 angka, perangkat baru) ----------
@@ -169,11 +253,11 @@ export class AuthService {
     await this.db.insert(mfaCodes).values({ userId: u.id, codeHash: this.codeHash(u.id, code), expiresAt: new Date(Date.now() + 10 * 60_000) });
     await this.mail.send({
       to: u.email,
-      subject: untuk === 'unduh' ? 'Kode untuk mengunduh data mentah ONA' : 'Kode verifikasi masuk ONA',
+      subject: untuk === 'unduh' ? 'Kode untuk mengunduh data mentah Capture Network' : 'Kode verifikasi masuk Capture Network',
       text:
         untuk === 'unduh'
           ? `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai, untuk mengunduh data mentah survei.\n\nBila Anda tidak sedang mengunduh data, jangan berikan kode ini kepada siapa pun dan segera ganti kata sandi Anda.`
-          : `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai.\n\nBila Anda tidak sedang masuk ke ONA, abaikan email ini dan segera ganti kata sandi Anda.`,
+          : `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai.\n\nBila Anda tidak sedang masuk ke Capture Network, abaikan email ini dan segera ganti kata sandi Anda.`,
     });
     if (config.devTools) this.devCodes.set(u.id, code);
     return { tujuan, jedaDetik: 60, devCode: config.devTools ? code : undefined };
@@ -218,6 +302,11 @@ export class AuthService {
       .where(eq(users.id, ctx.userId));
     // Undangan peran dianggap diterima saat pengguna pertama kali menyetujui syarat.
     await this.db.update(userRoles).set({ acceptedAt: new Date() }).where(and(eq(userRoles.userId, ctx.userId), isNull(userRoles.acceptedAt)));
+    await this.db
+      .update(platformAdmins)
+      .set({ acceptedAt: new Date() })
+      .where(and(eq(platformAdmins.userId, ctx.userId), isNull(platformAdmins.acceptedAt), isNull(platformAdmins.deactivatedAt)));
+    await this.terapkanPenggantian(ctx);
     await this.audit.log(ctx, 'setujui_syarat', { type: 'user', id: ctx.userId, new: { version: TERMS_VERSION } });
   }
 
@@ -243,7 +332,7 @@ export class AuthService {
     const link = `${config.appUrl}/atur-ulang-sandi?t=${raw}`;
     await this.mail.send({
       to: u.email,
-      subject: 'Atur ulang kata sandi ONA',
+      subject: 'Atur ulang kata sandi Capture Network',
       text: `Halo ${u.name},\n\nBuka tautan ini dalam 15 menit untuk membuat kata sandi baru:\n${link}\n\nBila Anda tidak memintanya, abaikan email ini.`,
     });
     await this.audit.log(null, 'minta_atur_ulang_sandi', { type: 'user', id: u.id, actorLabel: u.name });

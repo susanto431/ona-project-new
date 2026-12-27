@@ -235,6 +235,9 @@ export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: bool
     { userId: fajar.id, companyId: nusa.id, role: 'analyst', isPartner: true, expiresAt: new Date('2027-03-31T10:00:00Z'), acceptedAt: wibAt(prepDay, '08:00'), createdBy: sari.id },
     { userId: sari.id, companyId: nusa.id, role: 'company_admin', acceptedAt: wibAt(prepDay, '08:00') },
   ]);
+  // Admin platform contoh (tim HCC, MVP-D1/D2): wajib kode email saat masuk dari perangkat baru. Hanya data lokal.
+  const platformAdmin = await mkUser('admin.platform@hcc.co.id', 'Admin Platform Contoh');
+  await db.insert(s.platformAdmins).values({ userId: platformAdmin.id, invitedAt: wibAt(lockDay, '09:00'), acceptedAt: wibAt(lockDay, '10:00'), createdAt: wibAt(lockDay, '09:00') });
   const heads: [string, string, string, boolean][] = [
     ['SC-0101', 'budi@sinarcontoh.example', 'Budi Santoso', true],
     ['SC-0102', 'siti@sinarcontoh.example', 'Siti Rahmawati', true],
@@ -389,13 +392,14 @@ export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: bool
 
   // ---------- Berkas bantu lokal (gitignored) ----------
   const out = [
-    'AKUN DEMO LOKAL ONA (fiktif, hanya untuk komputer ini)',
+    'Akun demo lokal Capture Network (fiktif, hanya untuk komputer ini)',
     `Kata sandi semua pengguna platform: ${DEMO_PASSWORD}`,
     '',
     'Admin perusahaan PT Sinar Contoh (gelombang berjalan): rina@sinarcontoh.example',
     'Kepala divisi Operasional: budi@sinarcontoh.example',
     'Tim analis (verifikasi dua langkah, 2 perusahaan): fajar@mitra-analis.example',
     'Admin perusahaan PT Contoh Nusantara (gelombang draf, mulai dari unggah data): sari@contohnusantara.example',
+    'Admin platform HCC (verifikasi dua langkah, halaman /platform): admin.platform@hcc.co.id',
     '',
     'Tautan pribadi responden contoh:',
     ...links,
@@ -411,7 +415,7 @@ export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: bool
     fs.writeFileSync(path.join(dir, 'akun-demo.txt'), out);
   }
   if (!opts.quiet) console.log(out);
-  return { sinarId: sinar.id, nusaId: nusa.id, waveId: wave.id, draftWaveId: w2.id, empId };
+  return { sinarId: sinar.id, nusaId: nusa.id, waveId: wave.id, draftWaveId: w2.id, empId, platformAdminId: platformAdmin.id };
 }
 
 async function main() {

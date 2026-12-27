@@ -282,7 +282,7 @@ export class InvitationService {
       out.push({ name: r.e.name, code: r.e.code, div: r.div ?? '', username: r.a.username, pw });
     }
     const wb = new ExcelJS.Workbook();
-    wb.creator = 'ONA';
+    wb.creator = 'Capture Network';
     const ws = wb.addWorksheet('Akun responden');
     ws.columns = [
       { header: 'Nama', key: 'name', width: 28 },

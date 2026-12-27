@@ -68,24 +68,24 @@ const view = computed(() => {
   ];
 
   let eyebrow = `${todayLabel.value} · Persiapan langkah ${prepNow} dari 5`;
-  let title = `ONA ${year} · Persiapan survei`;
+  let title = `Survei jaringan kerja ${year} · Persiapan`;
   let status = '';
   let cta = { label: '', to: '' };
   if (st === 'running' && d.progress) {
     const p = d.progress;
     eyebrow = `${todayLabel.value} · Pengumpulan hari ke-${p.day} dari ${s?.days ?? '—'}`;
-    title = `ONA ${year} · Pengumpulan berjalan`;
+    title = `Survei jaringan kerja ${year} · Pengumpulan berjalan`;
     const left = p.daysLeft === 0 ? 'Ditutup hari ini.' : `Ditutup ${p.daysLeft} hari lagi.`;
     status = `${fmtNum(p.complete)} dari ${fmtNum(p.invited)} orang selesai. ${p.need > 0 ? `Perlu ${fmtNum(p.need)} orang lagi untuk batas minimal ${d.wave.thresholdTotal}%.` : `Batas minimal ${d.wave.thresholdTotal}% sudah tercapai.`} ${left}`;
     cta = { label: 'Pantau pengisian', to: '/admin/pemantauan' };
   } else if (st === 'closed') {
     eyebrow = `${todayLabel.value} · Pengumpulan ditutup`;
-    title = `ONA ${year} · Pengumpulan ditutup`;
+    title = `Survei jaringan kerja ${year} · Pengumpulan ditutup`;
     status = d.progress ? `${fmtNum(d.progress.complete)} dari ${fmtNum(d.progress.invited)} orang selesai. Tim analis menyiapkan hasil.` : 'Pengumpulan sudah ditutup.';
     cta = { label: 'Lihat pemantauan', to: '/admin/pemantauan' };
   } else if (st === 'scheduled') {
     eyebrow = `${todayLabel.value} · Terjadwal`;
-    title = `ONA ${year} · Survei terjadwal`;
+    title = `Survei jaringan kerja ${year} · Terjadwal`;
     status = s ? `Survei dibuka otomatis ${fmtYmd(s.startDate)}, ${hm(s.startTime)} WIB. ${d.summary.channels.account ? `Bagikan akses untuk ${d.summary.channels.account} pemegang akun sebelum tanggal itu.` : ''}` : '';
     cta = { label: 'Lihat akses responden', to: '/admin/tinjau' };
   } else if (!d.summary.employees) {

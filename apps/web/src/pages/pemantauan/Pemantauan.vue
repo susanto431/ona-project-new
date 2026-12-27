@@ -463,7 +463,7 @@ const grafikAria = computed(() => {
           </div>
           <p v-if="!rk.alasanTidakIkut.total" class="b2 muted m-0">Belum ada yang memilih tidak ikut.</p>
           <p v-else-if="rk.alasanTidakIkut.ditahan || !rk.alasanTidakIkut.perKategori" class="b2 m-0">
-            {{ rk.alasanTidakIkut.total }} orang memilih tidak ikut. Rincian alasan tampil bila minimal {{ rk.alasanTidakIkut.minimal }} orang, agar tidak bisa dikaitkan dengan nama di daftar.
+            {{ rk.alasanTidakIkut.total }} orang memilih tidak ikut. Rincian alasan tampil setelah pengumpulan ditutup, bila minimal {{ rk.alasanTidakIkut.minimal }} orang memilih tidak ikut, agar tidak bisa dikaitkan dengan nama di daftar.
           </p>
           <template v-else>
             <ul class="flex flex-col gap-1 m-0 p-0" style="list-style: none">

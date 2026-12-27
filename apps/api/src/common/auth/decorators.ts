@@ -6,6 +6,7 @@ export type Access =
   | { type: 'public' }
   | { type: 'user'; roles: Role[] | 'any'; needCompany: boolean; optional?: boolean }
   | { type: 'respondent' }
+  | { type: 'platform' }
   | { type: 'cron' };
 
 /** Tanpa masuk (halaman masuk, tautan pribadi, kesehatan). */
@@ -16,6 +17,11 @@ export const Roles = (...roles: Role[]) => SetMetadata(ACCESS_KEY, { type: 'user
 export const AnyUser = () => SetMetadata(ACCESS_KEY, { type: 'user', roles: 'any', needCompany: false } satisfies Access);
 /** Seperti AnyUser, tetapi tanpa sesi tetap lolos (ctx = undefined). Untuk /auth/me agar halaman masuk tidak memicu 401. */
 export const OptionalUser = () => SetMetadata(ACCESS_KEY, { type: 'user', roles: 'any', needCompany: false, optional: true } satisfies Access);
+/**
+ * Admin platform (tim HCC) dalam mode platform: baris platform_admins aktif (diperiksa ulang setiap permintaan),
+ * verifikasi dua langkah lolos, syarat disetujui, dan sesi sudah memilih "Admin platform". Tidak pernah membuka data perusahaan.
+ */
+export const PlatformOnly = () => SetMetadata(ACCESS_KEY, { type: 'platform' } satisfies Access);
 /** Responden dengan sesi dari tautan pribadi atau akun responden. */
 export const RespondentOnly = () => SetMetadata(ACCESS_KEY, { type: 'respondent' } satisfies Access);
 /** Dipanggil Vercel Cron dengan header Authorization: Bearer CRON_SECRET. */
