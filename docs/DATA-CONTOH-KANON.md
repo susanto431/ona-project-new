@@ -56,6 +56,8 @@ Jaringan dan kode item:
 "Nama dan pilihan Anda hanya dibuka oleh tim analis dan HR manager untuk keperluan analisis. Atasan, kepala unit, dan admin tidak melihat jawaban Anda. Admin hanya melihat apakah Anda sudah selesai mengisi. Kepala unit hanya melihat persentase pengisian unitnya, tanpa nama."
 "Tim analis" = analis ONA yang ditunjuk perusahaan (bisa dari dalam perusahaan atau mitra).
 
+**Lembar v1.3 (28 Des 2026):** isi sama dengan v1.2, hanya istilah "data/jawaban bernama" diganti "data/jawaban dengan identitas peserta" di semua layar, email, dan lembar (keputusan Kartika, komentar MVP-E10).
+
 **Sejak 27 Des 2026 (lembar v1.2):** daftar peran yang disebut mengikuti pengaturan akses tiap perusahaan: tim analis selalu; "HR manager" hanya bila perusahaan itu punya HR manager aktif. PT Sinar Contoh belum punya HR manager, jadi responden Sinar melihat "tim analis" saja. Undangan dan pengingat tidak menyebut peran: "Ini bukan penilaian kinerja. Atasan, kepala unit, dan admin tidak melihat jawaban Anda."
 
 ## 6. Tokoh (ID, posisi, divisi / departemen, cabang, cara masuk, status 12 Jan)
@@ -93,7 +95,7 @@ Jaringan dan kode item:
 
 ## 7. Aturan peran yang ditegaskan peninjau
 
-- Verifikasi dua langkah HANYA untuk peran yang membuka data bernama (tim analis, HR manager). Admin dan kepala unit tidak.
+- Verifikasi dua langkah HANYA untuk peran yang membuka data dengan identitas peserta (tim analis, HR manager). Admin dan kepala unit tidak.
 - Bentuknya (keputusan 27 Des 2026, komentar MVP-00): kode 6 angka lewat email, hanya saat masuk dari perangkat baru; berlaku 10 menit, sekali pakai; jeda kirim ulang 60 detik; 5 kode salah → kunci 15 menit. "Ingat perangkat ini" (bawaan dicentang) = 30 hari; dicabut saat ganti/atur ulang kata sandi. Aplikasi authenticator = Gelombang 2.
 - Kepala unit: angka unit diperbarui **sekali sehari pukul 18.00** (menampilkan data sampai kemarin), hanya % selesai unit dan progres harian unit, TANPA rincian departemen, TANPA hitungan "sebagian", TANPA selisih harian per orang. Kepala unit juga responden: tampilkan "Pengisian Anda" + tombol isi lewat tautan pribadi.
 - Aksi yang tidak bisa dibatalkan (Tutup pengumpulan, Batalkan jadwal, Kunci kuesioner) selalu dengan modal konfirmasi akhir yang menyebut dampaknya.
@@ -138,7 +140,7 @@ Jaringan dan kode item:
 11. **Dikeluarkan (A2/A4)**: alasan dipilih dari daftar (Cuti panjang, Proses keluar, Baru bergabung < 3 bulan, Lainnya). Bantuan: "Jangan tulis alasan kesehatan." Laporan nanti hanya memuat jumlah per alasan; nama hanya untuk tim analis.
 12. **C2 isi pesan**: templat tetap (tautan pribadi + kalimat privasi ringkas) ditambah "Catatan admin (opsional)" teks polos maks. 300 karakter, tautan tidak diizinkan.
 13. **"Keluar dari perangkat ini"** di B4 dan di menu B3 (untuk ponsel/PC bersama).
-14. **A6**: peringatan bila satu orang diberi peran HR manager dan Kepala unit sekaligus ("Kepala unit ini akan bisa melihat jawaban bernama. Lanjutkan?").
+14. **A6**: peringatan bila satu orang diberi peran HR manager dan Kepala unit sekaligus ("Kepala unit ini akan bisa melihat jawaban dengan identitas peserta. Lanjutkan?").
 15. **Re-auth**: unduh daftar akun dan atur ulang kata sandi meminta kata sandi admin lagi. Verifikasi dua langkah admin = Gelombang 2 (catat sebagai risiko).
 
 ## 10. Keputusan Mandor dari Pemeriksa desain

@@ -99,8 +99,8 @@ async function confirmDeact() {
 
 // ---------- Undang ----------
 const ROLES: { key: Role; label: string; desc: string }[] = [
-  { key: 'analyst', label: 'Tim analis', desc: 'Menyusun kuesioner dan membaca jawaban bernama.' },
-  { key: 'hr_manager', label: 'HR manager', desc: 'Membaca jawaban bernama dan hasil analisis. Maks. 2 orang.' },
+  { key: 'analyst', label: 'Tim analis', desc: 'Menyusun kuesioner dan membaca jawaban dengan identitas peserta.' },
+  { key: 'hr_manager', label: 'HR manager', desc: 'Membaca jawaban dengan identitas peserta dan hasil analisis. Maks. 2 orang.' },
   { key: 'company_admin', label: 'Admin perusahaan', desc: 'Mengelola data pegawai, jadwal, dan pemantauan. Tidak melihat jawaban.' },
   { key: 'unit_head', label: 'Kepala unit', desc: 'Melihat persentase pengisian unitnya, tanpa nama.' },
 ];
@@ -283,8 +283,8 @@ const today = new Date().toISOString().slice(0, 10);
               <tbody>
                 <tr><td class="b2s">Admin perusahaan</td><td class="b2">Data pegawai, jadwal, dan siapa yang sudah selesai. Tidak melihat jawaban.</td><td class="b2">Tidak wajib</td><td class="b2">Tanpa batas</td></tr>
                 <tr><td class="b2s">Kepala unit</td><td class="b2">Persentase pengisian unitnya, tanpa nama. Diperbarui setiap hari pukul 18.00.</td><td class="b2">Tidak wajib</td><td class="b2">1 per unit</td></tr>
-                <tr><td class="b2s">Tim analis</td><td class="b2">Jawaban bernama untuk analisis. Mitra memakai tanggal akses berakhir.</td><td class="b2">Wajib, kode lewat email</td><td class="b2">Tanpa batas</td></tr>
-                <tr><td class="b2s">HR manager</td><td class="b2">Jawaban bernama dan hasil analisis. Bila ditambahkan sesudah survei dibuka, hanya melihat peserta yang menyetujui lewat email atau Data saya.</td><td class="b2">Wajib, kode lewat email</td><td class="b2 tnum">Maks. 2 orang</td></tr>
+                <tr><td class="b2s">Tim analis</td><td class="b2">Jawaban dengan identitas peserta untuk analisis. Mitra memakai tanggal akses berakhir.</td><td class="b2">Wajib, kode lewat email</td><td class="b2">Tanpa batas</td></tr>
+                <tr><td class="b2s">HR manager</td><td class="b2">Jawaban dengan identitas peserta dan hasil analisis. Bila ditambahkan sesudah survei dibuka, hanya melihat peserta yang menyetujui lewat email atau Data saya.</td><td class="b2">Wajib, kode lewat email</td><td class="b2 tnum">Maks. 2 orang</td></tr>
               </tbody>
             </table>
           </div>
@@ -356,14 +356,14 @@ const today = new Date().toISOString().slice(0, 10);
         </div>
       </div>
       <div v-if="inv.role === 'analyst' || inv.role === 'hr_manager'" class="b3 muted flex items-center gap-2">
-        <i class="ri-shield-keyhole-line" style="font-size: 16px" aria-hidden="true"></i>Peran ini membuka jawaban bernama, jadi saat masuk dari perangkat baru wajib memasukkan kode dari email.
+        <i class="ri-shield-keyhole-line" style="font-size: 16px" aria-hidden="true"></i>Peran ini membuka jawaban dengan identitas peserta, jadi saat masuk dari perangkat baru wajib memasukkan kode dari email.
       </div>
       <div v-if="dual" id="f-ack" class="section flex flex-col gap-2" role="alert" style="background: var(--status-warn-bg); border-color: var(--status-warn-line)">
         <div class="flex items-start gap-2">
           <i class="ri-alert-line" style="font-size: 20px; color: var(--status-warn-text)" aria-hidden="true"></i>
           <span class="b2">
-            <span class="b2s">Kepala unit ini akan bisa melihat jawaban bernama. Lanjutkan?</span><br />
-            {{ dual.name }} adalah {{ data?.unitHeadTitle }}{{ dual.unit ? ` ${dual.unit}` : '' }}. Sebagai HR manager, ia bisa membaca jawaban bernama, termasuk dari anggota unitnya sendiri.
+            <span class="b2s">Kepala unit ini akan bisa melihat jawaban dengan identitas peserta. Lanjutkan?</span><br />
+            {{ dual.name }} adalah {{ data?.unitHeadTitle }}{{ dual.unit ? ` ${dual.unit}` : '' }}. Sebagai HR manager, ia bisa membaca jawaban dengan identitas peserta, termasuk dari anggota unitnya sendiri.
           </span>
         </div>
         <label class="b2 flex items-center gap-2" style="min-height: 44px"><input v-model="inv.ack" class="check" type="checkbox" />Saya paham dan tetap memberi peran ini</label>

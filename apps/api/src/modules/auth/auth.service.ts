@@ -104,7 +104,7 @@ export class AuthService {
     return !!pa;
   }
 
-  /** Verifikasi dua langkah wajib untuk peran berdata bernama dan untuk admin platform. */
+  /** Verifikasi dua langkah wajib untuk peran yang membuka data dengan identitas peserta dan untuk admin platform. */
   needsMfa(choices: Choice[], platform = false) {
     return platform || choices.some((c) => MFA_ROLES.includes(c.role));
   }

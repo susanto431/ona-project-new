@@ -69,7 +69,7 @@ export class AuthController {
       await this.sessions.revoke(sid);
       throw badRequest('no_role', 'Akun Anda belum punya peran aktif. Hubungi admin perusahaan.');
     }
-    // Tanpa peran berdata bernama, atau perangkat ini sudah diingat (30 hari) → verifikasi dua langkah tidak diminta.
+    // Tanpa peran yang membuka data dengan identitas peserta, atau perangkat ini sudah diingat (30 hari) → verifikasi dua langkah tidak diminta.
     const cookies = (req as Request & { cookies?: Record<string, string> }).cookies ?? {};
     if (!this.auth.needsMfa(ch, platform) || (await this.sessions.isTrustedDevice(cookies[DEVICE_COOKIE], u.id))) {
       await this.sessions.update(sid, { mfaPassed: true });

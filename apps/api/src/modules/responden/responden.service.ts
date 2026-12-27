@@ -178,7 +178,7 @@ export class RespondenService {
   }
 
   /** Kontak admin untuk ditampilkan ke responden (nama + departemen, tanpa email). */
-  /** Pengaturan akses perusahaan: apakah ada HR manager aktif (yang boleh membuka data bernama). */
+  /** Pengaturan akses perusahaan: apakah ada HR manager aktif (yang boleh membuka data dengan identitas peserta). */
   private async hasHrManager(companyId: string) {
     const [x] = await this.db
       .select({ id: userRoles.id })

@@ -118,7 +118,7 @@ export class PenggunaService {
       `Halo ${user.name},`,
       `${ctx.userName} mengundang Anda ke Capture Network (analisis jaringan organisasi) untuk ${company.name} sebagai ${label}.`,
       `${how}\n${link}`,
-      role === 'analyst' || role === 'hr_manager' ? 'Peran ini membuka jawaban bernama, jadi saat masuk dari perangkat baru Anda diminta memasukkan kode 6 angka yang kami kirim ke email ini.' : '',
+      role === 'analyst' || role === 'hr_manager' ? 'Peran ini membuka jawaban dengan identitas peserta, jadi saat masuk dari perangkat baru Anda diminta memasukkan kode 6 angka yang kami kirim ke email ini.' : '',
       aksesTerbatas
         ? 'Catatan: survei sudah berjalan saat peran Anda ditambahkan. Peserta yang sudah mengisi diminta persetujuan lebih dulu. Data peserta yang belum atau tidak menyetujui tidak terlihat oleh Anda, jadi sebagian data akan tersembunyi.'
         : '',
@@ -176,7 +176,7 @@ export class PenggunaService {
       if ((dualHead || dualHr) && !input.confirmDual) {
         let unit = unitName;
         if (dualHead?.unitId) unit = (await this.db.select({ n: units.name }).from(units).where(eq(units.id, dualHead.unitId)).limit(1))[0]?.n ?? null;
-        throw conflict('dual_role', 'Kepala unit ini akan bisa melihat jawaban bernama. Lanjutkan?', { name: existing.name, unit });
+        throw conflict('dual_role', 'Kepala unit ini akan bisa melihat jawaban dengan identitas peserta. Lanjutkan?', { name: existing.name, unit });
       }
     }
     if (!existing && input.role === 'hr_manager') {
@@ -187,7 +187,7 @@ export class PenggunaService {
         .innerJoin(employees, eq(employees.id, units.headEmployeeId))
         .where(and(eq(units.companyId, companyId), eq(employees.email, email)))
         .limit(1);
-      if (h && !input.confirmDual) throw conflict('dual_role', 'Kepala unit ini akan bisa melihat jawaban bernama. Lanjutkan?', { name: input.name, unit: h.unit });
+      if (h && !input.confirmDual) throw conflict('dual_role', 'Kepala unit ini akan bisa melihat jawaban dengan identitas peserta. Lanjutkan?', { name: input.name, unit: h.unit });
     }
     // US-64: dihitung SEBELUM peran baru disimpan.
     const wave = input.role === 'hr_manager' ? await this.waves.current(companyId).catch(() => null) : null;
