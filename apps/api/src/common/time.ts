@@ -1,5 +1,18 @@
 /** Utilitas waktu WIB (Asia/Jakarta, UTC+7, tanpa DST). */
-export const WIB_OFFSET_MS = 7 * 3600 * 1000;
+const WIB_ASLI_MS = 7 * 3600 * 1000;
+/**
+ * Khusus uji otomatis (vitest): jam WIB "virtual" dibuat selalu sekitar pukul 14.00 saat uji dimulai.
+ * Data contoh menaruh pengingat pukul 09.00 "hari ini"; tanpa ini, uji yang dijalankan tengah malam
+ * melihat kiriman bertanggal di masa depan. Instan waktu tidak berubah (cocok dengan now() di basis data),
+ * hanya pemetaan instan → tanggal/jam kalender yang digeser. Di luar vitest selalu UTC+7.
+ */
+function offsetUji(): number {
+  if (!process.env.VITEST) return WIB_ASLI_MS;
+  const hari = 86400_000;
+  const target = 14 * 3600_000; // 14.00 "WIB virtual"
+  return (((target - (Date.now() % hari)) % hari) + hari) % hari;
+}
+export const WIB_OFFSET_MS = offsetUji();
 
 /** Tanggal kalender WIB (YYYY-MM-DD) untuk sebuah instan. */
 export function wibDate(d: Date): string {

@@ -3,6 +3,7 @@ import { and, eq, gte, sql } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 import { testApp, type TestApp } from './helpers';
 import { adaTautan } from '../src/modules/pemantauan/hitung';
+import { wibAt, wibDate } from '../src/common/time';
 import { accessTokens, auditLogs, declineReasons, dispatches, picks, employees, outbox, respondentAccounts, respondents, units, waves } from '../src/db/schema';
 
 const CRON = 'Bearer dev-cron';
@@ -159,8 +160,9 @@ describe('pemantauan C1–C3 (admin)', () => {
     const before = await outboxCount(t);
     const r = await rina.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'divisi', divisiId: ops.id, catatan: 'Terima kasih untuk yang sudah mengisi.' }).expect(200);
     expect(r.body.jumlah).toBe(13);
-    expect(r.body.email + r.body.whatsapp + r.body.akun.length).toBe(13);
-    expect(r.body.whatsapp).toBeGreaterThan(0);
+    // Hari kerja: yang sudah diingatkan lewat WhatsApp hari ini tidak diantrekan ulang (kanon), di akhir pekan semua diantrekan.
+    expect(r.body.email + r.body.whatsapp + r.body.whatsappSudahHariIni + r.body.akun.length).toBe(13);
+    expect(r.body.whatsapp + r.body.whatsappSudahHariIni).toBeGreaterThan(0);
     expect(await outboxCount(t)).toBe(before + r.body.email);
     const [mail] = await t.db.select().from(outbox).orderBy(sql`${outbox.createdAt} desc`).limit(1);
     expect(mail.text).toContain('Catatan dari admin: Terima kasih');
@@ -172,9 +174,14 @@ describe('pemantauan C1–C3 (admin)', () => {
     const sel = await rina.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'terpilih', respondentIds: [rudi, andi, yusuf] }).expect(200);
     expect(sel.body.jumlah).toBe(2);
     expect(sel.body.akun).toEqual([{ id: rudi, nama: 'Rudi Hartono', username: 'rudi.hartono' }]);
-    expect(sel.body.whatsapp).toBe(1);
+    expect(sel.body.whatsapp + sel.body.whatsappSudahHariIni).toBe(1);
 
-    // Antrean WA: ada yang belum dikirim, nomor disamarkan, tautan wa.me tersedia; tandai terkirim
+    // Antrean WA: ada yang belum dikirim, nomor disamarkan, tautan wa.me tersedia; tandai terkirim.
+    // Di hari kerja Yusuf sudah ditandai hari ini dari data contoh, jadi buka lagi antreannya dulu.
+    if (sel.body.whatsappSudahHariIni) {
+      await t.db.update(dispatches).set({ status: 'queued', sentAt: null, actorUserId: null })
+        .where(and(eq(dispatches.respondentId, yusuf), eq(dispatches.kind, 'reminder'), eq(dispatches.status, 'marked_sent'), gte(dispatches.sentAt, wibAt(wibDate(new Date()), '00:00'))));
+    }
     const q = await rina.get('/api/admin/pemantauan/antrean-wa').expect(200);
     const row = q.body.baris.find((b: { respondentId: string }) => b.respondentId === yusuf);
     expect(row.status).toBe('queued');
