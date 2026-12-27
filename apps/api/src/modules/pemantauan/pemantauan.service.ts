@@ -4,6 +4,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, ne, or, sql, type SQL } from 
 import { alias } from 'drizzle-orm/pg-core';
 import { DB, type Db } from '../../common/db.module';
 import {
+  declineReasons,
   auditLogs,
   dispatches,
   employees,
@@ -321,7 +322,26 @@ export class PemantauanService {
       perluDicek: cek.map((c) => ({ id: c.id, nama: c.nama, kali: c.kali, sejak: c.sejak ? new Date(c.sejak) : null })),
       pesanUmum: this.pesanUmum(company, w.endsAt, ctx.userName),
       analis: (await this.analysts(companyId)).map((x) => x.name),
+      alasanTidakIkut: ctx.role === 'analyst' ? await this.alasanTidakIkut(companyId, w.id) : null,
     };
+  }
+
+  /**
+   * US-62: hanya tim analis membaca alasan tidak ikut, tanpa nama dan tanpa urutan waktu
+   * (diurutkan per kategori lalu isi, agar tidak bisa dicocokkan dengan riwayat). Admin hanya melihat jumlah.
+   */
+  private async alasanTidakIkut(companyId: string, waveId: string) {
+    const rows = await this.db
+      .select({ kategori: declineReasons.category, isi: declineReasons.reason })
+      .from(declineReasons)
+      .where(and(eq(declineReasons.companyId, companyId), eq(declineReasons.waveId, waveId)));
+    const URUT = ['masa_kerja_singkat', 'cuti_panjang', 'lainnya'];
+    const perKategori = Object.fromEntries(URUT.map((k) => [k, rows.filter((r) => r.kategori === k).length])) as Record<'masa_kerja_singkat' | 'cuti_panjang' | 'lainnya', number>;
+    const isian = rows
+      .filter((r) => r.isi)
+      .map((r) => ({ kategori: r.kategori as 'masa_kerja_singkat' | 'lainnya', isi: r.isi! }))
+      .sort((a, b) => URUT.indexOf(a.kategori) - URUT.indexOf(b.kategori) || a.isi.localeCompare(b.isi, 'id'));
+    return { total: rows.length, perKategori, isian };
   }
 
   /** Pratinjau teks email & WhatsApp yang benar-benar dikirim (sumber: NotifyService). Tautan disamarkan. */

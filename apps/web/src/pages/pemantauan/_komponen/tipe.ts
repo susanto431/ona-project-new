@@ -58,6 +58,12 @@ export type Ringkasan = {
   perluDicek: { id: string; nama: string; kali: number; sejak: string | null }[];
   pesanUmum: string;
   analis: string[];
+  /** Hanya untuk tim analis (US-62); admin menerima null. Tanpa nama dan tanpa urutan waktu. */
+  alasanTidakIkut: {
+    total: number;
+    perKategori: { masa_kerja_singkat: number; cuti_panjang: number; lainnya: number };
+    isian: { kategori: 'masa_kerja_singkat' | 'lainnya'; isi: string }[];
+  } | null;
 };
 
 export type BarisOrang = {

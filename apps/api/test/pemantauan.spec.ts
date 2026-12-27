@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, gte, sql } from 'drizzle-orm';
 import { testApp, type TestApp } from './helpers';
 import { adaTautan } from '../src/modules/pemantauan/hitung';
-import { accessTokens, auditLogs, dispatches, employees, outbox, respondentAccounts, respondents, units, waves } from '../src/db/schema';
+import { accessTokens, auditLogs, declineReasons, dispatches, employees, outbox, respondentAccounts, respondents, units, waves } from '../src/db/schema';
 
 const CRON = 'Bearer dev-cron';
 
@@ -296,6 +296,21 @@ describe('pemantauan C1–C3 (admin)', () => {
     const dedi = await rid(t, 'SC-0217');
     await a.get(`/api/admin/pemantauan/orang/${dedi}`).expect(403);
     await a.get('/api/admin/pemantauan/antrean-wa').expect(403);
+    // US-62: tim analis membaca alasan tidak ikut tanpa nama; admin tidak
+    const [w] = await t.db.select().from(waves).where(eq(waves.companyId, t.ids.sinarId));
+    await t.db.insert(declineReasons).values([
+      { companyId: t.ids.sinarId, waveId: w.id, category: 'lainnya', reason: 'Sedang tugas lapangan' },
+      { companyId: t.ids.sinarId, waveId: w.id, category: 'cuti_panjang', reason: null },
+      { companyId: t.ids.sinarId, waveId: w.id, category: 'masa_kerja_singkat', reason: '2 minggu' },
+    ]);
+    const r2 = await a.get('/api/admin/pemantauan/ringkasan').expect(200);
+    expect(r2.body.alasanTidakIkut.total).toBeGreaterThanOrEqual(3);
+    expect(r2.body.alasanTidakIkut.perKategori.cuti_panjang).toBeGreaterThanOrEqual(1);
+    const isian = r2.body.alasanTidakIkut.isian;
+    expect(isian.findIndex((x: { isi: string }) => x.isi === '2 minggu')).toBeLessThan(isian.findIndex((x: { isi: string }) => x.isi === 'Sedang tugas lapangan'));
+    expect(JSON.stringify(r2.body.alasanTidakIkut)).not.toMatch(/respondent|employee|nama|createdAt/);
+    const adm = await t.login('rina@sinarcontoh.example');
+    expect((await adm.get('/api/admin/pemantauan/ringkasan').expect(200)).body.alasanTidakIkut).toBeNull();
   });
 });
 

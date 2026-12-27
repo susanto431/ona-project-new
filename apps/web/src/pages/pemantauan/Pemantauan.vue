@@ -449,6 +449,30 @@ const grafikAria = computed(() => {
             Baik bila mencapai ambang, perlu perhatian bila kurang hingga 20 poin, alert bila kurang lebih dari 20 poin. Ambang {{ rk.ambang.total }}% total dan {{ rk.ambang.unit }}% per divisi.
           </p>
         </div>
+        <div v-if="rk.alasanTidakIkut" class="card flex flex-col gap-3" role="region" aria-labelledby="judul-alasan">
+          <div class="flex flex-col gap-1">
+            <h3 id="judul-alasan" class="h3">Alasan tidak ikut</h3>
+            <p class="b3 muted m-0 flex items-center gap-1">
+              <i class="ri-lock-line" aria-hidden="true" style="font-size: 16px"></i>Hanya untuk tim analis. Tanpa nama dan tanpa waktu; admin hanya melihat jumlahnya. Di laporan, rangkum dan parafrasekan.
+            </p>
+          </div>
+          <p v-if="!rk.alasanTidakIkut.total" class="b2 muted m-0">Belum ada yang memilih tidak ikut.</p>
+          <template v-else>
+            <ul class="flex flex-col gap-1 m-0 p-0" style="list-style: none">
+              <li class="b2 tnum">Masa kerja terlalu singkat: {{ rk.alasanTidakIkut.perKategori.masa_kerja_singkat }} orang</li>
+              <li class="b2 tnum">Sedang cuti panjang dalam 6 bulan terakhir: {{ rk.alasanTidakIkut.perKategori.cuti_panjang }} orang</li>
+              <li class="b2 tnum">Lainnya: {{ rk.alasanTidakIkut.perKategori.lainnya }} orang</li>
+            </ul>
+            <details v-if="rk.alasanTidakIkut.isian.length" class="section">
+              <summary class="b2s" style="cursor: pointer; min-height: 32px">Isian responden ({{ rk.alasanTidakIkut.isian.length }})</summary>
+              <ul class="flex flex-col gap-2 m-0" style="padding: 8px 0 0 20px">
+                <li v-for="(a, i) in rk.alasanTidakIkut.isian" :key="i" class="b2">
+                  <span class="b3 muted">{{ a.kategori === 'masa_kerja_singkat' ? 'Masa kerja' : 'Lainnya' }}:</span> {{ a.isi }}
+                </li>
+              </ul>
+            </details>
+          </template>
+        </div>
       </section>
 
       <!-- 3. Per orang -->
