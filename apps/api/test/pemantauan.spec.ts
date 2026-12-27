@@ -285,8 +285,8 @@ describe('pemantauan C1–C3 (admin)', () => {
   it('analis boleh melihat ringkasan tanpa aksi kirim', async () => {
     const a = t.agent();
     await a.post('/api/auth/login').send({ email: 'fajar@mitra-analis.example', password: 'OnaDemo2026' }).expect(200);
-    const setup = await a.post('/api/auth/mfa/setup').expect(200);
-    await a.post('/api/auth/mfa/verify').send({ code: setup.body.devCode }).expect(200);
+    const kirim = await a.post('/api/auth/mfa/kirim').expect(200);
+    await a.post('/api/auth/mfa/verify').send({ code: kirim.body.devCode }).expect(200);
     await a.post('/api/auth/terms').send({ terms: true, dataProcessing: true }).expect(200);
     await a.post('/api/auth/select').send({ companyId: t.ids.sinarId, role: 'analyst' }).expect(200);
     const r = await a.get('/api/admin/pemantauan/ringkasan').expect(200);

@@ -27,7 +27,7 @@ Kata sandi semua akun contoh: `OnaDemo2026`.
 | Tim analis (mitra) | fajar@mitra-analis.example | Verifikasi dua langkah, pilih perusahaan, kunci kuesioner, pemantauan (baca saja) |
 
 Responden contoh (tautan pribadi dan akun username) ada di `.data/akun-demo.txt`, mis. Dedi (belum mulai, WhatsApp), Hendra (sebagian), Andi (sudah selesai).
-Saat lokal, kode verifikasi dua langkah ditampilkan di layar ("Kode uji lokal"), jadi tidak perlu aplikasi authenticator. Matikan dengan `ONA_DEV_TOOLS=0`; di produksi selalu mati.
+Verifikasi dua langkah (tim analis & manajer HR): kode 6 angka dikirim ke email saat masuk dari perangkat baru, berlaku 10 menit; centang "Ingat perangkat ini" agar 30 hari tidak diminta lagi. Saat lokal, kode juga ditampilkan di layar ("Kode uji lokal") dan ada di `/dev/kotak-surat`. Matikan dengan `ONA_DEV_TOOLS=0`; di produksi selalu mati.
 HR manager (bisa diundang di Pengguna & peran) sementara diarahkan ke Pemantauan (baca saja); berandanya sendiri di luar MVP.
 
 Email tidak benar-benar dikirim saat lokal. Semua email tercatat di **http://localhost:5173/dev/kotak-surat**.

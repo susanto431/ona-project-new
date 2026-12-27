@@ -263,8 +263,8 @@ const today = new Date().toISOString().slice(0, 10);
               <tbody>
                 <tr><td class="b2s">Admin perusahaan</td><td class="b2">Data pegawai, jadwal, dan siapa yang sudah selesai. Tidak melihat jawaban.</td><td class="b2">Tidak wajib</td><td class="b2">Tanpa batas</td></tr>
                 <tr><td class="b2s">Kepala unit</td><td class="b2">Persentase pengisian unitnya, tanpa nama. Diperbarui setiap hari pukul 18.00.</td><td class="b2">Tidak wajib</td><td class="b2">1 per unit</td></tr>
-                <tr><td class="b2s">Tim analis</td><td class="b2">Jawaban bernama untuk analisis. Mitra memakai tanggal akses berakhir.</td><td class="b2">Wajib</td><td class="b2">Tanpa batas</td></tr>
-                <tr><td class="b2s">HR manager</td><td class="b2">Jawaban bernama dan hasil analisis.</td><td class="b2">Wajib</td><td class="b2 tnum">Maks. 2 orang</td></tr>
+                <tr><td class="b2s">Tim analis</td><td class="b2">Jawaban bernama untuk analisis. Mitra memakai tanggal akses berakhir.</td><td class="b2">Wajib, kode lewat email</td><td class="b2">Tanpa batas</td></tr>
+                <tr><td class="b2s">HR manager</td><td class="b2">Jawaban bernama dan hasil analisis.</td><td class="b2">Wajib, kode lewat email</td><td class="b2 tnum">Maks. 2 orang</td></tr>
               </tbody>
             </table>
           </div>
@@ -321,7 +321,7 @@ const today = new Date().toISOString().slice(0, 10);
         <div v-else class="help">Biasanya tidak perlu: kepala unit masuk otomatis dari Data pegawai. Email harus sama dengan di Data pegawai.</div>
       </div>
       <div v-if="inv.role === 'analyst' || inv.role === 'hr_manager'" class="b3 muted flex items-center gap-2">
-        <i class="ri-shield-keyhole-line" style="font-size: 16px" aria-hidden="true"></i>Peran ini membuka jawaban bernama, jadi wajib verifikasi dua langkah saat pertama masuk.
+        <i class="ri-shield-keyhole-line" style="font-size: 16px" aria-hidden="true"></i>Peran ini membuka jawaban bernama, jadi saat masuk dari perangkat baru wajib memasukkan kode dari email.
       </div>
       <div v-if="dual" id="f-ack" class="section flex flex-col gap-2" role="alert" style="background: var(--status-warn-bg); border-color: var(--status-warn-line)">
         <div class="flex items-start gap-2">

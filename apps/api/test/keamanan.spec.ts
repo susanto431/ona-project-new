@@ -8,7 +8,6 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import request from 'supertest';
 import { and, eq, like, sql } from 'drizzle-orm';
-import { authenticator } from 'otplib';
 import { issueTokenFor, testApp, type TestApp } from './helpers';
 import {
   answerItems,
@@ -98,6 +97,13 @@ function assertNoAnswerData(body: unknown, label: string) {
   // Status per butir
   expect(JSON.stringify(body), label).not.toMatch(/"(unanswered|picked)"/);
 }
+
+/** Kode verifikasi dua langkah terakhir yang dikirim ke email (dibaca dari kotak keluar). */
+const kodeEmail = async (t: TestApp, to: string) => {
+  const rows = (await t.db.select().from(outbox)).filter((m) => m.to === to && /Kode verifikasi Anda: \d{6}/.test(m.text ?? ''));
+  rows.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  return /Kode verifikasi Anda: (\d{6})/.exec(rows[rows.length - 1].text ?? '')![1];
+};
 
 const outboxSince = async (t: TestApp, since: Date) =>
   (await t.db.select().from(outbox)).filter((m) => m.createdAt >= since);
@@ -494,9 +500,8 @@ describe('F. admin/analis/kepala unit tidak menerima isi jawaban atau siapa yang
 
   it('analis (dengan 2FA) juga tidak menerima isi jawaban di pemantauan', async () => {
     const a = await login(t, FAJAR);
-    await a.post('/api/auth/mfa/setup').expect(200);
-    const [u] = await t.db.select().from(users).where(eq(users.email, FAJAR));
-    await a.post('/api/auth/mfa/verify').send({ code: authenticator.generate(u.totpSecret!) }).expect(200);
+    await a.post('/api/auth/mfa/kirim').expect(200);
+    await a.post('/api/auth/mfa/verify').send({ code: await kodeEmail(t, FAJAR) }).expect(200);
     await a.post('/api/auth/terms').send({ terms: true, dataProcessing: true }).expect(200);
     await a.post('/api/auth/select').send({ companyId: t.ids.sinarId, role: 'analyst' }).expect(200);
     for (const u2 of ['/api/admin/pemantauan/ringkasan', '/api/admin/pemantauan/orang']) {
@@ -592,14 +597,15 @@ describe('H. enumerasi akun dan batas laju', () => {
   it('verifikasi dua langkah: 5 kode salah → kode ke-6 (walau benar) 429', async () => {
     await t.db.delete(rateLimits);
     const a = await t.login(FAJAR);
-    await a.post('/api/auth/mfa/setup').expect(200);
-    const [u] = await t.db.select().from(users).where(eq(users.email, FAJAR));
-    for (let i = 0; i < 5; i++) await a.post('/api/auth/mfa/verify').send({ code: '000000' }).expect(400);
-    await a.post('/api/auth/mfa/verify').send({ code: authenticator.generate(u.totpSecret!) }).expect(429);
+    await a.post('/api/auth/mfa/kirim').expect(200);
+    const benar = await kodeEmail(t, FAJAR);
+    const salah = benar === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) await a.post('/api/auth/mfa/verify').send({ code: salah }).expect(400);
+    await a.post('/api/auth/mfa/verify').send({ code: benar }).expect(429);
     // Sesi baru tidak mereset hitungan
     await t.db.delete(rateLimits).where(like(rateLimits.key, 'login:%'));
     const b = await t.login(FAJAR);
-    await b.post('/api/auth/mfa/verify').send({ code: authenticator.generate(u.totpSecret!) }).expect(429);
+    await b.post('/api/auth/mfa/verify').send({ code: benar }).expect(429);
     const me = await b.get('/api/auth/me').expect(200);
     expect(me.body.mfa.passed).toBe(false);
   });
@@ -839,7 +845,7 @@ describe('N. /api/dev/* dan kode 2FA bantu mati bila devTools nonaktif (ONA_DEV_
     await rina.get('/api/admin/pemantauan/dev').expect(404);
     await rina.post('/api/admin/pemantauan/dev/jalankan-cron').send({ jenis: 'pengingat' }).expect(404);
     const f = await login(t, FAJAR);
-    const s = await f.post('/api/auth/mfa/setup').expect(200);
+    const s = await f.post('/api/auth/mfa/kirim').expect(200);
     expect(s.body.devCode).toBeUndefined();
   });
 

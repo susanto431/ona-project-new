@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AuthService } from './auth.service';
 import { AnyUser, CurrentCtx, OptionalUser, Public } from '../../common/auth/decorators';
 import type { Role, UserCtx } from '../../common/auth/context';
-import { SessionService, USER_COOKIE } from '../../common/auth/session.service';
+import { DEVICE_COOKIE, SessionService, USER_COOKIE } from '../../common/auth/session.service';
 import { ZodPipe } from '../../common/zod.pipe';
 import { AuditService } from '../../common/audit.service';
 import { badRequest } from '../../common/errors';
@@ -13,7 +13,10 @@ const LoginDto = z.object({
   email: z.string().trim().min(1, 'Isi email atau username.').max(200, 'Maksimal 200 karakter.'),
   password: z.string().min(1, 'Isi kata sandi.').max(200, 'Maksimal 200 karakter.'),
 });
-const CodeDto = z.object({ code: z.string().trim().min(6, 'Isi 6 angka dari aplikasi pembuat kode.') });
+const CodeDto = z.object({
+  code: z.string().trim().min(6, 'Isi 6 angka dari email.').max(20),
+  ingat: z.boolean().default(false),
+});
 const SelectDto = z.object({
   companyId: z.string().uuid(),
   role: z.enum(['company_admin', 'unit_head', 'analyst', 'hr_manager', 'operator']),
@@ -61,8 +64,9 @@ export class AuthController {
       await this.sessions.revoke(sid);
       throw badRequest('no_role', 'Akun Anda belum punya peran aktif. Hubungi admin perusahaan.');
     }
-    // Tanpa peran berdata bernama → verifikasi dua langkah tidak diperlukan.
-    if (!this.auth.needsMfa(ch)) {
+    // Tanpa peran berdata bernama, atau perangkat ini sudah diingat (30 hari) → verifikasi dua langkah tidak diminta.
+    const cookies = (req as Request & { cookies?: Record<string, string> }).cookies ?? {};
+    if (!this.auth.needsMfa(ch) || (await this.sessions.isTrustedDevice(cookies[DEVICE_COOKIE], u.id))) {
       await this.sessions.update(sid, { mfaPassed: true });
       ctx.mfaPassed = true;
     }
@@ -80,19 +84,25 @@ export class AuthController {
   }
 
   @AnyUser()
-  @Post('mfa/setup')
+  @Post('mfa/kirim')
   @HttpCode(200)
-  mfaSetup(@CurrentCtx() ctx: UserCtx) {
-    return this.auth.mfaSetup(ctx);
+  mfaSend(@CurrentCtx() ctx: UserCtx) {
+    return this.auth.mfaSend(ctx);
   }
 
   @AnyUser()
   @Post('mfa/verify')
   @HttpCode(200)
-  async mfaVerify(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(CodeDto)) dto: z.infer<typeof CodeDto>) {
-    const r = await this.auth.mfaVerify(ctx, dto.code);
+  async mfaVerify(
+    @CurrentCtx() ctx: UserCtx,
+    @Body(new ZodPipe(CodeDto)) dto: z.infer<typeof CodeDto>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.auth.mfaVerify(ctx, dto.code);
+    if (dto.ingat) await this.sessions.trustDevice(res, req, ctx.userId);
     await this.auth.autoSelect(ctx);
-    return { ...(await this.auth.state(ctx)), backupCodes: r.backupCodes };
+    return this.auth.state(ctx);
   }
 
   @AnyUser()

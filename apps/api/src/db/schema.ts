@@ -434,6 +434,30 @@ export const rateLimits = pgTable('rate_limits', {
   lockedUntil: ts('locked_until'),
 });
 
+/** Verifikasi dua langkah lewat email: kode 6 angka (hanya hash), berlaku 10 menit, sekali pakai. */
+export const mfaCodes = pgTable(
+  'mfa_codes',
+  {
+    id: id(),
+    userId: uuid('user_id').notNull().references(() => users.id),
+    codeHash: text('code_hash').notNull(),
+    expiresAt: ts('expires_at').notNull(),
+    usedAt: ts('used_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('mfa_codes_user_idx').on(t.userId, t.createdAt)],
+);
+
+/** "Ingat perangkat ini selama 30 hari": id = sha256 dari nilai cookie ona_dev. */
+export const trustedDevices = pgTable('trusted_devices', {
+  id: text('id').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id),
+  expiresAt: ts('expires_at').notNull(),
+  revokedAt: ts('revoked_at'),
+  userAgent: text('user_agent'),
+  createdAt: createdAt(),
+});
+
 export const passwordResets = pgTable('password_resets', {
   id: id(),
   userId: uuid('user_id').notNull().references(() => users.id),

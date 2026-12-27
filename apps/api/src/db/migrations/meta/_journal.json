@@ -36,6 +36,13 @@
       "when": 1798376349711,
       "tag": "0004_kategori_alasan",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798376580140,
+      "tag": "0005_verifikasi_email",
+      "breakpoints": true
     }
   ]
 }

@@ -28,8 +28,39 @@ describe('masuk dan hak akses dasar', () => {
   it('tim analis wajib verifikasi dua langkah sebelum memilih perusahaan', async () => {
     const a = t.agent();
     const r = await a.post('/api/auth/login').send({ email: 'fajar@mitra-analis.example', password: 'OnaDemo2026' }).expect(200);
-    expect(r.body.next).toBe('mfa_setup');
+    expect(r.body.next).toBe('mfa');
     await a.post('/api/auth/select').send({ companyId: t.ids.sinarId, role: 'analyst' }).expect(403);
+  });
+
+  it('kode email: salah ditolak, benar lolos; "ingat perangkat" melewati kode saat masuk lagi', async () => {
+    const FAJAR = { email: 'fajar@mitra-analis.example', password: 'OnaDemo2026' };
+    const a = t.agent();
+    await a.post('/api/auth/login').send(FAJAR).expect(200);
+    const k = await a.post('/api/auth/mfa/kirim').expect(200);
+    expect(k.body.tujuan).toMatch(/^fa\*\*\*@/);
+    expect(k.body.jedaDetik).toBe(60);
+    expect(k.body.devCode).toMatch(/^\d{6}$/);
+    // Kirim ulang dalam 60 detik tidak membuat kode baru
+    const k2 = await a.post('/api/auth/mfa/kirim').expect(200);
+    expect(k2.body.devCode).toBe(k.body.devCode);
+    expect(k2.body.jedaDetik).toBeLessThanOrEqual(60);
+    const [m] = await t.db.select().from(outbox).orderBy(desc(outbox.createdAt)).limit(1);
+    expect(m.to).toBe(FAJAR.email);
+    expect(m.text).toContain(k.body.devCode);
+    const salah = k.body.devCode === '000000' ? '111111' : '000000';
+    await a.post('/api/auth/mfa/verify').send({ code: salah }).expect(400);
+    const v = await a.post('/api/auth/mfa/verify').send({ code: k.body.devCode, ingat: true }).expect(200);
+    expect(v.body.mfa.passed).toBe(true);
+    // Kode sekali pakai
+    await a.post('/api/auth/mfa/verify').send({ code: k.body.devCode }).expect(400);
+    // Keluar lalu masuk lagi dari perangkat yang sama: tanpa kode
+    await a.post('/api/auth/logout').expect(200);
+    const again = await a.post('/api/auth/login').send(FAJAR).expect(200);
+    expect(again.body.next).not.toBe('mfa');
+    expect(again.body.mfa.passed).toBe(true);
+    // Perangkat lain tetap diminta kode
+    const b = await t.agent().post('/api/auth/login').send(FAJAR).expect(200);
+    expect(b.body.next).toBe('mfa');
   });
 
   it('kepala unit diarahkan ke beranda unit', async () => {

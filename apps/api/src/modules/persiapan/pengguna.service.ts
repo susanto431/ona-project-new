@@ -64,7 +64,7 @@ export class PenggunaService {
           roleId: r.id, userId: u.id, name: u.name, email: u.email, role: r.role, roleLabel: ROLE_LABEL[r.role],
           unit: r.role === 'unit_head' ? unit : null, position: pos, isPartner: r.isPartner, expiresAt: r.expiresAt,
           invitedAt: r.invitedAt, deactivatedAt: r.deactivatedAt, status,
-          mfa: r.role === 'analyst' || r.role === 'hr_manager' ? (u.totpEnabledAt ? 'Aktif' : 'Wajib, belum diatur') : 'Tidak wajib',
+          mfa: r.role === 'analyst' || r.role === 'hr_manager' ? 'Kode lewat email' : 'Tidak wajib',
           isSelf: u.id === ctx.userId,
         };
       });
@@ -107,7 +107,7 @@ export class PenggunaService {
       `Halo ${user.name},`,
       `${ctx.userName} mengundang Anda ke ONA (analisis jaringan organisasi) ${company.name} sebagai ${label}.`,
       `${how}\n${link}`,
-      role === 'analyst' || role === 'hr_manager' ? 'Peran ini membuka jawaban bernama, jadi Anda wajib memasang verifikasi dua langkah saat pertama masuk.' : '',
+      role === 'analyst' || role === 'hr_manager' ? 'Peran ini membuka jawaban bernama, jadi saat masuk dari perangkat baru Anda diminta memasukkan kode 6 angka yang kami kirim ke email ini.' : '',
       'Bila Anda tidak mengenal undangan ini, abaikan email ini.',
     ]
       .filter(Boolean)
