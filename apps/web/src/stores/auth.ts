@@ -41,7 +41,8 @@ export const useAuth = defineStore('auth', {
     async load(force = false) {
       if (this.loaded && !force) return this.me;
       try {
-        this.me = await get<Me>('/auth/me');
+        const r = await get<Me | { anonymous: true }>('/auth/me');
+        this.me = 'anonymous' in r ? null : r;
       } catch (e) {
         if (e instanceof ApiError && (e.status === 401 || e.status === 403)) this.me = null;
         else throw e;

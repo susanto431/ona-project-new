@@ -2,7 +2,7 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AuthService } from './auth.service';
-import { AnyUser, CurrentCtx, Public } from '../../common/auth/decorators';
+import { AnyUser, CurrentCtx, OptionalUser, Public } from '../../common/auth/decorators';
 import type { Role, UserCtx } from '../../common/auth/context';
 import { SessionService, USER_COOKIE } from '../../common/auth/session.service';
 import { ZodPipe } from '../../common/zod.pipe';
@@ -69,9 +69,11 @@ export class AuthController {
     return this.auth.state(ctx);
   }
 
-  @AnyUser()
+  /** Tanpa sesi → 200 { anonymous: true } (bukan 401), supaya halaman publik bisa memeriksa sesi tanpa error. */
+  @OptionalUser()
   @Get('me')
-  me(@CurrentCtx() ctx: UserCtx) {
+  me(@CurrentCtx() ctx: UserCtx | undefined) {
+    if (!ctx) return { anonymous: true };
     return this.auth.state(ctx);
   }
 

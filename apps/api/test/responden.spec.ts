@@ -198,7 +198,8 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
 
   it('sesi responden tidak bisa memanggil API pengguna/admin', async () => {
     const { a } = await openAs('SC-0217');
-    await a.get('/api/auth/me').expect(401);
+    const me = await a.get('/api/auth/me').expect(200);
+    expect(me.body).toEqual({ anonymous: true });
     const r = await a.get('/api/admin/pemantauan/ringkasan');
     expect([401, 403, 404]).toContain(r.status);
     // Pengguna platform tanpa sesi responden tidak bisa memanggil API responden

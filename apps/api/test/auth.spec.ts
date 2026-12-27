@@ -35,7 +35,9 @@ describe('masuk dan hak akses dasar', () => {
     expect(r.body.home).toBe('/unit');
   });
 
-  it('tanpa sesi ditolak', async () => {
-    await t.agent().get('/api/auth/me').expect(401);
+  it('tanpa sesi: /auth/me menjawab anonim, endpoint pengguna lain ditolak', async () => {
+    const r = await t.agent().get('/api/auth/me').expect(200);
+    expect(r.body).toEqual({ anonymous: true });
+    await t.agent().post('/api/auth/select').send({ companyId: t.ids.sinarId, role: 'company_admin' }).expect(401);
   });
 });

@@ -63,10 +63,17 @@ export class AuthGuard implements CanActivate {
     }
 
     // Pengguna platform
+    const optional = access.optional === true;
     const s = await this.sessions.find(req.cookies?.[USER_COOKIE], 'user');
-    if (!s || !s.userId) throw unauthorized();
+    if (!s || !s.userId) {
+      if (optional) return true;
+      throw unauthorized();
+    }
     const [u] = await this.db.select().from(users).where(eq(users.id, s.userId)).limit(1);
-    if (!u || !u.isActive) throw unauthorized();
+    if (!u || !u.isActive) {
+      if (optional) return true;
+      throw unauthorized();
+    }
 
     let unitId: string | null = null;
     let employeeId: string | null = null;
