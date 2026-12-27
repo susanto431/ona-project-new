@@ -143,5 +143,5 @@ Jaringan dan kode item:
 - Responden di ponsel boleh B1 16/24 (keterbacaan), dicatat sebagai celah design system.
 
 ## 11. Keputusan pemilik produk (27 Des 2026, komentar canvas MVP-00)
-- **Tidak ikut tetap boleh** (sukarela, dasar persetujuan UU PDP), tetapi responden **boleh menulis alasan** (opsional, teks bebas, maks. 300 karakter; contoh "baru bekerja 1 minggu"). Disimpan di `consents.decline_reason`; hanya untuk tim analis/HR manager, tidak pernah ditampilkan ke admin atau kepala unit.
+- **Tidak ikut tetap boleh** (sukarela, dasar persetujuan UU PDP), tetapi responden **wajib menulis alasan** (teks bebas, 3–300 karakter; contoh "baru bekerja 1 minggu"; keputusan pemilik produk 27 Des 2026 19.47 WIB). Disimpan di `consents.decline_reason`; hanya untuk tim analis/HR manager, tidak pernah ditampilkan ke admin atau kepala unit.
 - **Catatan untuk tahap analisis**: tandai pegawai dengan masa kerja sangat singkat (mis. < 3 bulan sejak `employees.joined_at`, kolom "Tanggal masuk" di unggahan) karena jaringan kerjanya belum terbentuk; bahas cara memperlakukannya (dikecualikan, ditandai, atau dibaca terpisah) saat merancang laporan.

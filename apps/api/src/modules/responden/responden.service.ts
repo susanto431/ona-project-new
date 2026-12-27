@@ -459,7 +459,7 @@ export class RespondenService {
       textHash: sha256(CONSENT_TEXT.join('\n')),
       agreed: dto.agree,
       researchOptIn: dto.agree ? !!dto.researchOptIn : false,
-      declineReason: dto.agree ? null : (dto.alasan ?? null),
+      declineReason: dto.agree ? null : (dto.alasan ?? null), // wajib saat tidak ikut (divalidasi di controller)
       ip: req.ip ?? null,
       userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
     });

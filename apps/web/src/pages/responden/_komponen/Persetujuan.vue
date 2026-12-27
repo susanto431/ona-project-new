@@ -17,12 +17,19 @@ const c3 = ref(false);
 const coba = ref(false);
 const tolakOpen = ref(false);
 const alasan = ref('');
+const alasanErr = ref('');
 const busy = ref(false);
 const err = ref('');
 const dok = ref<'privasi' | 'syarat' | null>(null);
 
 async function kirim(agree: boolean) {
   if (busy.value) return;
+  if (!agree && alasan.value.trim().length < 3) {
+    alasanErr.value = 'Tulis alasan singkat Anda tidak ikut.';
+    document.getElementById('b2-alasan')?.focus();
+    return;
+  }
+  alasanErr.value = '';
   if (agree && !(c1.value && c2.value)) {
     coba.value = true;
     err.value = '';
@@ -31,10 +38,14 @@ async function kirim(agree: boolean) {
   busy.value = true;
   err.value = '';
   try {
-    const s = await post<Saya>('/r/persetujuan', agree ? { agree: true, researchOptIn: c3.value } : { agree: false, alasan: alasan.value.trim() || undefined });
+    const s = await post<Saya>('/r/persetujuan', agree ? { agree: true, researchOptIn: c3.value } : { agree: false, alasan: alasan.value.trim() });
     tolakOpen.value = false;
     emit('done', s);
   } catch (e) {
+    if (!agree && e instanceof ApiError && e.code === 'validation') {
+      alasanErr.value = e.fields.alasan ?? (e as Error).message;
+      return;
+    }
     tolakOpen.value = false;
     // Pengumpulan ditutup/belum dibuka atau sesi berakhir → muat ulang; layar induk pindah ke layar yang sesuai.
     if (e instanceof ApiError && (e.status === 401 || ['closed', 'not_open'].includes(e.code))) {
@@ -154,16 +165,19 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
       {{ props.saya.wave.endsAt ? `sampai ${tanggalPanjang(props.saya.wave.endsAt).replace(/^[^,]+, /, '')}` : 'selama pengisian dibuka' }}.
     </p>
     <div class="flex flex-col gap-1">
-      <label class="label" for="b2-alasan">Alasan tidak ikut (boleh dikosongkan)</label>
+      <label class="label" for="b2-alasan">Alasan tidak ikut <span aria-hidden="true">*</span></label>
       <textarea
         id="b2-alasan"
         v-model="alasan"
-        class="field"
+        :class="['field', alasanErr ? 'field-error' : '']"
         rows="3"
         maxlength="300"
+        required
         placeholder="Contoh: baru bekerja 1 minggu"
-        aria-describedby="b2-alasan-ket"
+        :aria-invalid="!!alasanErr"
+        :aria-describedby="alasanErr ? 'b2-alasan-err b2-alasan-ket' : 'b2-alasan-ket'"
       ></textarea>
+      <p v-if="alasanErr" id="b2-alasan-err" class="error-text r-p0">{{ alasanErr }}</p>
       <p id="b2-alasan-ket" class="b3 muted r-p0">Hanya dibaca tim analis untuk memahami hasil survei. Admin dan atasan tidak melihatnya.</p>
     </div>
     <div class="flex flex-col gap-2">

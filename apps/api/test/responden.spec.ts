@@ -244,7 +244,7 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
 
   it('menolak → declined, jawaban dihapus; berubah pikiran → bisa setuju lagi', async () => {
     const { a, respondentId } = await openAs('SC-0306');
-    const r = await a.post('/api/r/persetujuan').send({ agree: false }).expect(200);
+    const r = await a.post('/api/r/persetujuan').send({ agree: false, alasan: 'Sedang cuti panjang' }).expect(200);
     expect(r.body.status).toBe('declined');
     expect(r.body.consent).toBe('declined');
     const [c] = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
@@ -255,7 +255,7 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(back.body.status).toBe('not_started');
   });
 
-  it('menolak dengan alasan (opsional, maks 300 karakter) tersimpan di catatan persetujuan', async () => {
+  it('menolak wajib dengan alasan (3–300 karakter), tersimpan di catatan persetujuan', async () => {
     // Pegawai mana pun yang belum mulai dan tidak dipakai tes lain
     const dipakai = new Set(['SC-0105', 'SC-0217', 'SC-0218', 'SC-0219', 'SC-0220', 'SC-0231', 'SC-0242', 'SC-0305', 'SC-0306', 'SC-0307', 'SC-0318', 'SC-0511', 'SC-0603']);
     const calon = await t.db
@@ -266,6 +266,8 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     const code = calon.map((x) => x.code).find((c) => !dipakai.has(c))!;
     const { a, respondentId } = await openAs(code);
     await a.post('/api/r/persetujuan').send({ agree: false, alasan: 'x'.repeat(301) }).expect(400);
+    await a.post('/api/r/persetujuan').send({ agree: false }).expect(400);
+    await a.post('/api/r/persetujuan').send({ agree: false, alasan: '   ' }).expect(400);
     await a.post('/api/r/persetujuan').send({ agree: false, alasan: '  Baru bekerja 1 minggu  ' }).expect(200);
     const [c] = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
     expect(c.declineReason).toBe('Baru bekerja 1 minggu');
