@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, inArray, isNull, ne, notExists } from 'drizzle-orm';
+import { and, eq, inArray, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
 import ExcelJS from 'exceljs';
 import { DB, type Db } from '../../common/db.module';
@@ -115,12 +115,68 @@ export class InvitationService {
     return { scheduled: true, counts, sentNow: sent };
   }
 
+  /** Satu kiriman per gelombang di proses ini; pemanggil bersamaan menunggu kiriman yang sama. */
+  private readonly inflight = new Map<string, Promise<{ email: number; whatsapp: number }>>();
+  private lastSweep = 0;
+
   /**
-   * Kirim undangan untuk gelombang yang sudah mulai tetapi respondennya belum punya dispatch 'invitation'.
-   * Email otomatis; WhatsApp masuk antrean (admin kirim manual); akun dibagikan admin (tidak ada dispatch).
-   * Dipakai A5 (mulai ≤ sekarang) dan cron modul C. Aman dipanggil berulang.
+   * Kirim undangan yang jatuh tempo (idempoten). Dipanggil saat menjadwalkan, oleh cron, dan "malas" saat admin/analis
+   * membuka beranda, tinjau, pemantauan, atau responden membuka tautan, agar undangan tidak menunggu cron harian.
+   * Pencegah kiriman ganda: (1) single-flight per gelombang di proses ini; (2) di PostgreSQL, kunci advisory transaksi
+   * `pg_try_advisory_xact_lock`: proses lain yang sedang mengirim untuk gelombang yang sama membuat panggilan ini dilewati.
+   * Daftar penerima dihitung setelah kunci didapat (responden yang sudah punya dispatch undangan tidak dikirimi lagi).
    */
-  async sendDueInvitations(waveId: string): Promise<{ email: number; whatsapp: number }> {
+  sendDueInvitations(waveId: string): Promise<{ email: number; whatsapp: number }> {
+    const running = this.inflight.get(waveId);
+    if (running) return running.then(() => ({ email: 0, whatsapp: 0 }));
+    const p = this.sendDueLocked(waveId).finally(() => this.inflight.delete(waveId));
+    this.inflight.set(waveId, p);
+    return p;
+  }
+
+  /** Pemicu malas untuk satu perusahaan (gelombang aktif yang waktu bukanya sudah tiba). Tidak pernah melempar galat. */
+  async sendDueForCompany(companyId: string | null | undefined) {
+    if (!companyId) return;
+    try {
+      const rows = await this.db
+        .select({ id: waves.id })
+        .from(waves)
+        .where(and(eq(waves.companyId, companyId), inArray(waves.status, ['scheduled', 'running']), lte(waves.startsAt, new Date())));
+      for (const w of rows) await this.sendDueInvitations(w.id);
+    } catch (e) {
+      this.log.warn(`Pemicu undangan gagal: ${(e as Error).message}`);
+    }
+  }
+
+  /** Pemicu malas untuk semua perusahaan (saat responden membuka tautan). Dibatasi sekali per 30 detik per proses. */
+  async sendDueAll() {
+    const now = Date.now();
+    if (now - this.lastSweep < 30_000) return;
+    this.lastSweep = now;
+    try {
+      const rows = await this.db
+        .select({ id: waves.id })
+        .from(waves)
+        .where(and(inArray(waves.status, ['scheduled', 'running']), lte(waves.startsAt, new Date())));
+      for (const w of rows) await this.sendDueInvitations(w.id);
+    } catch (e) {
+      this.log.warn(`Pemicu undangan gagal: ${(e as Error).message}`);
+    }
+  }
+
+  private async sendDueLocked(waveId: string) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const isPg = (this.db as any).session?.constructor?.name === 'NodePgSession';
+    if (!isPg) return this.sendDueNow(waveId); // PGlite: satu proses, single-flight di atas sudah cukup.
+    return this.db.transaction(async (tx) => {
+      const r = (await tx.execute(sql`select pg_try_advisory_xact_lock(hashtext(${`ona:undangan:${waveId}`})) as ok`)) as unknown as { rows: { ok: boolean }[] };
+      if (!r.rows?.[0]?.ok) return { email: 0, whatsapp: 0 };
+      // Dispatch ditulis lewat koneksi lain (autocommit), jadi pemegang kunci berikutnya langsung melihatnya.
+      return this.sendDueNow(waveId);
+    });
+  }
+
+  private async sendDueNow(waveId: string): Promise<{ email: number; whatsapp: number }> {
     const [w] = await this.db.select().from(waves).where(eq(waves.id, waveId)).limit(1);
     const res = { email: 0, whatsapp: 0 };
     if (!w) return res;

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** A6 · Pengguna & peran (desain MVP-A6): daftar pengguna platform, undang, kirim ulang, nonaktifkan. */
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import AppShell from '@/components/shell/AppShell.vue';
 import LoadState from '@/components/ui/LoadState.vue';
 import ModalDialog from '@/components/ui/ModalDialog.vue';
@@ -112,6 +112,12 @@ function openInvite(role: Role | '' = '') {
   serverFields.value = {};
   dual.value = null;
 }
+/** Kolom yang baru muncul (tanggal berakhir, unit) tidak langsung merah: galatnya tampil setelah disentuh atau dikirim ulang. */
+const armed = reactive({ expiresAt: false, unitId: false });
+watch(
+  () => [inv.role, inv.partner],
+  () => Object.assign(armed, { expiresAt: false, unitId: false }),
+);
 const emailBad = computed(() => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(inv.email.trim()));
 const errs = computed(() => {
   const e: Record<string, string> = {};
@@ -119,8 +125,8 @@ const errs = computed(() => {
     if (emailBad.value) e.email = 'Masukkan email yang valid, contoh nama@perusahaan.co.id.';
     if (!inv.name.trim()) e.name = 'Isi nama.';
     if (!inv.role) e.role = 'Pilih satu peran.';
-    if (inv.role === 'analyst' && inv.partner && !inv.end) e.expiresAt = 'Isi tanggal akses berakhir untuk mitra.';
-    if (inv.role === 'unit_head' && !inv.unitId) e.unitId = 'Pilih divisi.';
+    if (armed.expiresAt && inv.role === 'analyst' && inv.partner && !inv.end) e.expiresAt = 'Isi tanggal akses berakhir untuk mitra.';
+    if (armed.unitId && inv.role === 'unit_head' && !inv.unitId) e.unitId = 'Pilih divisi.';
     if (dual.value && !inv.ack) e.ack = 'Centang pernyataan ini untuk melanjutkan, atau pilih orang lain.';
   }
   return { ...serverFields.value, ...e };
@@ -128,6 +134,7 @@ const errs = computed(() => {
 const LABELS: Record<string, string> = { email: 'Email kerja', name: 'Nama', role: 'Peran', expiresAt: 'Akses berakhir', unitId: 'Unit', ack: 'Peran ganda' };
 async function submitInvite() {
   tried.value = true;
+  Object.assign(armed, { expiresAt: true, unitId: true });
   serverFields.value = {};
   invMsg.value = '';
   if (Object.keys(errs.value).length) return;
@@ -180,7 +187,7 @@ const today = new Date().toISOString().slice(0, 10);
             </div>
             <span class="b3 muted tnum">{{ counts.users }} pengguna · {{ data.hr.max - data.hr.used }} slot HR manager kosong</span>
           </div>
-          <div class="table-scroll">
+          <div class="table-scroll relative">
             <table class="t">
               <thead>
                 <tr>
@@ -248,7 +255,7 @@ const today = new Date().toISOString().slice(0, 10);
 
         <section class="card flex flex-col gap-4" aria-labelledby="a6-peran">
           <h2 id="a6-peran" class="h2">Yang bisa dilihat setiap peran</h2>
-          <div class="table-scroll">
+          <div class="table-scroll relative">
             <table class="t">
               <thead>
                 <tr><th scope="col">Peran</th><th scope="col">Melihat</th><th scope="col">Verifikasi dua langkah</th><th scope="col">Jumlah</th></tr>
@@ -299,14 +306,14 @@ const today = new Date().toISOString().slice(0, 10);
         </fieldset>
         <div v-if="inv.partner">
           <label class="label" for="f-expiresAt">Akses berakhir</label>
-          <input id="f-expiresAt" v-model="inv.end" class="field" :class="{ 'field-error': errs.expiresAt }" type="date" :min="today" />
+          <input id="f-expiresAt" v-model="inv.end" class="field" @blur="armed.expiresAt = true" :class="{ 'field-error': errs.expiresAt }" type="date" :min="today" />
           <div v-if="errs.expiresAt" class="error-text">{{ errs.expiresAt }}</div>
           <div v-else class="help">Setelah tanggal ini akun tidak bisa masuk.</div>
         </div>
       </div>
       <div v-if="inv.role === 'unit_head'">
         <label class="label" for="f-unitId">Unit</label>
-        <select id="f-unitId" v-model="inv.unitId" class="field" :class="{ 'field-error': errs.unitId }">
+        <select id="f-unitId" v-model="inv.unitId" class="field" @blur="armed.unitId = true" :class="{ 'field-error': errs.unitId }">
           <option value="">Pilih divisi</option>
           <option v-for="d in data?.divisions ?? []" :key="d.id" :value="d.id">{{ d.name }}</option>
         </select>

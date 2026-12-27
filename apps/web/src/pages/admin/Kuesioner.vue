@@ -136,7 +136,7 @@ async function confirm() {
           <template #actions>
             <template v-if="data.canEdit">
               <button class="btn btn-secondary" type="button" @click="saveDraft()">{{ saving ? 'Menyimpan…' : 'Simpan draf' }}</button>
-              <button class="btn btn-primary" type="button" @click="openLock"><i class="ri-lock-line" aria-hidden="true"></i>Kunci kuesioner</button>
+              <button class="btn btn-primary" type="button" :disabled="!sel.length" :aria-disabled="!sel.length" @click="openLock"><i class="ri-lock-line" aria-hidden="true"></i>Kunci kuesioner</button>
             </template>
             <RouterLink v-else-if="isAdmin && data.locked && data.waveStatus === 'draft'" class="btn btn-primary" to="/admin/jadwal">Lanjutkan ke Jadwal &amp; akses<i class="ri-arrow-right-s-line" aria-hidden="true"></i></RouterLink>
             <button v-else-if="data.canUnlock" class="btn btn-secondary" type="button" @click="openUnlock"><i class="ri-lock-unlock-line" aria-hidden="true"></i>Buka kunci</button>
@@ -144,7 +144,7 @@ async function confirm() {
         </PageHero>
 
         <Notice v-if="notice" kind="good"><span>{{ notice }}</span></Notice>
-        <Notice v-if="lockErr && data.canEdit" kind="alert"><span><span class="b2s">Belum bisa dikunci:</span> pilih paling sedikit 1 jaringan.</span></Notice>
+        <Notice v-if="(lockErr || !sel.length) && data.canEdit" :kind="lockErr ? 'alert' : 'warn'"><span><span class="b2s">Pilih minimal 1 jaringan.</span> Kuesioner tanpa jaringan tidak bisa dikunci.</span></Notice>
         <Notice v-if="actErr && !modal" kind="alert"><span>{{ actErr }}</span></Notice>
 
         <div class="grid gap-6 items-start" style="grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr))">

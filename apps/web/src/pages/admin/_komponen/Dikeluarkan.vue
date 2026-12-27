@@ -120,7 +120,7 @@ defineExpose({ load });
     <div v-if="loadErr" class="b2 flex items-center gap-3" role="alert">
       <span>{{ loadErr }}</span><button class="btn btn-secondary btn-sm" type="button" @click="load"><i class="ri-refresh-line" aria-hidden="true"></i>Coba lagi</button>
     </div>
-    <div v-else-if="items.length" class="table-scroll">
+    <div v-else-if="items.length" class="table-scroll relative">
       <table class="t">
         <thead>
           <tr>

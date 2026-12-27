@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 import { testApp, type TestApp } from './helpers';
-import { accessTokens, auditLogs, employees, outbox, respondentAccounts, respondents, sessions, units, users, waves } from '../src/db/schema';
+import { accessTokens, auditLogs, dispatches, employees, outbox, respondentAccounts, respondents, sessions, units, users, waves } from '../src/db/schema';
 import { newToken, sha256 } from '../src/common/crypto';
 import { wibDate } from '../src/common/time';
 import { wibTime } from '../src/modules/persiapan/util';
@@ -63,6 +63,16 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     expect(x.body.message).toMatch(/xlsm/);
     const y = await sari.post('/api/admin/pegawai/pratinjau').attach('file', Buffer.from('ID,Nama,Posisi\nA1,Budi,Staf\n'), 'a.csv').expect(400);
     expect(y.body.message).toBe('Kolom "Divisi" tidak ditemukan. Pakai templat.');
+    // Semua kolom wajib yang hilang disebut sekaligus
+    const z = await sari.post('/api/admin/pegawai/pratinjau').attach('file', Buffer.from('ID,Nama\nA1,Budi\n'), 'a.csv').expect(400);
+    expect(z.body.message).toBe('Kolom "Posisi" dan "Divisi" tidak ditemukan. Pakai templat.');
+  });
+
+  it('A2 pratinjau: nomor baris = baris berkas sebenarnya (judul = 1, baris kosong ikut dihitung)', async () => {
+    const csv = 'ID,Nama,Posisi,Divisi\nX-1,Ani,Staf,SDM\n\n\nX-1,Budi,Staf,SDM\n';
+    const r = await sari.post('/api/admin/pegawai/pratinjau').attach('file', Buffer.from(csv), 'b.csv').expect(200);
+    expect(r.body.rows.map((x: { row: number }) => x.row)).toEqual([2, 5]);
+    expect(r.body.rows[1].issues[0].message).toMatch(/baris 2/);
   });
 
   it('A2 terapkan ditolak selama masih ada masalah, lalu tersimpan setelah diperbaiki', async () => {
@@ -123,6 +133,9 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     await fajar.put('/api/admin/kuesioner/jaringan').send({ networks: ['kolaborasi'] }).expect(409);
     // Buka kunci lalu kunci lagi (sebelum dijadwalkan boleh)
     await fajar.post('/api/admin/kuesioner/buka-kunci').expect(200);
+    const opened = await t.db.select().from(outbox).where(eq(outbox.to, 'sari@contohnusantara.example'));
+    const reopen = opened.find((m) => /dibuka kembali/.test(m.subject));
+    expect(reopen?.text).toMatch(/dibuka kembali oleh Fajar Nugroho \(tim analis\); penjadwalan tertahan sampai dikunci lagi/);
     await fajar.post('/api/admin/kuesioner/kunci').expect(200);
     const mails = await t.db.select().from(outbox).where(eq(outbox.to, 'sari@contohnusantara.example'));
     expect(mails.some((m) => /dikunci/.test(m.subject))).toBe(true);
@@ -164,6 +177,7 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     const tj = await sari.get('/api/admin/tinjau').expect(200);
     expect(tj.body.ready).toBe(true);
     expect(tj.body.checks.length).toBe(6);
+    expect(tj.body.invitationsSent).toEqual({ email: 0, whatsapp: 0, at: null });
     const s = await sari.post('/api/admin/tinjau/jadwalkan').expect(200);
     expect(s.body.counts).toEqual({ email: 13, whatsapp: 9, account: 2 });
     expect(s.body.sentNow).toEqual({ email: 0, whatsapp: 0 });
@@ -235,6 +249,25 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     // Kirim ulang tidak menggandakan
     const inv = t.app.get(InvitationService);
     expect(await inv.sendDueInvitations(b.body.wave.id)).toEqual({ email: 0, whatsapp: 0 });
+    const tj = await sari.get('/api/admin/tinjau').expect(200);
+    expect(tj.body.invitationsSent.email).toBe(13);
+    expect(tj.body.invitationsSent.whatsapp).toBe(9);
+    expect(tj.body.invitationsSent.at).toBeTruthy();
+
+    // Pemicu malas: undangan yang belum terkirim (mis. cron belum jalan) dikirim saat admin membuka beranda/tinjau,
+    // dan pemanggilan bersamaan tidak menggandakan kiriman.
+    const wid = b.body.wave.id as string;
+    const invCount = async () =>
+      (await t.db.select().from(dispatches).where(and(eq(dispatches.waveId, wid), eq(dispatches.kind, 'invitation')))).map((d) => d.respondentId);
+    await t.db.delete(dispatches).where(and(eq(dispatches.waveId, wid), eq(dispatches.kind, 'invitation')));
+    await Promise.all([sari.get('/api/admin/beranda').expect(200), sari.get('/api/admin/tinjau').expect(200), sari.get('/api/admin/beranda').expect(200), inv.sendDueInvitations(wid)]);
+    const after = await invCount();
+    expect(after.length).toBe(22);
+    expect(new Set(after).size).toBe(22);
+    // Responden membuka halaman (tanpa sesi pun) juga memicu kiriman yang jatuh tempo
+    await t.db.delete(dispatches).where(and(eq(dispatches.waveId, wid), eq(dispatches.kind, 'invitation')));
+    await t.agent().get('/api/r/saya');
+    expect((await invCount()).length).toBe(22);
     // Batalkan tidak bisa setelah dibuka
     await sari.post('/api/admin/tinjau/batalkan').expect(409);
   });
@@ -264,6 +297,15 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     const r = await sari.get('/api/admin/riwayat?page=1').expect(200);
     expect(r.body.items[0].label).toBeTruthy();
     expect(r.body.items.map((i: { action: string }) => i.action)).toContain('nonaktifkan_pengguna');
+    // Label dan nilai manusiawi: tanpa uuid, user-agent, null, atau kunci mentah
+    const text = JSON.stringify(r.body.items);
+    expect(text).not.toMatch(/: [0-9a-f]{8}-[0-9a-f]{4}-/i);
+    expect(text).not.toMatch(/ua: |: null|berlakuSampai|role: analyst/);
+    // Aktivitas responden sendiri tidak ditampilkan ke admin
+    const [anyResp] = await t.db.select().from(respondents).where(eq(respondents.companyId, t.ids.nusaId)).limit(1);
+    await t.db.insert(auditLogs).values({ companyId: t.ids.nusaId, actorLabel: 'Responden', action: 'buka_tautan', objectType: 'respondent', objectId: anyResp.id, newValue: { ua: 'Mozilla/5.0' } });
+    const r2 = await sari.get('/api/admin/riwayat?page=1').expect(200);
+    expect(r2.body.items.some((i: { action: string }) => ['buka_tautan', 'masuk_akun_responden', 'setujui_persetujuan_peserta'].includes(i.action))).toBe(false);
     const all = await t.db.select().from(auditLogs).where(eq(auditLogs.companyId, t.ids.sinarId));
     expect(r.body.items.some((i: { id: string }) => all.some((a) => a.id === i.id))).toBe(false);
   });

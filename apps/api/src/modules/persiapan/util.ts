@@ -41,7 +41,9 @@ export const safeCell = (v: unknown): string => {
 
 /** Label aksi riwayat perubahan (Bahasa Indonesia). */
 export const ACTION_LABEL: Record<string, string> = {
-  masuk_sebagai: 'Masuk sebagai peran',
+  masuk: 'Masuk ke ONA',
+  keluar: 'Keluar dari ONA',
+  masuk_sebagai: 'Memilih peran',
   setujui_syarat: 'Menyetujui syarat dan ketentuan',
   ganti_kata_sandi: 'Mengganti kata sandi',
   atur_ulang_sandi: 'Mengatur ulang kata sandi',
@@ -71,6 +73,11 @@ export const ACTION_LABEL: Record<string, string> = {
   kirim_ulang_akses: 'Mengirim ulang akses responden',
   ubah_kontak: 'Mengubah kontak responden',
   kirim_pengingat: 'Mengirim pengingat',
+  minta_pengingat: 'Kepala unit meminta pengingat',
+  perpanjang_jadwal: 'Memperpanjang pengumpulan',
+  ubah_pengingat_otomatis: 'Mengubah pengingat otomatis',
+  tandai_whatsapp_terkirim: 'Menandai WhatsApp terkirim',
+  atur_ulang_sandi_akun: 'Mengatur ulang kata sandi akun responden',
   tandai_terkirim: 'Menandai WhatsApp terkirim',
 };
 
@@ -90,4 +97,70 @@ export function daysLabel(days: number[] | null | undefined): string {
   if (d.join() === '1,2,3,4,5') return 'Senin–Jumat';
   if (!d.length) return 'Senin–Jumat';
   return d.map((x) => DAY_NAMES[x]).join(', ');
+}
+
+// ---------- Riwayat: label manusiawi ----------
+const KEY_LABEL: Record<string, string> = {
+  akun: 'Akun', berlakuSampai: 'Berlaku sampai', divisi: 'Divisi', kepala: 'Kepala', email: 'Email', peran: 'Peran', role: 'Peran', unit: 'Unit',
+  mitra: 'Mitra', berakhir: 'Akses berakhir', peranGanda: 'Peran ganda', jaringan: 'Jaringan', kanal: 'Kanal', mulai: 'Dibuka', tutup: 'Ditutup',
+  pengingat: 'Pengingat', diundang: 'Diundang', whatsapp: 'WhatsApp', pegawai: 'Pegawai', sasaran: 'Sasaran', jumlah: 'Jumlah', catatan: 'Catatan',
+  sebutan: 'Sebutan', status: 'Status', ditutupPada: 'Ditutup pada', diBawahAmbang: 'Di bawah batas minimal', alasan: 'Alasan', persen: 'Persentase',
+  total: 'Batas total', beriTahu: 'Beri tahu responden', versi: 'Versi', pertanyaan: 'Pertanyaan', version: 'Versi', aktif: 'Pengingat otomatis',
+  jam: 'Jam', hari: 'Hari', dikunci: 'Dikunci', kode: 'ID', nama: 'Nama', posisi: 'Posisi', cabang: 'Cabang', jenis: 'Jenis',
+};
+/** Kunci per tindakan yang artinya berbeda dari umum. */
+const KEY_BY_ACTION: Record<string, Record<string, string>> = {
+  ubah_ambang: { unit: 'Batas per divisi' },
+  terapkan_data_pegawai: { pegawai: 'Jumlah pegawai', divisi: 'Jumlah divisi' },
+};
+const ROLE_VALUE: Record<string, string> = {
+  company_admin: 'Admin perusahaan', analyst: 'Tim analis', hr_manager: 'HR manager', unit_head: 'Kepala unit', super_admin: 'Admin platform',
+};
+const VALUE_LABEL: Record<string, string> = {
+  email: 'Email', whatsapp: 'WhatsApp', account: 'Akun', invitation: 'Undangan', reminder: 'Pengingat', reissue: 'Akses baru', closed: 'Ditutup',
+  running: 'Berjalan', mati: 'Mati', ya: 'Ya', dikonfirmasi: 'Dikonfirmasi',
+};
+const HIDDEN_KEY = /hash|token|password|sandi|^ua$|^ip$|id$|^gelombangBaru$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function wibStamp(d: Date) {
+  const ymd = new Date(d.getTime() + WIB_OFFSET_MS).toISOString().slice(0, 10);
+  return `${idDate(ymd)}, ${wibTime(d).replace(':', '.')} WIB`;
+}
+
+function auditValue(key: string, x: unknown): string | null {
+  if (x == null || x === '') return null;
+  if (x instanceof Date) return wibStamp(x);
+  if (typeof x === 'boolean') return x ? 'ya' : 'tidak';
+  if (Array.isArray(x)) {
+    if (key === 'hari') return daysLabel(x as number[]);
+    const items = x.map((v) => auditValue(key, v)).filter(Boolean);
+    return items.length ? items.join(', ') : null;
+  }
+  if (typeof x === 'object') return null;
+  const s = String(x);
+  if (UUID_RE.test(s)) return null;
+  if (/^\d{4}-\d{2}-\d{2}T/.test(s)) {
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? s : wibStamp(d);
+  }
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return idDate(s);
+  if (key === 'role' || key === 'peran') return ROLE_VALUE[s] ?? s;
+  if (key === 'total' || (key === 'unit' && /^\d+$/.test(s)) || key === 'persen') return `${s}%`;
+  return VALUE_LABEL[s] ?? s;
+}
+
+/** Ringkas nilai riwayat jadi teks pendek berlabel. Kata sandi/token, uuid, user-agent, dan nilai kosong tidak ditampilkan. */
+export function describeAudit(action: string, v: unknown): string | null {
+  if (v == null) return null;
+  if (typeof v !== 'object') return auditValue('', v);
+  const parts: string[] = [];
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if (HIDDEN_KEY.test(k)) continue;
+    const val = auditValue(k, x);
+    if (val == null) continue;
+    const label = KEY_BY_ACTION[action]?.[k] ?? KEY_LABEL[k] ?? k.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+    parts.push(`${label}: ${val}`);
+  }
+  return parts.length ? parts.join(' · ') : null;
 }

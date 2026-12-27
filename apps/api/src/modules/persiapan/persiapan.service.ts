@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, count, desc, eq, gt, isNull, or } from 'drizzle-orm';
+import { and, count, desc, eq, gt, isNotNull, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import { DB, type Db } from '../../common/db.module';
 import {
-  auditLogs, employees, questionnaires, respondentAccounts, respondents, units, userRoles, users, waveExclusions, waves,
+  auditLogs, dispatches, employees, questionnaires, respondentAccounts, respondents, units, userRoles, users, waveExclusions, waves,
 } from '../../db/schema';
 import type { UserCtx } from '../../common/auth/context';
 import { AuditService } from '../../common/audit.service';
@@ -13,7 +13,7 @@ import { sha256 } from '../../common/crypto';
 import { CONSENT_TEXT, CONSENT_VERSION, LIBRARY_ITEMS, LIBRARY_NETWORKS, LIBRARY_VERSION } from '../../common/content';
 import { addDays, daysBetween, wibAt, wibDate, wibWeekday } from '../../common/time';
 import { config } from '../../config';
-import { ACTION_LABEL, EXCLUSION_LABEL, NETWORK_DESC, channelOf, daysLabel, idDate, wibTime } from './util';
+import { ACTION_LABEL, EXCLUSION_LABEL, NETWORK_DESC, channelOf, daysLabel, describeAudit, idDate, wibTime } from './util';
 
 export type ScheduleInput = {
   startDate: string;
@@ -253,6 +253,19 @@ export class PersiapanService {
     if (wave.status !== 'draft') throw conflict('wave_locked', 'Kunci tidak bisa dibuka karena survei sudah dijadwalkan. Admin perlu membatalkan jadwal dulu.');
     await this.db.update(questionnaires).set({ lockedAt: null, lockedBy: null, contentHash: null }).where(eq(questionnaires.id, q.id));
     await this.audit.log(ctx, 'buka_kunci_kuesioner', { type: 'questionnaire', id: q.id, old: { dikunci: q.lockedAt } });
+    // Beri tahu admin perusahaan: penjadwalan tertahan sampai dikunci lagi.
+    const company = await this.waves.company(ctx.companyId!);
+    const admins = await this.db
+      .select({ email: users.email, name: users.name })
+      .from(userRoles)
+      .innerJoin(users, eq(users.id, userRoles.userId))
+      .where(and(eq(userRoles.companyId, ctx.companyId!), eq(userRoles.role, 'company_admin'), isNull(userRoles.deactivatedAt)));
+    for (const a of admins) {
+      await this.mail.send({
+        companyId: ctx.companyId!, to: a.email, subject: `Kuesioner ${company.name} dibuka kembali`,
+        text: `Halo ${a.name},\n\nKuesioner dibuka kembali oleh ${ctx.userName} (tim analis); penjadwalan tertahan sampai dikunci lagi. Anda akan menerima email lagi setelah kuesioner dikunci.\n\nLihat status: ${config.appUrl}/admin/kuesioner`,
+      });
+    }
   }
 
   // ---------- A4 Jadwal & akses ----------
@@ -450,7 +463,18 @@ export class PersiapanService {
       }));
     }
     const dl = await this.lastAudit(companyId, 'unduh_daftar_akun');
+    // Undangan yang benar-benar sudah terkirim/masuk antrean (bukan rencana).
+    const sentRows = scheduled
+      ? await this.db
+          .select({ channel: dispatches.channel, n: sql<number>`count(*)::int`, at: sql<string>`min(${dispatches.createdAt})` })
+          .from(dispatches)
+          .where(and(eq(dispatches.waveId, wave.id), eq(dispatches.companyId, companyId), eq(dispatches.kind, 'invitation')))
+          .groupBy(dispatches.channel)
+      : [];
+    const sentOf = (c: string) => sentRows.find((r) => r.channel === c);
+    const firstAt = sentRows.map((r) => r.at).filter(Boolean).sort()[0] ?? null;
     return {
+      invitationsSent: { email: Number(sentOf('email')?.n ?? 0), whatsapp: Number(sentOf('whatsapp')?.n ?? 0), at: firstAt ? new Date(firstAt).toISOString() : null },
       companyName: company.name,
       status: wave.status,
       ready: checks.every((c) => c.ok),
@@ -474,11 +498,19 @@ export class PersiapanService {
   async riwayat(ctx: UserCtx, page: number) {
     const companyId = ctx.companyId!;
     const size = 25;
-    const [{ n }] = await this.db.select({ n: count() }).from(auditLogs).where(eq(auditLogs.companyId, companyId));
+    // Aktivitas responden sendiri (buka tautan, masuk akun, persetujuan, kirim jawaban) tidak ditampilkan ke admin:
+    // waktu per menit bisa dipakai menebak siapa yang sudah mengisi. Tindakan admin terhadap responden tetap tampil.
+    const visible = and(
+      eq(auditLogs.companyId, companyId),
+      or(isNull(auditLogs.objectType), ne(auditLogs.objectType, 'respondent'), isNotNull(auditLogs.actorUserId)),
+      // Masuk/keluar/pilih peran bukan perubahan; tidak ditampilkan agar riwayat tidak tenggelam oleh catatan masuk.
+      notInArray(auditLogs.action, ['masuk', 'keluar', 'masuk_sebagai']),
+    );
+    const [{ n }] = await this.db.select({ n: count() }).from(auditLogs).where(visible);
     const rows = await this.db
       .select()
       .from(auditLogs)
-      .where(eq(auditLogs.companyId, companyId))
+      .where(visible)
       .orderBy(desc(auditLogs.createdAt), desc(auditLogs.id))
       .limit(size)
       .offset((page - 1) * size);
@@ -487,21 +519,9 @@ export class PersiapanService {
       page, pages: Math.max(1, Math.ceil(total / size)), total,
       items: rows.map((r) => ({
         id: r.id, at: r.createdAt, actor: r.actorLabel ?? 'Sistem', action: r.action, label: ACTION_LABEL[r.action] ?? r.action.replace(/_/g, ' '),
-        detail: describe(r.newValue), before: describe(r.oldValue),
+        detail: describeAudit(r.action, r.newValue), before: describeAudit(r.action, r.oldValue),
       })),
     };
   }
 }
 
-/** Ringkas nilai riwayat jadi teks pendek. Kata sandi/token tidak pernah dicatat. */
-function describe(v: unknown): string | null {
-  if (v == null || typeof v !== 'object') return v == null ? null : String(v);
-  const parts = Object.entries(v as Record<string, unknown>)
-    .filter(([k]) => !/hash|token|password|sandi/i.test(k))
-    .map(([k, x]) => `${k}: ${x instanceof Date || (typeof x === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(x)) ? fmtWib(new Date(String(x))) : Array.isArray(x) ? x.join(', ') : typeof x === 'object' && x ? JSON.stringify(x) : String(x)}`);
-  return parts.length ? parts.join(' · ') : null;
-}
-
-function fmtWib(d: Date) {
-  return `${wibDate(d)} ${wibTime(d)} WIB`;
-}

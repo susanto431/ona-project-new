@@ -22,15 +22,18 @@ export type RowIn = {
   whatsapp: string;
   level: string;
   joinedAt: string;
+  /** Nomor baris di berkas asli (judul kolom = baris 1, baris kosong ikut dihitung). */
+  row?: number;
 };
 export type Issue = { field: keyof RowIn | '_'; message: string; level: 'error' | 'warning' };
 export type RowOut = RowIn & { row: number; issues: Issue[] };
 
 export const MAX_ROWS = 5000;
-const FIELDS: (keyof RowIn)[] = ['code', 'name', 'position', 'department', 'division', 'branch', 'email', 'whatsapp', 'level', 'joinedAt'];
+type TextField = Exclude<keyof RowIn, 'row'>;
+const FIELDS: TextField[] = ['code', 'name', 'position', 'department', 'division', 'branch', 'email', 'whatsapp', 'level', 'joinedAt'];
 
 /** Nama kolom berkas → field. Dinormalkan: huruf kecil, tanpa spasi/tanda. */
-const HEADER: Record<string, keyof RowIn> = {
+const HEADER: Record<string, TextField> = {
   id: 'code', idpegawai: 'code', nip: 'code', nik: 'code', kode: 'code', kodepegawai: 'code',
   nama: 'name', namalengkap: 'name', namapegawai: 'name',
   posisi: 'position', jabatan: 'position',
@@ -42,20 +45,23 @@ const HEADER: Record<string, keyof RowIn> = {
   level: 'level', tingkat: 'level', golongan: 'level',
   tanggalmasuk: 'joinedAt', tglmasuk: 'joinedAt', mulaibekerja: 'joinedAt',
 };
-const REQUIRED: [keyof RowIn, string][] = [['code', 'ID'], ['name', 'Nama'], ['position', 'Posisi'], ['division', 'Divisi']];
+const REQUIRED: [TextField, string][] = [['code', 'ID'], ['name', 'Nama'], ['position', 'Posisi'], ['division', 'Divisi']];
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const lc = (s: string) => s.trim().toLowerCase();
 
 /** Pembaca CSV kecil (koma atau titik koma, tanda kutip ganda). */
-function parseCsv(text: string): string[][] {
+/** Baris CSV beserta nomor baris fisiknya di berkas (baris kosong ikut dihitung). */
+function parseCsv(text: string): { line: number; cells: string[] }[] {
   const t = text.replace(/^﻿/, '');
   const firstLine = t.split(/\r?\n/, 1)[0] ?? '';
   const sep = (firstLine.match(/;/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? ';' : ',';
-  const rows: string[][] = [];
+  const rows: { line: number; cells: string[] }[] = [];
   let row: string[] = [];
   let cell = '';
   let q = false;
+  let line = 1;
+  let rowLine = 1;
   for (let i = 0; i < t.length; i++) {
     const c = t[i];
     if (q) {
@@ -64,7 +70,10 @@ function parseCsv(text: string): string[][] {
           cell += '"';
           i++;
         } else q = false;
-      } else cell += c;
+      } else {
+        if (c === '\n') line++;
+        cell += c;
+      }
     } else if (c === '"') q = true;
     else if (c === sep) {
       row.push(cell);
@@ -72,16 +81,18 @@ function parseCsv(text: string): string[][] {
     } else if (c === '\n' || c === '\r') {
       if (c === '\r' && t[i + 1] === '\n') i++;
       row.push(cell);
-      rows.push(row);
+      rows.push({ line: rowLine, cells: row });
+      line++;
+      rowLine = line;
       row = [];
       cell = '';
     } else cell += c;
   }
   if (cell !== '' || row.length) {
     row.push(cell);
-    rows.push(row);
+    rows.push({ line: rowLine, cells: row });
   }
-  return rows.filter((r) => r.some((x) => x.trim() !== ''));
+  return rows.filter((r) => r.cells.some((x) => x.trim() !== ''));
 }
 
 function cellText(v: ExcelJS.CellValue): string {
@@ -129,7 +140,7 @@ export class PegawaiService {
       throw badRequest('file_type', 'Berkas .xlsm (berisi makro) tidak diterima. Simpan ulang sebagai .xlsx atau .csv.', { fields: { file: 'Berkas .xlsm tidak diterima.' } });
     }
     if (file.size > 5 * 1024 * 1024) throw badRequest('file_size', 'Berkas lebih dari 5 MB.', { fields: { file: 'Ukuran maksimal 5 MB.' } });
-    let grid: string[][];
+    let grid: { line: number; cells: string[] }[];
     if (name.endsWith('.csv')) {
       grid = parseCsv(file.buffer.toString('utf8'));
     } else if (name.endsWith('.xlsx')) {
@@ -146,21 +157,25 @@ export class PegawaiService {
       ws.eachRow({ includeEmpty: false }, (r) => {
         const vals: string[] = [];
         for (let c = 1; c <= Math.max(r.cellCount, 12); c++) vals.push(cellText(r.getCell(c).value));
-        if (vals.some((v) => v.trim() !== '')) grid.push(vals);
+        if (vals.some((v) => v.trim() !== '')) grid.push({ line: r.number, cells: vals });
       });
     } else {
       throw badRequest('file_type', 'Format berkas harus .xlsx atau .csv.', { fields: { file: 'Format berkas harus .xlsx atau .csv.' } });
     }
     if (!grid.length) throw badRequest('file_empty', 'Berkas kosong. Pakai templat.', { fields: { file: 'Berkas kosong.' } });
-    const header = grid[0].map((h) => HEADER[norm(h)] ?? null);
-    for (const [f, label] of REQUIRED) {
-      if (!header.includes(f)) throw badRequest('file_columns', `Kolom "${label}" tidak ditemukan. Pakai templat.`, { fields: { file: `Kolom "${label}" tidak ditemukan.` } });
+    const header = grid[0].cells.map((h) => HEADER[norm(h)] ?? null);
+    const missing = REQUIRED.filter(([f]) => !header.includes(f)).map(([, label]) => `"${label}"`);
+    if (missing.length) {
+      const list = missing.length === 1 ? missing[0] : `${missing.slice(0, -1).join(', ')} dan ${missing[missing.length - 1]}`;
+      const msg = `Kolom ${list} tidak ditemukan.`;
+      throw badRequest('file_columns', `${msg} Pakai templat.`, { fields: { file: msg }, missing: missing.map((m) => m.replace(/"/g, '')) });
     }
     const body = grid.slice(1);
     if (!body.length) throw badRequest('file_empty', 'Berkas hanya berisi judul kolom. Isi data pegawai di bawahnya.', { fields: { file: 'Belum ada baris data.' } });
     if (body.length > MAX_ROWS) throw badRequest('file_rows', `Berkas berisi lebih dari ${MAX_ROWS} baris.`, { fields: { file: `Maksimal ${MAX_ROWS} baris.` } });
-    return body.map((cells) => {
-      const r = Object.fromEntries(FIELDS.map((f) => [f, ''])) as RowIn;
+    return body.map(({ line, cells }) => {
+      const r = Object.fromEntries(FIELDS.map((f) => [f, ''])) as unknown as RowIn;
+      r.row = line;
       header.forEach((f, i) => {
         if (f && !r[f]) r[f] = String(cells[i] ?? '').trim();
       });
@@ -189,9 +204,10 @@ export class PegawaiService {
     const codes = new Map<string, RowOut>();
     const emails = new Map<string, RowOut>();
     const rows: RowOut[] = input.map((r, i) => {
-      const x = Object.fromEntries(FIELDS.map((f) => [f, String(r[f] ?? '').trim()])) as RowIn;
+      const x = Object.fromEntries(FIELDS.map((f) => [f, String(r[f] ?? '').trim()])) as unknown as RowIn;
       x.email = x.email.toLowerCase();
-      return { ...x, row: i + 2, issues: [] };
+      const line = Number(r.row);
+      return { ...x, row: Number.isInteger(line) && line > 1 ? line : i + 2, issues: [] };
     });
     const divCount = new Map<string, number>();
     for (const r of rows) if (r.division) divCount.set(lc(r.division), (divCount.get(lc(r.division)) ?? 0) + 1);
