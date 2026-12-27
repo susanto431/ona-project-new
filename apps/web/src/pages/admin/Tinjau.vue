@@ -15,7 +15,7 @@ type Check = { key: string; title: string; ok: boolean; href: string; link: stri
 type T = {
   companyName: string; status: 'draft' | 'scheduled' | 'running' | 'closed'; ready: boolean; readyCount: number; checks: Check[];
   schedule: { startDate: string; startTime: string; endDate: string; endTime: string; days: number } | null;
-  remindersEnabled: boolean; reminderTime: string; reminderLabel: string; channels: { email: number; whatsapp: number; account: number }; invited: number;
+  remindersEnabled: boolean; reminderTime: string; reminderLabel: string; invitationsSent: { email: number; whatsapp: number; at: string | null }; channels: { email: number; whatsapp: number; account: number }; invited: number;
   canCancel: boolean; scheduledAt: string | null; accountLink: string; lastDownload: { at: string; by: string | null } | null;
   accounts: { respondentId: string; name: string; code: string; division: string; branch: string | null; username: string; status: string }[];
 };
@@ -66,6 +66,24 @@ function open(m: 'sched' | 'cancel' | 'dl') {
   pw.value = '';
   pwErr.value = '';
 }
+// Status undangan: bentuk "akan" sampai benar-benar terkirim (dispatch tercatat), baru "terkirim".
+const sentAny = computed(() => !!data.value && data.value.invitationsSent.email + data.value.invitationsSent.whatsapp > 0);
+const openAt = computed(() => `${fmtYmd(s.value?.startDate, false)}, ${hm(s.value?.startTime)}`);
+const emailStatus = computed(() => {
+  const d = data.value;
+  if (!d) return '';
+  if (d.invitationsSent.email > 0) return `Terkirim otomatis ${fmtDateTime(d.invitationsSent.at)}`;
+  if (!d.channels.email) return 'Tidak ada';
+  return `Akan terkirim otomatis saat survei dibuka, ${openAt.value}`;
+});
+const waStatus = computed(() => {
+  const d = data.value;
+  if (!d) return '';
+  if (d.invitationsSent.whatsapp > 0) return `Masuk antrean ${fmtDateTime(d.invitationsSent.at)}`;
+  if (!d.channels.whatsapp) return 'Tidak ada';
+  return `Akan masuk antrean saat survei dibuka, ${openAt.value}`;
+});
+
 async function confirm() {
   if (!data.value) return;
   modalErr.value = '';
@@ -153,9 +171,9 @@ const ACC_PILL: Record<string, string> = { 'Belum dibuat kata sandi': 'pill-warn
         <section v-if="scheduled" id="akses" class="card flex flex-col gap-4" aria-labelledby="a5-akses">
           <div>
             <h2 id="a5-akses" class="h2">Akses responden</h2>
-            <p class="b2 muted m-0">Email terkirim otomatis. WhatsApp dan akun Anda yang membagikan.</p>
+            <p class="b2 muted m-0">Email dikirim otomatis saat survei dibuka. WhatsApp dan akun Anda yang membagikan.</p>
           </div>
-          <div class="table-scroll">
+          <div class="table-scroll relative">
             <table class="t">
               <thead>
                 <tr><th scope="col">Kanal</th><th scope="col" class="num">Orang</th><th scope="col">Status</th><th scope="col">Yang perlu Anda lakukan</th></tr>
@@ -164,13 +182,13 @@ const ACC_PILL: Record<string, string> = { 'Belum dibuat kata sandi': 'pill-warn
                 <tr>
                   <td class="b2s">Email</td>
                   <td class="num">{{ fmtNum(data.channels.email) }}</td>
-                  <td><span class="pill pill-info">{{ data.status === 'scheduled' ? `Terkirim otomatis ${fmtYmd(s?.startDate, false)}, ${hm(s?.startTime)}` : 'Terkirim otomatis' }}</span></td>
+                  <td><span class="pill" :class="sentAny ? 'pill-good' : 'pill-info'">{{ emailStatus }}</span></td>
                   <td class="b2 muted">Tidak ada</td>
                 </tr>
                 <tr>
                   <td class="b2s">WhatsApp</td>
                   <td class="num">{{ fmtNum(data.channels.whatsapp) }}</td>
-                  <td><span class="pill pill-neutral">{{ data.status === 'scheduled' ? `Masuk antrean ${fmtYmd(s?.startDate, false)}, ${hm(s?.startTime)}` : 'Di antrean WhatsApp' }}</span></td>
+                  <td><span class="pill pill-neutral">{{ waStatus }}</span></td>
                   <td class="b2">Kirim per orang dari antrean di Pemantauan</td>
                 </tr>
                 <tr>
@@ -205,7 +223,7 @@ const ACC_PILL: Record<string, string> = { 'Belum dibuat kata sandi': 'pill-warn
 
           <div v-if="data.accounts.length" class="flex flex-col gap-2">
             <span class="h3">{{ data.accounts.length }} pemegang akun</span>
-            <div class="table-scroll">
+            <div class="table-scroll relative">
               <table class="t">
                 <thead>
                   <tr><th scope="col">Nama</th><th scope="col">Divisi · cabang</th><th scope="col">Username</th><th scope="col">Status</th></tr>
@@ -263,7 +281,7 @@ const ACC_PILL: Record<string, string> = { 'Belum dibuat kata sandi': 'pill-warn
                 <span class="flex items-center justify-center" style="width: 32px; height: 32px; border-radius: 50%; flex: none; background: var(--bg-light-secondary)"><i class="ri-send-plane-line" style="font-size: 16px" aria-hidden="true"></i></span>
                 <div>
                   <div class="b3s muted tnum">{{ startLabel }}{{ !scheduled && startsNow ? ' · langsung saat dijadwalkan' : '' }}</div>
-                  <div class="b2 tnum">Survei dibuka. {{ fmtNum(data.channels.email) }} email terkirim otomatis. {{ fmtNum(data.channels.whatsapp) }} pesan WhatsApp masuk antrean untuk Anda kirim.</div>
+                  <div class="b2 tnum">Survei dibuka. {{ fmtNum(data.channels.email) }} email dikirim otomatis. {{ fmtNum(data.channels.whatsapp) }} pesan WhatsApp masuk antrean untuk Anda kirim.</div>
                 </div>
               </li>
               <li class="flex items-start gap-3">
@@ -292,7 +310,7 @@ const ACC_PILL: Record<string, string> = { 'Belum dibuat kata sandi': 'pill-warn
         <ul class="b2 tnum flex flex-col gap-1 m-0 pl-5" style="list-style: disc">
           <li>Dibuka <span class="b2s">{{ startLabel }}</span>, ditutup <span class="b2s">{{ endLabel }}</span>.</li>
           <li v-if="startsNow"><span class="b2s">Waktu dibuka sudah tiba:</span> undangan dikirim sekarang juga.</li>
-          <li>{{ fmtNum(data.channels.email) }} email terkirim otomatis; {{ fmtNum(data.channels.whatsapp) }} pesan WhatsApp masuk antrean Anda.</li>
+          <li>Saat survei dibuka, {{ fmtNum(data.channels.email) }} email dikirim otomatis dan {{ fmtNum(data.channels.whatsapp) }} pesan WhatsApp masuk antrean Anda.</li>
           <li v-if="data.channels.account">{{ data.channels.account }} akun dan satu tautan masuk dibuat sekarang.</li>
           <li>Bisa dibatalkan sampai survei dibuka.</li>
         </ul>

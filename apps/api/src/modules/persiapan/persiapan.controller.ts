@@ -33,6 +33,7 @@ const str = (max: number) => z.string().trim().max(max, `Maksimal ${max} karakte
 const RowSchema = z.object({
   code: str(40), name: str(120), position: str(120).default(''), department: str(120).default(''), division: str(120).default(''),
   branch: str(120).default(''), email: str(200).default(''), whatsapp: str(40).default(''), level: str(120).default(''), joinedAt: str(20).default(''),
+  row: z.number().int().min(2).max(1_000_000).optional(),
 });
 const ApplySchema = z.object({
   rows: z.array(RowSchema).min(1, 'Belum ada baris untuk disimpan.').max(MAX_ROWS),
@@ -92,7 +93,8 @@ export class PersiapanController {
   // A1
   @Get('admin/beranda')
   @Roles('company_admin')
-  beranda(@CurrentCtx() ctx: UserCtx) {
+  async beranda(@CurrentCtx() ctx: UserCtx) {
+    await this.inv.sendDueForCompany(ctx.companyId);
     return this.svc.beranda(ctx);
   }
 
@@ -205,7 +207,8 @@ export class PersiapanController {
   // A5
   @Get('admin/tinjau')
   @Roles('company_admin')
-  tinjau(@CurrentCtx() ctx: UserCtx) {
+  async tinjau(@CurrentCtx() ctx: UserCtx) {
+    await this.inv.sendDueForCompany(ctx.companyId);
     return this.svc.tinjau(ctx);
   }
 

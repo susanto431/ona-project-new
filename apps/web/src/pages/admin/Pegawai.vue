@@ -80,6 +80,8 @@ function setPreview(p: Preview) {
   for (const k of Object.keys(edits)) delete edits[Number(k)];
   for (const k of Object.keys(fixed)) delete fixed[Number(k)];
   for (const k of Object.keys(fixErr)) delete fixErr[Number(k)];
+  for (const k of Object.keys(origDiv)) delete origDiv[Number(k)];
+  for (const r of p.rows) origDiv[r.row] = r.division;
   tried.value = false;
   saveErr.value = '';
   for (const r of p.rows) {
@@ -95,8 +97,14 @@ const knownDivs = computed(() => {
   return existing.length ? existing : preview.value?.divisions ?? [];
 });
 function divOptions(r: Row) {
-  return knownDivs.value.filter((d) => d.toLowerCase() !== r.division.toLowerCase());
+  const own = (origDiv[r.row] ?? r.division).toLowerCase();
+  return knownDivs.value.filter((d) => d.toLowerCase() !== own);
 }
+/** Contoh pencarian dari data perusahaan aktif sendiri. */
+const searchHint = computed(() => {
+  const e = data.value?.employees?.[0];
+  return e ? `mis. ${e.name.split(' ')[0]} atau ${e.code}` : 'Cari nama atau ID';
+});
 const NEW = '__baru__';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 function waOk(v: string) {
@@ -108,11 +116,14 @@ function waOk(v: string) {
 }
 const FIELD_LABEL: Record<string, string> = { code: 'ID', name: 'Nama', email: 'Email', whatsapp: 'Nomor WhatsApp', division: 'Divisi', joinedAt: 'Tanggal masuk', position: 'Posisi', department: 'Departemen', branch: 'Cabang', level: 'Level' };
 
+/** Divisi asli dari berkas per baris (opsi "tetap sebagai divisi baru" hanya untuk nama ini). */
+const origDiv = reactive<Record<number, string>>({});
+
 function applyFix(r: Row) {
   const e = edits[r.row] ?? {};
   const all = preview.value!.rows;
   const next = { ...r, ...e };
-  if (e.division === NEW) next.division = r.division;
+  if (e.division === NEW) next.division = origDiv[r.row] ?? r.division;
   let msg = '';
   if ('code' in e) {
     if (!next.code.trim()) msg = 'ID wajib diisi.';
@@ -133,8 +144,15 @@ function applyFix(r: Row) {
   }
   delete fixErr[r.row];
   if (e.division === NEW) {
-    if (!allowNew.value.includes(r.division)) allowNew.value.push(r.division);
-  } else Object.assign(r, { ...e, email: (next.email ?? '').trim().toLowerCase() });
+    const d = origDiv[r.row] ?? r.division;
+    if (!allowNew.value.includes(d)) allowNew.value.push(d);
+    Object.assign(r, { ...e, division: d, email: (next.email ?? '').trim().toLowerCase() });
+  } else {
+    const d = origDiv[r.row];
+    // Divisi baru yang tadinya diizinkan tidak lagi dipakai baris lain → cabut izinnya.
+    if (d && 'division' in e && !preview.value!.rows.some((x) => x.row !== r.row && x.division === d)) allowNew.value = allowNew.value.filter((x) => x !== d);
+    Object.assign(r, { ...e, email: (next.email ?? '').trim().toLowerCase() });
+  }
   fixed[r.row] = true;
 }
 
@@ -144,7 +162,7 @@ async function save() {
   if (errorRowsLeft.value > 0) return;
   saving.value = true;
   try {
-    const rows = preview.value!.rows.map(({ row: _r, issues: _i, ...rest }) => rest);
+    const rows = preview.value!.rows.map(({ issues: _i, ...rest }) => rest);
     const r = await post<{ saved: number; divisions: number; autoHeads: string[] }>('/admin/pegawai/terapkan', { rows, allowNewDivisions: allowNew.value });
     preview.value = null;
     allowNew.value = [];
@@ -365,7 +383,7 @@ const heroStatus = computed(() => {
             <span class="b2 tnum"><span class="b2s">{{ fmtNum(readyCount) }}</span> siap · <span class="b2s">{{ errorRowsLeft }}</span> perlu diperbaiki</span>
           </div>
           <p v-if="!problemRows.length" class="b2 m-0">Tidak ada masalah. Semua {{ fmtNum(preview.total) }} baris siap disimpan.</p>
-          <div v-else class="table-scroll">
+          <div v-else class="table-scroll relative">
             <table class="t">
               <thead>
                 <tr>
@@ -385,7 +403,11 @@ const heroStatus = computed(() => {
                     <div v-for="(i, k) in r.issues" :key="k" class="b2">{{ i.message }}</div>
                   </td>
                   <td>
-                    <div v-if="r.issues.some((i) => i.level === 'error')" class="flex flex-col gap-2">
+                    <div v-if="r.issues.some((i) => i.level === 'error') && fixed[r.row]" class="flex flex-wrap items-center gap-2">
+                      <span class="b2">{{ allowNew.includes(r.division) && origDiv[r.row] === r.division ? `Tetap sebagai divisi baru "${r.division}".` : 'Sudah diperbaiki.' }}</span>
+                      <button class="btn btn-ghost btn-sm" type="button" @click="fixed[r.row] = false">Ubah lagi</button>
+                    </div>
+                    <div v-else-if="r.issues.some((i) => i.level === 'error')" class="flex flex-col gap-2">
                       <template v-for="i in r.issues.filter((x) => x.level === 'error' && x.field !== '_')" :key="i.field">
                         <label class="b3s" :for="`a2-fix-${r.row}-${i.field}`">{{ FIELD_LABEL[i.field] }} {{ r.name.split(' ')[0] }}</label>
                         <select
@@ -395,9 +417,9 @@ const heroStatus = computed(() => {
                           class="field"
                           :class="{ 'field-error': fixErr[r.row] }"
                         >
-                          <option :value="r.division" disabled>Pilih divisi</option>
+                          <option :value="origDiv[r.row] ?? r.division" disabled>Pilih divisi</option>
                           <option v-for="d in divOptions(r)" :key="d" :value="d">{{ d }}</option>
-                          <option :value="NEW">Tetap sebagai divisi baru "{{ r.division }}"</option>
+                          <option :value="NEW">Tetap sebagai divisi baru "{{ origDiv[r.row] ?? r.division }}"</option>
                         </select>
                         <input
                           v-else
@@ -442,7 +464,7 @@ const heroStatus = computed(() => {
           <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr))">
             <div>
               <label class="label" for="a2-q">Cari nama atau ID</label>
-              <input id="a2-q" v-model="q" class="field" type="search" placeholder="mis. Dedi atau SC-0217" />
+              <input id="a2-q" v-model="q" class="field" type="search" :placeholder="searchHint" />
             </div>
             <div>
               <label class="label" for="a2-fdiv">Divisi</label>
@@ -459,7 +481,7 @@ const heroStatus = computed(() => {
               </select>
             </div>
           </div>
-          <div class="table-scroll">
+          <div class="table-scroll relative">
             <table class="t">
               <thead>
                 <tr>
@@ -512,7 +534,7 @@ const heroStatus = computed(() => {
               <button class="btn btn-secondary btn-sm" type="button" @click="saveTitle">{{ titleSaving ? 'Menyimpan…' : title === data.unitHeadTitle ? 'Tersimpan' : 'Simpan sebutan' }}</button>
             </div>
           </fieldset>
-          <div class="table-scroll">
+          <div class="table-scroll relative">
             <table class="t">
               <thead>
                 <tr>

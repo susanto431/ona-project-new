@@ -1,8 +1,10 @@
 <script setup lang="ts">
 /** A4 · Jadwal & akses responden (desain MVP-A4): nilai bawaan + Ubah, dampak dari data nyata, simpan lalu tinjau. */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { onBeforeRouteLeave, useRouter, type RouteLocationRaw } from 'vue-router';
 import AppShell from '@/components/shell/AppShell.vue';
 import LoadState from '@/components/ui/LoadState.vue';
+import ModalDialog from '@/components/ui/ModalDialog.vue';
 import { get, put } from '@/lib/api';
 import { fmtDateTime, fmtNum } from '@/lib/format';
 import PageHero from './_komponen/PageHero.vue';
@@ -150,6 +152,41 @@ async function save() {
   }
 }
 
+/** Daftar dikeluarkan berubah: segarkan angka saja; isian formulir yang belum disimpan tidak disentuh. */
+async function refreshCounts() {
+  try {
+    const r = await get<J>('/admin/jadwal');
+    if (data.value) Object.assign(data.value, { invited: r.invited, excludedCount: r.excludedCount, channels: r.channels, totalEmployees: r.totalEmployees });
+  } catch {
+    /* angka lama tetap tampil; dimuat ulang saat halaman dibuka lagi */
+  }
+}
+
+// Peringatan ubahan belum disimpan (pindah halaman di aplikasi dan menutup/memuat ulang tab).
+const router = useRouter();
+const leaveTo = ref<RouteLocationRaw | null>(null);
+let leaving = false;
+onBeforeRouteLeave((to) => {
+  if (leaving || !dirty.value || locked.value) return true;
+  leaveTo.value = to.fullPath;
+  return false;
+});
+function leaveAnyway() {
+  const to = leaveTo.value;
+  leaveTo.value = null;
+  if (!to) return;
+  leaving = true;
+  router.push(to);
+}
+const onUnload = (e: BeforeUnloadEvent) => {
+  if (dirty.value && !locked.value) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+};
+onMounted(() => window.addEventListener('beforeunload', onUnload));
+onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload));
+
 const locked = computed(() => !!data.value && !data.value.editable);
 const lockedText = computed(() =>
   data.value?.status === 'scheduled'
@@ -161,7 +198,7 @@ const preview = computed(() => {
   const until = okDates.value ? `${fmtYmd(f.endDate)}, ${hm(f.endTime)} WIB` : '—';
   return {
     subject: `Pengingat: survei jaringan kerja ${d?.companyName ?? ''}`,
-    body: `Halo Tini (nama diganti otomatis), survei jaringan kerja ${d?.companyName ?? ''} belum selesai Anda isi. Jawaban yang sudah tersimpan tidak hilang.`,
+    body: `Halo [nama pegawai], survei jaringan kerja ${d?.companyName ?? ''} belum selesai Anda isi. Jawaban yang sudah tersimpan tidak hilang.`,
     until,
     link: ch.value === 'email' ? 'Tautan pribadi Anda (jangan diteruskan ke orang lain)' : 'Tautan pribadi Anda (jangan dibagikan): …/r/•••••• (khusus untuk orang ini)',
   };
@@ -242,7 +279,7 @@ const preview = computed(() => {
               <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr))">
                 <div class="section flex flex-col gap-1">
                   <span class="flex items-center gap-2"><i class="ri-mail-line" style="font-size: 20px" aria-hidden="true"></i><span class="h2 tnum">{{ fmtNum(data.channels.email) }}</span><span class="b2">orang · email</span></span>
-                  <span class="b3 muted">Undangan dan pengingat terkirim otomatis.</span>
+                  <span class="b3 muted">Undangan dan pengingat dikirim otomatis.</span>
                 </div>
                 <div class="section flex flex-col gap-1">
                   <span class="flex items-center gap-2"><i class="ri-whatsapp-line" style="font-size: 20px" aria-hidden="true"></i><span class="h2 tnum">{{ fmtNum(data.channels.whatsapp) }}</span><span class="b2">orang · WhatsApp</span></span>
@@ -276,7 +313,7 @@ const preview = computed(() => {
                 </div>
                 <button v-if="!locked" class="btn btn-secondary btn-sm" type="button" :aria-expanded="ed.ingat" @click="ed.ingat = !ed.ingat">{{ ed.ingat ? 'Selesai' : 'Ubah' }}</button>
               </div>
-              <div class="table-scroll">
+              <div class="table-scroll relative">
                 <table class="t">
                   <thead>
                     <tr><th scope="col">Kanal</th><th scope="col">Undangan</th><th scope="col">Pengingat</th></tr>
@@ -392,7 +429,7 @@ const preview = computed(() => {
                   <p class="b3 muted m-0">Yang dikeluarkan tidak diundang, tetapi tetap bisa dipilih sebagai rekan.</p>
                 </div>
               </div>
-              <Dikeluarkan :employees="emps" id-prefix="a4" heading-level="h3" @changed="load(true)" />
+              <Dikeluarkan :employees="emps" id-prefix="a4" heading-level="h3" @changed="refreshCounts" />
             </section>
           </div>
 
@@ -417,5 +454,12 @@ const preview = computed(() => {
         </div>
       </template>
     </LoadState>
+    <ModalDialog :open="!!leaveTo" title="Tinggalkan tanpa menyimpan?" @close="leaveTo = null">
+      <p class="b2 m-0">Ada ubahan jadwal dan akses yang belum disimpan. Bila Anda pindah halaman sekarang, ubahan itu hilang.</p>
+      <template #actions>
+        <button class="btn btn-secondary" type="button" @click="leaveTo = null">Tetap di sini</button>
+        <button class="btn btn-danger" type="button" @click="leaveAnyway"><i class="ri-logout-box-r-line" aria-hidden="true"></i>Tinggalkan tanpa menyimpan</button>
+      </template>
+    </ModalDialog>
   </AppShell>
 </template>

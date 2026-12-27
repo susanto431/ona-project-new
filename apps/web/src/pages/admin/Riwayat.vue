@@ -20,10 +20,10 @@ async function go(p: number) {
 
 <template>
   <AppShell :breadcrumb="[{ label: 'Pengaturan' }, { label: 'Riwayat perubahan' }]">
-    <PageHero id="a7-h" title="Riwayat perubahan" status="Semua perubahan penting di perusahaan ini, terbaru di atas. Catatan tidak bisa diubah atau dihapus, dan tidak memuat isi jawaban responden." />
+    <PageHero id="a7-h" title="Riwayat perubahan" status="Semua perubahan penting di perusahaan ini, terbaru di atas. Catatan tidak bisa diubah atau dihapus, dan tidak memuat isi jawaban responden. Catatan masuk dan keluar tidak ditampilkan. Aktivitas responden (membuka tautan, masuk, persetujuan) juga tidak, agar tidak bisa dipakai menebak siapa yang sudah mengisi." />
     <LoadState :loading="loading" :error="error" :empty="!!data && !data.items.length" empty-text="Belum ada perubahan yang tercatat." @retry="load()">
       <section v-if="data" id="a7-tabel" class="card flex flex-col gap-4" aria-label="Daftar perubahan">
-        <div class="table-scroll">
+        <div class="table-scroll relative">
           <table class="t">
             <thead>
               <tr>
