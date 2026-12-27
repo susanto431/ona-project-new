@@ -76,6 +76,7 @@ export const ACTION_LABEL: Record<string, string> = {
   buka_kunci_kuesioner: 'Membuka kunci kuesioner',
   unduh_data_mentah: 'Mengunduh data mentah',
   ajukan_perubahan_akses: 'Mengajukan perubahan akses',
+  daftar_perusahaan: 'Perusahaan didaftarkan di ONA',
   keputusan_akses_peserta: 'Peserta memberi keputusan akses data',
   verifikasi_unduh_data_mentah: 'Verifikasi kode untuk unduh data mentah',
   tambah_pertanyaan_bank: 'Menambah pertanyaan ke bank soal',
