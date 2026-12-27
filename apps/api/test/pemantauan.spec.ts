@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gte, sql } from 'drizzle-orm';
 import { testApp, type TestApp } from './helpers';
 import { adaTautan } from '../src/modules/pemantauan/hitung';
 import { accessTokens, auditLogs, dispatches, employees, outbox, respondentAccounts, respondents, units, waves } from '../src/db/schema';
@@ -438,6 +438,32 @@ describe('cron dan tutup pengumpulan', () => {
     const b = await t.agent().get('/api/cron/pengingat').set('Authorization', CRON).expect(200);
     expect(b.body.gelombang.find((x: { waveId: string }) => x.waveId === t.ids.waveId).pengingatDijalankan).toBe(false);
     expect(await outboxCount(t)).toBe(mid);
+  });
+
+  it('cron: yang baru diundang (hari ini atau < 12 jam) tidak langsung mendapat pengingat', async () => {
+    const xs = await t.db
+      .select({ id: respondents.id })
+      .from(respondents)
+      .where(and(eq(respondents.waveId, t.ids.waveId), eq(respondents.channel, 'email'), eq(respondents.status, 'not_started')))
+      .limit(3);
+    const [baru, enamJam, lama] = xs.map((x) => x.id);
+    const now = Date.now();
+    // baru: belum diundang → cron mengirim undangan sekarang; enamJam: diundang 6 jam lalu; lama: 36 jam lalu.
+    await t.db.delete(dispatches).where(and(eq(dispatches.respondentId, baru), eq(dispatches.kind, 'invitation')));
+    await t.db.update(dispatches).set({ createdAt: new Date(now - 6 * 3600_000) }).where(and(eq(dispatches.respondentId, enamJam), eq(dispatches.kind, 'invitation')));
+    await t.db.update(dispatches).set({ createdAt: new Date(now - 36 * 3600_000) }).where(and(eq(dispatches.respondentId, lama), eq(dispatches.kind, 'invitation')));
+    await t.db.update(waves).set({ reminderDays: [0, 1, 2, 3, 4, 5, 6, 7], reminderTime: '00:00', lastReminderRunAt: null }).where(eq(waves.id, t.ids.waveId));
+    await new Promise((r) => setTimeout(r, 20));
+    const since = new Date();
+    const a = await t.agent().get('/api/cron/pengingat').set('Authorization', CRON).expect(200);
+    const g = a.body.gelombang.find((x: { waveId: string }) => x.waveId === t.ids.waveId);
+    expect(g.undangan).toBe(1);
+    expect(g.pengingatDijalankan).toBe(true);
+    const kinds = async (id: string) =>
+      (await t.db.select({ kind: dispatches.kind }).from(dispatches).where(and(eq(dispatches.respondentId, id), gte(dispatches.createdAt, since)))).map((d) => d.kind).sort();
+    expect(await kinds(baru)).toEqual(['invitation']);
+    expect(await kinds(enamJam)).toEqual([]);
+    expect(await kinds(lama)).toEqual(['reminder']);
   });
 
   it('cron gambar harian idempoten (upsert)', async () => {

@@ -319,7 +319,7 @@ const jamLabel = (j: string) => `${j.replace(':', '.')} WIB`;
 
     <!-- ============ KIRIM ============ -->
     <template v-else>
-      <p class="b2 muted m-0">Email terkirim otomatis. WhatsApp dan akun Anda kirim atau berikan sendiri.</p>
+      <p class="b2 muted m-0">Email terkirim langsung dari sistem. WhatsApp dan akun Anda kirim atau berikan sendiri.</p>
       <ErrorSummary :message="pesanError" :fields="fields" :labels="{ catatan: 'Catatan admin', divisiId: 'Divisi', respondentIds: 'Penerima' }" />
       <fieldset class="m-0 p-0 flex flex-col gap-2" style="border: 0">
         <legend class="label">Penerima</legend>
@@ -349,7 +349,7 @@ const jamLabel = (j: string) => `${j.replace(':', '.')} WIB`;
       <section class="section flex flex-col gap-2" aria-labelledby="ch-email">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 id="ch-email" class="b2s flex items-center gap-2"><i class="ri-mail-line" aria-hidden="true" style="font-size: 20px"></i><span>Email · <span class="tnum">{{ hitung.e }}</span> orang</span></h3>
-          <span class="b3 muted">Terkirim otomatis</span>
+          <span class="b3 muted">Terkirim langsung saat Anda menekan Kirim pengingat</span>
         </div>
         <div class="flex items-center gap-2">
           <input id="kirim-email" v-model="emailOn" type="checkbox" class="check" />

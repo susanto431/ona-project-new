@@ -121,6 +121,19 @@ export class JadwalService {
                       ),
                     ),
                 ),
+                // Baru diundang (hari ini WIB atau dalam 12 jam terakhir): pengingat pertama menunggu hari kirim berikutnya.
+                notExists(
+                  this.db
+                    .select({ x: sql`1` })
+                    .from(dispatches)
+                    .where(
+                      and(
+                        eq(dispatches.respondentId, respondents.id),
+                        eq(dispatches.kind, 'invitation'),
+                        gte(dispatches.createdAt, new Date(Math.min(dayStart.getTime(), now.getTime() - 12 * 3600_000))),
+                      ),
+                    ),
+                ),
               ),
             );
           for (const p of list) {
