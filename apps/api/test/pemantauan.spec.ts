@@ -66,10 +66,10 @@ describe('pemantauan C1–C3 (admin)', () => {
   it('pratinjau pesan = teks yang terkirim, tautan disamarkan, catatan bertautan ditolak', async () => {
     const r = await rina.get('/api/admin/pemantauan/pratinjau-pesan?jenis=reminder&catatan=Terima%20kasih').expect(200);
     expect(r.body.email.subjek).toBe('Pengingat: survei jaringan kerja PT Sinar Contoh');
-    expect(r.body.email.teks).toContain('Halo Dedi,');
+    expect(r.body.email.teks).toContain('Halo [nama pegawai],');
     expect(r.body.email.teks).toContain('Catatan dari admin: Terima kasih');
     expect(r.body.email.teks).toContain('https://…/r/••••');
-    expect(r.body.whatsapp.teks).toContain('Halo Dedi, pengingat');
+    expect(r.body.whatsapp.teks).toContain('Halo [nama pegawai], pengingat');
     expect(JSON.stringify(r.body)).not.toMatch(/\/r\/[A-Za-z0-9_-]{20,}/);
     const yusuf = await rid(t, 'SC-0242');
     const c = await rina.get(`/api/admin/pemantauan/pratinjau-pesan?contoh=${yusuf}`).expect(200);

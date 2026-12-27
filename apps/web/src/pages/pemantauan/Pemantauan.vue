@@ -462,7 +462,7 @@ const grafikAria = computed(() => {
             <label class="label" for="cari-nama">Cari nama atau ID</label>
             <div class="relative">
               <i class="ri-search-line" aria-hidden="true" style="position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 16px; color: var(--text-black-secondary)"></i>
-              <input id="cari-nama" v-model="f.q" class="field" type="search" placeholder="Contoh: Dedi atau SC-0217" style="padding-left: 36px" />
+              <input id="cari-nama" v-model="f.q" class="field" type="search" placeholder="Cari nama atau ID pegawai" style="padding-left: 36px" />
             </div>
           </div>
           <div style="flex: 1 1 160px; min-width: 0">

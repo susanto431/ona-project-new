@@ -329,7 +329,7 @@ export class PemantauanService {
     const companyId = ctx.companyId!;
     const w = await this.wave(companyId);
     const company = await this.waves.company(companyId);
-    let nama = 'Dedi';
+    let nama = '[nama pegawai]';
     if (q.contoh) {
       const [r] = await this.db
         .select({ nama: employees.name, status: respondents.status })
