@@ -7,7 +7,7 @@ import { testApp, type TestApp } from './helpers';
 import { accessTokens, auditLogs, dispatches, employees, globalQuestionItems, outbox, questionBank, respondentAccounts, respondents, sessions, units, users, waves } from '../src/db/schema';
 import { newToken, sha256 } from '../src/common/crypto';
 import { wibDate } from '../src/common/time';
-import { wibTime } from '../src/modules/persiapan/util';
+import { isNewHire, wibTime } from '../src/modules/persiapan/util';
 import { InvitationService } from '../src/modules/persiapan/invitation.service';
 
 const CSV = fs.readFileSync(path.resolve(__dirname, '../../../docs/contoh/pegawai-contoh-nusantara.csv'));
@@ -431,5 +431,41 @@ describe('Persiapan · hak akses dan pemisahan perusahaan', () => {
     expect(u.items.filter((i: { role: string }) => i.role === 'unit_head').length).toBe(6);
     const rw = (await rina.get('/api/admin/riwayat').expect(200)).body;
     expect(rw.items.length).toBeGreaterThan(0);
+  });
+});
+
+describe('pegawai baru (US-63)', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await testApp();
+  });
+  afterAll(async () => t?.close());
+
+  it('aturan 3 bulan dari tanggal acuan', () => {
+    const acuan = new Date('2026-12-20T01:00:00Z');
+    expect(isNewHire('2026-10-01', acuan)).toBe(true);
+    expect(isNewHire('2026-09-21', acuan)).toBe(true);
+    expect(isNewHire('2026-09-20', acuan)).toBe(false);
+    expect(isNewHire('2020-01-01', acuan)).toBe(false);
+    expect(isNewHire(null, acuan)).toBe(false);
+    expect(isNewHire('15/01/2026', acuan)).toBe(false);
+  });
+
+  it('A2 menandai pegawai baru dari tanggal survei dibuka; Tinjau menyebut jumlahnya', async () => {
+    const rina = await t.login('rina@sinarcontoh.example');
+    const [w] = await t.db.select().from(waves).where(eq(waves.companyId, t.ids.sinarId));
+    const mulai = wibDate(w.startsAt!);
+    const [y, m] = mulai.split('-').map(Number);
+    const sebulanSebelum = `${m === 1 ? y - 1 : y}-${String(m === 1 ? 12 : m - 1).padStart(2, '0')}-01`;
+    const [e] = await t.db.select().from(employees).where(and(eq(employees.companyId, t.ids.sinarId), eq(employees.code, 'SC-0105')));
+    await t.db.update(employees).set({ joinedAt: sebulanSebelum }).where(eq(employees.id, e.id));
+    const r = await rina.get('/api/admin/pegawai').expect(200);
+    expect(r.body.pegawaiBaru).toMatchObject({ batasBulan: 3, acuanJadwal: true });
+    expect(r.body.pegawaiBaru.jumlah).toBeGreaterThanOrEqual(1);
+    expect(r.body.employees.find((x: { code: string }) => x.code === 'SC-0105').pegawaiBaru).toBe(true);
+    expect(r.body.employees.filter((x: { pegawaiBaru: boolean }) => x.pegawaiBaru)).toHaveLength(r.body.pegawaiBaru.jumlah);
+    const tj = await rina.get('/api/admin/tinjau').expect(200);
+    expect(tj.body.checks.find((c: { key: string }) => c.key === 'data').detail).toMatch(/pegawai baru \(masa kerja < 3 bulan\)/);
+    expect(tj.body.checks.find((c: { key: string }) => c.key === 'persetujuan').title).toBe('Pemberitahuan untuk peserta');
   });
 });

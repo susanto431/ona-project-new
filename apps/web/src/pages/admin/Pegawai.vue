@@ -6,7 +6,7 @@ import LoadState from '@/components/ui/LoadState.vue';
 import ModalDialog from '@/components/ui/ModalDialog.vue';
 import ErrorSummary from '@/components/ui/ErrorSummary.vue';
 import { api, ApiError, get, patch, post, put } from '@/lib/api';
-import { CHANNEL_LABEL, fmtNum } from '@/lib/format';
+import { CHANNEL_LABEL, fmtDateShort, fmtNum } from '@/lib/format';
 import { useToast } from '@/stores/toast';
 import contohCsv from '../../../../../docs/contoh/pegawai-contoh-nusantara.csv?raw';
 import PageHero from './_komponen/PageHero.vue';
@@ -17,10 +17,12 @@ import { CHANNEL_ICON, errFields, errMsg, useLoad } from './_komponen/useLoad';
 type Emp = {
   id: string; code: string; name: string; position: string; level: string | null; divisionId: string | null; division: string;
   departmentId: string | null; department: string; branch: string | null; email: string | null; whatsapp: string | null; joinedAt: string | null;
-  channel: 'email' | 'whatsapp' | 'account';
+  channel: 'email' | 'whatsapp' | 'account'; pegawaiBaru: boolean;
 };
 type Div = { id: string; name: string; count: number; head: { employeeId: string; name: string; code: string; hasEmail: boolean } | null };
-type ListRes = { unitHeadTitle: string; companyName: string; waveStatus: string; canReplace: boolean; missingHeads: string[]; branches: string[]; divisions: Div[]; employees: Emp[] };
+type ListRes = {
+  pegawaiBaru: { jumlah: number; tanpaTanggal: number; batasBulan: number; acuan: string; acuanJadwal: boolean };
+  unitHeadTitle: string; companyName: string; waveStatus: string; canReplace: boolean; missingHeads: string[]; branches: string[]; divisions: Div[]; employees: Emp[] };
 type RowIn = { code: string; name: string; position: string; department: string; division: string; branch: string; email: string; whatsapp: string; level: string; joinedAt: string };
 type Issue = { field: keyof RowIn | '_'; message: string; level: 'error' | 'warning' };
 type Row = RowIn & { row: number; issues: Issue[] };
@@ -114,6 +116,8 @@ function waOk(v: string) {
   const n = d.startsWith('62') ? d : d.startsWith('0') ? `62${d.slice(1)}` : '';
   return /^628\d{7,12}$/.test(n);
 }
+/** US-63: panel "Cara membaca" untuk penanda pegawai baru. */
+const infoBaru = ref(false);
 const FIELD_LABEL: Record<string, string> = { code: 'ID', name: 'Nama', email: 'Email', whatsapp: 'Nomor WhatsApp', division: 'Divisi', joinedAt: 'Tanggal masuk', position: 'Posisi', department: 'Departemen', branch: 'Cabang', level: 'Level' };
 
 /** Divisi asli dari berkas per baris (opsi "tetap sebagai divisi baru" hanya untuk nama ini). */
@@ -461,6 +465,24 @@ const heroStatus = computed(() => {
             <h2 id="a2-tabel" class="h2">Daftar pegawai</h2>
             <span class="b3 muted">Kolom divisi, departemen, posisi, dan cabang menjadi filter pencarian rekan bagi responden.</span>
           </div>
+          <div class="section flex flex-col gap-2" role="region" aria-labelledby="a2-baru">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span id="a2-baru" class="b2 tnum">
+                <span class="b2s">{{ fmtNum(data.pegawaiBaru.jumlah) }} pegawai baru</span> (masa kerja kurang dari {{ data.pegawaiBaru.batasBulan }} bulan per
+                {{ fmtDateShort(data.pegawaiBaru.acuan) }}{{ data.pegawaiBaru.acuanJadwal ? ', tanggal survei dibuka' : '' }})<template v-if="data.pegawaiBaru.tanpaTanggal">
+                  · {{ fmtNum(data.pegawaiBaru.tanpaTanggal) }} tanpa tanggal mulai bekerja</template
+                >
+              </span>
+              <button class="btn btn-ghost btn-sm" type="button" style="min-height: 44px" :aria-expanded="infoBaru" aria-controls="a2-baru-info" @click="infoBaru = !infoBaru">
+                <i class="ri-information-line" aria-hidden="true"></i>Cara membaca
+              </button>
+            </div>
+            <div v-if="infoBaru" id="a2-baru-info" class="flex flex-col gap-1">
+              <span class="b2">Pegawai baru tetap diundang dan bisa dipilih rekannya. Jaringan kerjanya belum terbentuk, jadi tim analis membacanya terpisah dan tidak memberinya label "pinggiran".</span>
+              <span class="b2">Dihitung dari kolom "Tanggal masuk" di berkas pegawai. Kolom ini boleh kosong; pegawai tanpa tanggal tidak ditandai.</span>
+              <span class="b3 muted">Batas {{ data.pegawaiBaru.batasBulan }} bulan adalah usulan dan nanti bisa diatur tim analis.</span>
+            </div>
+          </div>
           <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr))">
             <div>
               <label class="label" for="a2-q">Cari nama atau ID</label>
@@ -490,6 +512,7 @@ const heroStatus = computed(() => {
                   <th scope="col">Posisi</th>
                   <th scope="col">Divisi / departemen</th>
                   <th scope="col">Cabang</th>
+                  <th scope="col">Mulai bekerja</th>
                   <th scope="col">Kontak</th>
                   <th scope="col">Cara masuk</th>
                   <th scope="col"><span class="sr-only">Aksi</span></th>
@@ -502,6 +525,10 @@ const heroStatus = computed(() => {
                   <td>{{ e.position || '—' }}</td>
                   <td>{{ e.division }} <span v-if="e.department" class="muted">/ {{ e.department }}</span></td>
                   <td>{{ e.branch || '—' }}</td>
+                  <td class="tnum" style="white-space: nowrap">
+                    {{ e.joinedAt ? fmtDateShort(e.joinedAt) : '—' }}
+                    <span v-if="e.pegawaiBaru" class="pill pill-info" style="margin-left: 4px">Pegawai baru</span>
+                  </td>
                   <td class="b3 tnum">{{ e.email || e.whatsapp || '—' }}</td>
                   <td><span class="pill pill-neutral"><i :class="CHANNEL_ICON[e.channel]" aria-hidden="true"></i>{{ CHANNEL_LABEL[e.channel] }}</span></td>
                   <td><button class="btn btn-ghost btn-sm" type="button" :aria-label="`Ubah ${e.name}`" @click="openEdit(e)">Ubah</button></td>

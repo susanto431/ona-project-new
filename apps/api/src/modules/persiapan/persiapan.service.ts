@@ -14,7 +14,7 @@ import { CONSENT_TEXT, CONSENT_VERSION, LIBRARY_ITEMS, LIBRARY_NETWORKS, LIBRARY
 import type { QuestionItem } from '../../db/schema';
 import { addDays, daysBetween, wibAt, wibDate, wibWeekday } from '../../common/time';
 import { config } from '../../config';
-import { ACTION_LABEL, EXCLUSION_LABEL, NETWORK_DESC, channelOf, daysLabel, describeAudit, idDate, wibTime } from './util';
+import { ACTION_LABEL, EXCLUSION_LABEL, MASA_KERJA_MIN_BULAN, NETWORK_DESC, channelOf, daysLabel, describeAudit, idDate, isNewHire, wibTime } from './util';
 
 export type ScheduleInput = {
   startDate: string;
@@ -517,16 +517,20 @@ export class PersiapanService {
     const sv = this.scheduleView(wave);
     const locked = !!q?.lockedAt;
     const startOk = !!sv && (wave.status !== 'draft' || sv.startsAt.getTime() >= Date.now() - START_GRACE_MIN * 60_000);
+    // US-63: pegawai baru (info, tidak menghalangi penjadwalan)
+    const tgl = await this.db.select({ j: employees.joinedAt }).from(employees).where(and(eq(employees.companyId, companyId), eq(employees.isActive, true)));
+    const nBaru = tgl.filter((x) => isNewHire(x.j, sv?.startsAt ?? new Date())).length;
+    const infoBaru = nBaru ? ` · ${nBaru} pegawai baru (masa kerja < ${MASA_KERJA_MIN_BULAN} bulan)` : '';
     const checks = [
       {
         key: 'data', title: 'Data pegawai', ok: p.total > 0 && heads.missing.length === 0, href: '/admin/pegawai', link: 'Lihat',
-        detail: p.total === 0 ? 'Belum ada data pegawai.' : heads.missing.length ? `${heads.missing.length} divisi belum punya ${company.unitHeadTitle.toLowerCase()}: ${heads.missing.join(', ')}` : `${p.total} pegawai di ${heads.divisions} divisi · ${company.unitHeadTitle.toLowerCase()} lengkap`,
+        detail: p.total === 0 ? 'Belum ada data pegawai.' : heads.missing.length ? `${heads.missing.length} divisi belum punya ${company.unitHeadTitle.toLowerCase()}: ${heads.missing.join(', ')}` : `${p.total} pegawai di ${heads.divisions} divisi · ${company.unitHeadTitle.toLowerCase()} lengkap${infoBaru}`,
       },
       {
         key: 'kuesioner', title: locked ? 'Kuesioner terkunci' : 'Kuesioner belum dikunci', ok: locked, href: '/admin/kuesioner', link: 'Lihat',
         detail: locked ? `${q!.items.length} pertanyaan · ±${q!.items.length * 2} menit · dikunci ${await this.userName(q!.lockedBy)} · v${q!.libraryVersion}` : 'Menunggu tim analis. Anda diberi tahu setelah dikunci.',
       },
-      { key: 'persetujuan', title: 'Lembar persetujuan', ok: !!q, href: '/admin/kuesioner', link: 'Lihat', detail: `${q?.consentVersion ?? CONSENT_VERSION} · menyebut tim analis dan HR manager` },
+      { key: 'persetujuan', title: 'Pemberitahuan untuk peserta', ok: !!q, href: '/admin/kuesioner', link: 'Lihat', detail: `${q?.lockedAt ? q.consentVersion : CONSENT_VERSION} · siapa yang melihat data mengikuti pengaturan akses perusahaan` },
       {
         key: 'jadwal', title: 'Jadwal', ok: !!wave.scheduleSavedAt && startOk, href: '/admin/jadwal', link: 'Ubah',
         detail: !sv || !wave.scheduleSavedAt ? 'Jadwal belum disimpan.' : !startOk ? 'Waktu dibuka sudah lewat. Ubah jadwal.' : `${idDate(sv.startDate)}, ${sv.startTime.replace(':', '.')} – ${idDate(sv.endDate)}, ${sv.endTime.replace(':', '.')} WIB · ${sv.days} hari`,

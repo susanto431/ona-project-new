@@ -39,6 +39,20 @@ export const safeCell = (v: unknown): string => {
   return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
 };
 
+/**
+ * US-63: masa kerja minimal sebelum jaringan kerja dianggap terbentuk. Usulan 3 bulan (belum dikonfirmasi);
+ * nanti menjadi parameter "Masa kerja minimal" (S-09).
+ */
+export const MASA_KERJA_MIN_BULAN = 3;
+
+/** Pegawai baru = tanggal mulai bekerja + MASA_KERJA_MIN_BULAN bulan masih sesudah tanggal acuan (tanggal survei dibuka, atau hari ini). */
+export function isNewHire(joinedAt: string | null | undefined, ref: Date, months = MASA_KERJA_MIN_BULAN): boolean {
+  if (!joinedAt || !/^\d{4}-\d{2}-\d{2}$/.test(joinedAt)) return false;
+  const [y, m, d] = joinedAt.split('-').map(Number);
+  const batas = new Date(Date.UTC(y, m - 1 + months, d));
+  return batas.getTime() > ref.getTime();
+}
+
 /** Label aksi riwayat perubahan (Bahasa Indonesia). */
 export const ACTION_LABEL: Record<string, string> = {
   masuk: 'Masuk ke ONA',

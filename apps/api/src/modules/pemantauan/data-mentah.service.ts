@@ -11,7 +11,7 @@ import { AuthService } from '../auth/auth.service';
 import type { UserCtx } from '../../common/auth/context';
 import { conflict, forbidden } from '../../common/errors';
 import { wibDate } from '../../common/time';
-import { safeCell } from '../persiapan/util';
+import { MASA_KERJA_MIN_BULAN, isNewHire, safeCell } from '../persiapan/util';
 
 /** Lama izin unduh setelah kode email benar. */
 const IZIN_MENIT = 10;
@@ -36,6 +36,7 @@ const KOLOM: Record<Exclude<Lembar, 'panduan'>, { judul: string; kolom: Kolom[] 
       { header: 'Departemen', key: 'departemen', width: 22, arti: 'Departemen pegawai (kosong bila tidak ada).' },
       { header: 'Jabatan', key: 'jabatan', width: 24, arti: 'Jabatan pegawai.' },
       { header: 'Tanggal mulai bekerja', key: 'mulaiKerja', width: 18, arti: 'Dari data pegawai (YYYY-MM-DD); kosong bila tidak diisi.' },
+      { header: 'Pegawai baru', key: 'baru', width: 14, arti: `Ya bila masa kerja kurang dari ${MASA_KERJA_MIN_BULAN} bulan saat survei dibuka; jaringan kerjanya belum terbentuk. Kosong bila tanggal mulai bekerja tidak diisi.` },
       { header: 'Status', key: 'status', width: 14, arti: 'Selesai, Sebagian, Belum mulai, atau Tidak ikut.' },
       { header: 'Mulai mengisi (WIB)', key: 'mulai', width: 20, arti: 'Waktu pertama menjawab (YYYY-MM-DD HH:MM, WIB).' },
       { header: 'Selesai mengisi (WIB)', key: 'selesai', width: 20, arti: 'Waktu mengirim jawaban (YYYY-MM-DD HH:MM, WIB).' },
@@ -111,7 +112,7 @@ export class DataMentahService {
     if (!s) throw forbidden('Masukkan kode verifikasi dari email terlebih dahulu. Izin unduh berlaku 10 menit.');
   }
 
-  private async isi(ctx: UserCtx, waveId: string) {
+  private async isi(ctx: UserCtx, waveId: string, acuan: Date) {
     const companyId = ctx.companyId!;
     const div = alias(units, 'div');
     const dep = alias(units, 'dep');
@@ -131,6 +132,7 @@ export class DataMentahService {
       departemen: departemen ?? '',
       jabatan: e.position,
       mulaiKerja: e.joinedAt ?? '',
+      baru: e.joinedAt ? (isNewHire(e.joinedAt, acuan) ? 'Ya' : 'Tidak') : '',
       status: STATUS[r.status] ?? r.status,
       mulai: waktu(r.startedAt),
       selesai: r.status === 'complete' ? waktu(r.submittedAt) : '',
@@ -189,7 +191,7 @@ export class DataMentahService {
     await this.cekIzin(ctx);
     const w = await this.gelombang(ctx);
     const company = await this.waves.company(ctx.companyId!);
-    const data = await this.isi(ctx, w.id);
+    const data = await this.isi(ctx, w.id, w.startsAt ?? new Date());
     const tgl = wibDate(new Date());
     const dasar = `data-mentah-${company.slug}-${tgl}`;
     let buffer: Buffer;

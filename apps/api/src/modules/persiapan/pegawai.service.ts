@@ -9,7 +9,7 @@ import { AuditService } from '../../common/audit.service';
 import { WaveService } from '../../common/wave.service';
 import { badRequest, conflict, notFound } from '../../common/errors';
 import { newToken } from '../../common/crypto';
-import { EMAIL_RE, channelOf, waValid } from './util';
+import { EMAIL_RE, MASA_KERJA_MIN_BULAN, channelOf, isNewHire, waValid } from './util';
 
 export type RowIn = {
   code: string;
@@ -398,7 +398,11 @@ export class PegawaiService {
         };
       })
       .filter((d) => d.count > 0);
+    // US-63: acuan = tanggal survei dibuka bila sudah dijadwalkan, selain itu hari ini.
+    const acuan = wave.startsAt ?? new Date();
+    const baru = new Set(emps.filter((e) => isNewHire(e.joinedAt, acuan)).map((e) => e.id));
     return {
+      pegawaiBaru: { jumlah: baru.size, tanpaTanggal: emps.filter((e) => !e.joinedAt).length, batasBulan: MASA_KERJA_MIN_BULAN, acuan, acuanJadwal: !!wave.startsAt },
       unitHeadTitle: company.unitHeadTitle,
       companyName: company.name,
       waveStatus: wave.status,
@@ -410,7 +414,7 @@ export class PegawaiService {
         id: e.id, code: e.code, name: e.name, position: e.position, level: e.level,
         divisionId: e.divisionId, division: e.divisionId ? unitName.get(e.divisionId) ?? '' : '',
         departmentId: e.departmentId, department: e.departmentId ? unitName.get(e.departmentId) ?? '' : '',
-        branch: e.branch, email: e.email, whatsapp: e.whatsapp, joinedAt: e.joinedAt, channel: channelOf(e),
+        branch: e.branch, email: e.email, whatsapp: e.whatsapp, joinedAt: e.joinedAt, channel: channelOf(e), pegawaiBaru: baru.has(e.id),
       })),
     };
   }
