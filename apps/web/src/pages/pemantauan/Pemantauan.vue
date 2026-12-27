@@ -9,6 +9,7 @@ import KirimPengingat from './_komponen/KirimPengingat.vue';
 import PerpanjangTutup from './_komponen/PerpanjangTutup.vue';
 import GrafikHarian from './_komponen/GrafikHarian.vue';
 import DaftarAntreanWa from './_komponen/DaftarAntreanWa.vue';
+import UnduhDataMentah from './_komponen/UnduhDataMentah.vue';
 import { ApiError, get, post, put } from '@/lib/api';
 import { useAuth } from '@/stores/auth';
 import { useToast } from '@/stores/toast';
@@ -37,6 +38,8 @@ const auth = useAuth();
 const toast = useToast();
 const qc = useQueryClient();
 const isAdmin = computed(() => auth.role === 'company_admin');
+/** US-65: hanya tim analis dan HR manager. */
+const bisaUnduh = computed(() => auth.role === 'analyst' || auth.role === 'hr_manager');
 
 // ---------------- data
 const rkQ = useQuery({ queryKey: ['pemantauan', 'ringkasan'], queryFn: () => get<Ringkasan>('/admin/pemantauan/ringkasan'), refetchInterval: 60_000 });
@@ -349,6 +352,7 @@ const grafikAria = computed(() => {
           <button class="btn btn-secondary" type="button" @click="(c4.mode = 'perpanjang'), (c4.open = true)"><i class="ri-calendar-line" aria-hidden="true"></i>Perpanjang jadwal</button>
           <button class="btn btn-secondary" type="button" @click="(c4.mode = 'tutup'), (c4.open = true)"><i class="ri-lock-line" aria-hidden="true"></i>Tutup pengumpulan</button>
         </div>
+        <div v-if="bisaUnduh" class="flex flex-wrap gap-2"><UnduhDataMentah /></div>
       </div>
 
       <!-- 1. Banner tindakan -->

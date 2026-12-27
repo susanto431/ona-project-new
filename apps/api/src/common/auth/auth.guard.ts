@@ -94,7 +94,7 @@ export class AuthGuard implements CanActivate {
         )
         .limit(1);
       if (!ur) {
-        await this.sessions.update(s.id, { companyId: null, activeRole: null });
+        await this.sessions.update(s.id, { companyId: null, activeRole: null, downloadUntil: null });
         throw forbidden('Peran Anda di perusahaan ini sudah tidak aktif.');
       }
       unitId = ur.unitId;

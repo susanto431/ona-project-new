@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { CronOnly, CurrentCtx, Roles } from '../../common/auth/decorators';
 import type { UserCtx } from '../../common/auth/context';
@@ -7,6 +8,7 @@ import { notFound } from '../../common/errors';
 import { config } from '../../config';
 import { PemantauanService } from './pemantauan.service';
 import { JadwalService } from './jadwal.service';
+import { DataMentahService } from './data-mentah.service';
 import { adaTautan, PESAN_TAUTAN, phoneDigits } from './hitung';
 
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => notFound('Data tidak ditemukan.') });
@@ -79,6 +81,47 @@ const TutupDto = z.object({
 });
 
 const DevCronDto = z.object({ jenis: z.enum(['pengingat', 'gambar-harian']) });
+
+const KodeDto = z.object({ kode: z.string().trim().min(1, 'Masukkan kode 6 angka dari email.').max(20) });
+const UnduhQuery = z.object({
+  format: z.enum(['xlsx', 'csv']).default('xlsx'),
+  lembar: z.enum(['responden', 'ikatan', 'alasan', 'panduan']).default('responden'),
+});
+
+/** US-65: unduh data mentah. Hanya tim analis dan HR manager (bukan admin, bukan kepala unit); kode email dulu; tiap unduhan tercatat. */
+@Controller('admin/data-mentah')
+export class DataMentahController {
+  constructor(private readonly svc: DataMentahService) {}
+
+  @Roles('analyst', 'hr_manager')
+  @Get()
+  status(@CurrentCtx() ctx: UserCtx) {
+    return this.svc.status(ctx);
+  }
+
+  @Roles('analyst', 'hr_manager')
+  @Post('kode')
+  @HttpCode(200)
+  kode(@CurrentCtx() ctx: UserCtx) {
+    return this.svc.kirimKode(ctx);
+  }
+
+  @Roles('analyst', 'hr_manager')
+  @Post('verifikasi')
+  @HttpCode(200)
+  verifikasi(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(KodeDto)) b: z.infer<typeof KodeDto>) {
+    return this.svc.verifikasi(ctx, b.kode);
+  }
+
+  @Roles('analyst', 'hr_manager')
+  @Get('unduh')
+  async unduh(@CurrentCtx() ctx: UserCtx, @Query(new ZodPipe(UnduhQuery)) q: z.infer<typeof UnduhQuery>, @Res() res: Response) {
+    const f = await this.svc.unduh(ctx, q.format, q.lembar);
+    res.setHeader('Content-Type', f.contentType);
+    res.setHeader('Content-Disposition', `attachment; filename="${f.fileName}"`);
+    res.send(f.buffer);
+  }
+}
 
 /** C1–C4: pemantauan admin perusahaan (analis boleh melihat ringkasan & daftar, tanpa aksi kirim). */
 @Controller('admin/pemantauan')

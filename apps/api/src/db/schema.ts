@@ -426,6 +426,8 @@ export const sessions = pgTable('sessions', {
   companyId: uuid('company_id'),
   activeRole: roleEnum('active_role'),
   mfaPassed: boolean('mfa_passed').notNull().default(false),
+  /** US-65: unduh data mentah diizinkan sampai waktu ini (10 menit setelah kode email benar). */
+  downloadUntil: ts('download_until'),
   accessTokenId: uuid('access_token_id'),
   expiresAt: ts('expires_at').notNull(),
   ip: text('ip'),

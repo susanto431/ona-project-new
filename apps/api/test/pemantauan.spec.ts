@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, gte, sql } from 'drizzle-orm';
+import ExcelJS from 'exceljs';
 import { testApp, type TestApp } from './helpers';
 import { adaTautan } from '../src/modules/pemantauan/hitung';
-import { accessTokens, auditLogs, declineReasons, dispatches, employees, outbox, respondentAccounts, respondents, units, waves } from '../src/db/schema';
+import { accessTokens, auditLogs, declineReasons, dispatches, picks, employees, outbox, respondentAccounts, respondents, units, waves } from '../src/db/schema';
 
 const CRON = 'Bearer dev-cron';
 
@@ -312,6 +313,72 @@ describe('pemantauan C1–C3 (admin)', () => {
     expect(JSON.stringify(r2.body.alasanTidakIkut)).not.toMatch(/respondent|employee|nama|createdAt/);
     const adm = await t.login('rina@sinarcontoh.example');
     expect((await adm.get('/api/admin/pemantauan/ringkasan').expect(200)).body.alasanTidakIkut).toBeNull();
+  });
+});
+
+describe('unduh data mentah (US-65)', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await testApp();
+  });
+  afterAll(async () => t?.close());
+
+  const bin = (res: { on: (e: string, f: (c?: Buffer) => void) => void }, cb: (e: Error | null, b: Buffer) => void) => {
+    const parts: Buffer[] = [];
+    res.on('data', (c?: Buffer) => parts.push(c!));
+    res.on('end', () => cb(null, Buffer.concat(parts)));
+  };
+
+  it('admin dan kepala unit tidak boleh; analis wajib kode email; isi lengkap; tiap unduhan tercatat', async () => {
+    const rina = await t.login('rina@sinarcontoh.example');
+    await rina.get('/api/admin/data-mentah').expect(403);
+    await rina.get('/api/admin/data-mentah/unduh').expect(403);
+    const budi = await t.login('budi@sinarcontoh.example');
+    await budi.post('/api/admin/data-mentah/kode').expect(403);
+
+    const a = t.agent();
+    await a.post('/api/auth/login').send({ email: 'fajar@mitra-analis.example', password: 'OnaDemo2026' }).expect(200);
+    const k0 = await a.post('/api/auth/mfa/kirim').expect(200);
+    await a.post('/api/auth/mfa/verify').send({ code: k0.body.devCode }).expect(200);
+    await a.post('/api/auth/terms').send({ terms: true, dataProcessing: true }).expect(200);
+    await a.post('/api/auth/select').send({ companyId: t.ids.sinarId, role: 'analyst' }).expect(200);
+
+    expect((await a.get('/api/admin/data-mentah').expect(200)).body).toMatchObject({ tersedia: true, izinSampai: null });
+    await a.get('/api/admin/data-mentah/unduh').expect(403);
+    const kode = await a.post('/api/admin/data-mentah/kode').expect(200);
+    expect(kode.body.devCode).toMatch(/^\d{6}$/);
+    const surat = await t.db.select().from(outbox);
+    expect(surat.some((m) => /Kode untuk mengunduh data mentah/.test(JSON.stringify(m)))).toBe(true);
+    await a.post('/api/admin/data-mentah/verifikasi').send({ kode: '000000' }).expect(400);
+    const v = await a.post('/api/admin/data-mentah/verifikasi').send({ kode: kode.body.devCode }).expect(200);
+    expect(new Date(v.body.izinSampai).getTime()).toBeGreaterThan(Date.now() + 9 * 60_000);
+    // Kode sekali pakai
+    await a.post('/api/admin/data-mentah/verifikasi').send({ kode: kode.body.devCode }).expect(400);
+
+    const x = await a.get('/api/admin/data-mentah/unduh?format=xlsx').buffer(true).parse(bin).expect(200);
+    expect(x.headers['content-disposition']).toMatch(/data-mentah-.*\.xlsx/);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(x.body);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Responden', 'Ikatan per jaringan', 'Alasan tidak ikut', 'Panduan kolom']);
+    const [w] = await t.db.select().from(waves).where(eq(waves.companyId, t.ids.sinarId));
+    const nResp = (await t.db.select().from(respondents).where(eq(respondents.waveId, w.id))).length;
+    const nPicks = (await t.db.select().from(picks).where(eq(picks.companyId, t.ids.sinarId))).length;
+    expect(wb.getWorksheet('Responden')!.rowCount).toBe(nResp + 1);
+    expect(wb.getWorksheet('Ikatan per jaringan')!.rowCount).toBe(nPicks + 1);
+    const head = (wb.getWorksheet('Responden')!.getRow(1).values as string[]).filter(Boolean);
+    expect(head).toEqual(['Kode pegawai', 'Nama', 'Divisi', 'Departemen', 'Jabatan', 'Tanggal mulai bekerja', 'Status', 'Mulai mengisi (WIB)', 'Selesai mengisi (WIB)', 'Lama mengisi (menit)']);
+
+    const c = await a.get('/api/admin/data-mentah/unduh?format=csv&lembar=ikatan').expect(200);
+    expect(c.headers['content-type']).toMatch(/text\/csv/);
+    expect(c.text.replace(/^\uFEFF/, '').split('\r\n')[0]).toBe('Kode pemilih,Nama pemilih,Kode dipilih,Nama dipilih,Jaringan,Kode pertanyaan,Pertanyaan');
+    await a.get('/api/admin/data-mentah/unduh?format=csv&lembar=rahasia').expect(400);
+
+    const log = await t.db.select().from(auditLogs).where(eq(auditLogs.action, 'unduh_data_mentah'));
+    expect(log).toHaveLength(2);
+
+    // Ganti perusahaan → izin hangus
+    await a.post('/api/auth/select').send({ companyId: t.ids.sinarId, role: 'analyst' }).expect(200);
+    await a.get('/api/admin/data-mentah/unduh').expect(403);
   });
 });
 

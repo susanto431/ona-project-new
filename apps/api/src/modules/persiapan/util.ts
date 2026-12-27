@@ -57,6 +57,8 @@ export const ACTION_LABEL: Record<string, string> = {
   ubah_jaringan_kuesioner: 'Mengubah jaringan kuesioner',
   kunci_kuesioner: 'Mengunci kuesioner',
   buka_kunci_kuesioner: 'Membuka kunci kuesioner',
+  unduh_data_mentah: 'Mengunduh data mentah',
+  verifikasi_unduh_data_mentah: 'Verifikasi kode untuk unduh data mentah',
   tambah_pertanyaan_bank: 'Menambah pertanyaan ke bank soal',
   pakai_pertanyaan_bank: 'Memakai pertanyaan dari bank soal',
   lepas_pertanyaan_bank: 'Melepas pertanyaan bank soal dari kuesioner',

@@ -73,7 +73,7 @@ export class SessionService {
     return s ?? null;
   }
 
-  async update(id: string, v: Partial<{ companyId: string | null; activeRole: Role | null; mfaPassed: boolean }>) {
+  async update(id: string, v: Partial<{ companyId: string | null; activeRole: Role | null; mfaPassed: boolean; downloadUntil: Date | null }>) {
     await this.db.update(sessions).set(v).where(eq(sessions.id, id));
   }
 

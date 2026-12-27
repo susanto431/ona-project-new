@@ -123,7 +123,7 @@ export class AuthService {
       // Satu perusahaan: pilih peran utama (admin > analis > kepala unit > lainnya).
       const order: Role[] = ['company_admin', 'analyst', 'hr_manager', 'unit_head', 'operator'];
       const pick = [...ch].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
-      await this.sessions.update(ctx.sessionId, { companyId: pick.companyId, activeRole: pick.role });
+      await this.sessions.update(ctx.sessionId, { companyId: pick.companyId, activeRole: pick.role, downloadUntil: null });
       ctx.companyId = pick.companyId;
       ctx.role = pick.role;
     }
@@ -134,7 +134,7 @@ export class AuthService {
     const c = ch.find((x) => x.companyId === companyId && x.role === role);
     if (!c) throw forbidden('Anda tidak punya peran ini di perusahaan tersebut.');
     if (MFA_ROLES.includes(role) && !ctx.mfaPassed) throw forbidden('Selesaikan verifikasi dua langkah terlebih dahulu.');
-    await this.sessions.update(ctx.sessionId, { companyId, activeRole: role });
+    await this.sessions.update(ctx.sessionId, { companyId, activeRole: role, downloadUntil: null });
     await this.audit.log(ctx, 'masuk_sebagai', { companyId, type: 'role', new: { role } });
     return HOME_BY_ROLE[role];
   }
@@ -147,8 +147,11 @@ export class AuthService {
     return sha256(`${config.sessionSecret}:${userId}:${code}`);
   }
 
-  /** Kirim kode baru ke email pengguna. Jeda 60 detik antar-kiriman; maks. 5 kiriman per 15 menit. */
-  async mfaSend(ctx: UserCtx) {
+  /**
+   * Kirim kode baru ke email pengguna. Jeda 60 detik antar-kiriman; maks. 5 kiriman per 15 menit.
+   * tujuan 'unduh' = kode sebelum mengunduh data mentah (US-65); memakai tabel dan batas yang sama.
+   */
+  async mfaSend(ctx: UserCtx, untuk: 'masuk' | 'unduh' = 'masuk') {
     const [u] = await this.db.select().from(users).where(eq(users.id, ctx.userId)).limit(1);
     const tujuan = maskEmail(u.email);
     const [last] = await this.db
@@ -166,14 +169,25 @@ export class AuthService {
     await this.db.insert(mfaCodes).values({ userId: u.id, codeHash: this.codeHash(u.id, code), expiresAt: new Date(Date.now() + 10 * 60_000) });
     await this.mail.send({
       to: u.email,
-      subject: 'Kode verifikasi masuk ONA',
-      text: `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai.\n\nBila Anda tidak sedang masuk ke ONA, abaikan email ini dan segera ganti kata sandi Anda.`,
+      subject: untuk === 'unduh' ? 'Kode untuk mengunduh data mentah ONA' : 'Kode verifikasi masuk ONA',
+      text:
+        untuk === 'unduh'
+          ? `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai, untuk mengunduh data mentah survei.\n\nBila Anda tidak sedang mengunduh data, jangan berikan kode ini kepada siapa pun dan segera ganti kata sandi Anda.`
+          : `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai.\n\nBila Anda tidak sedang masuk ke ONA, abaikan email ini dan segera ganti kata sandi Anda.`,
     });
     if (config.devTools) this.devCodes.set(u.id, code);
     return { tujuan, jedaDetik: 60, devCode: config.devTools ? code : undefined };
   }
 
   async mfaVerify(ctx: UserCtx, code: string) {
+    await this.consumeCode(ctx, code);
+    await this.sessions.update(ctx.sessionId, { mfaPassed: true });
+    ctx.mfaPassed = true;
+    await this.audit.log(ctx, 'verifikasi_dua_langkah', { type: 'user', id: ctx.userId });
+  }
+
+  /** Cocokkan dan habiskan kode email (salah 5 kali → tunggu 15 menit). Dipakai masuk dan unduh data mentah. */
+  async consumeCode(ctx: UserCtx, code: string) {
     const ok = await this.rl.hit(`mfa:${ctx.userId}`, 5, 15 * 60);
     if (!ok) throw tooMany('Kode salah 5 kali. Coba lagi 15 menit lagi.');
     const clean = code.replace(/\s|-/g, '');
@@ -195,9 +209,6 @@ export class AuthService {
     await this.db.update(mfaCodes).set({ usedAt: new Date() }).where(eq(mfaCodes.id, c.id));
     await this.rl.reset(`mfa:${ctx.userId}`);
     this.devCodes.delete(ctx.userId);
-    await this.sessions.update(ctx.sessionId, { mfaPassed: true });
-    ctx.mfaPassed = true;
-    await this.audit.log(ctx, 'verifikasi_dua_langkah', { type: 'user', id: ctx.userId });
   }
 
   async acceptTerms(ctx: UserCtx) {
