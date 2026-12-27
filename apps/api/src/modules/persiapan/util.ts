@@ -73,3 +73,21 @@ export const ACTION_LABEL: Record<string, string> = {
   kirim_pengingat: 'Mengirim pengingat',
   tandai_terkirim: 'Menandai WhatsApp terkirim',
 };
+
+const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+/** "Sel 5 Jan 2027" dari YYYY-MM-DD. */
+export function idDate(ymd: string) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return `${HARI[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]} ${d} ${BULAN[m - 1]} ${y}`;
+}
+
+const DAY_NAMES = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+/** Label hari pengingat: [1..5] → "Senin–Jumat", tujuh hari → "Setiap hari", selain itu daftar nama hari. */
+export function daysLabel(days: number[] | null | undefined): string {
+  const d = [...new Set(days ?? [])].sort((a, b) => a - b);
+  if (d.length === 7) return 'Setiap hari';
+  if (d.join() === '1,2,3,4,5') return 'Senin–Jumat';
+  if (!d.length) return 'Senin–Jumat';
+  return d.map((x) => DAY_NAMES[x]).join(', ');
+}

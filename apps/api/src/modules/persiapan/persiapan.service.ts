@@ -13,7 +13,7 @@ import { sha256 } from '../../common/crypto';
 import { CONSENT_TEXT, CONSENT_VERSION, LIBRARY_ITEMS, LIBRARY_NETWORKS, LIBRARY_VERSION } from '../../common/content';
 import { addDays, daysBetween, wibAt, wibDate, wibWeekday } from '../../common/time';
 import { config } from '../../config';
-import { ACTION_LABEL, EXCLUSION_LABEL, NETWORK_DESC, channelOf, wibTime } from './util';
+import { ACTION_LABEL, EXCLUSION_LABEL, NETWORK_DESC, channelOf, daysLabel, idDate, wibTime } from './util';
 
 export type ScheduleInput = {
   startDate: string;
@@ -130,7 +130,7 @@ export class PersiapanService {
     const scheduleSaved = !!wave.scheduleSavedAt && !!wave.startsAt;
     const checks = [
       { key: 'data', title: 'Data pegawai', done: dataOk, detail: dataOk ? `${p.total} pegawai di ${heads.divisions} divisi` : 'Belum ada data pegawai' },
-      { key: 'heads', title: `${company.unitHeadTitle} lengkap`, done: headsOk, detail: !dataOk ? 'Menunggu data pegawai' : headsOk ? 'Semua divisi punya pimpinan' : `${heads.missing.length} divisi belum punya: ${heads.missing.join(', ')}` },
+      { key: 'heads', title: `${company.unitHeadTitle} lengkap`, done: headsOk, detail: !dataOk ? 'Menunggu data pegawai' : headsOk ? 'Semua divisi punya pimpinan' : `${heads.missing.length} divisi belum punya ${company.unitHeadTitle.toLowerCase()}: ${heads.missing.join(', ')}` },
       { key: 'kuesioner', title: 'Kuesioner terkunci', done: locked, detail: locked ? `Dikunci ${await this.userName(q!.lockedBy)}` : 'Menunggu tim analis' },
       { key: 'jadwal', title: 'Jadwal tersimpan', done: scheduleSaved, detail: scheduleSaved ? 'Jadwal dan akses sudah disimpan' : 'Belum disimpan' },
       { key: 'jadwalkan', title: 'Sudah dijadwalkan', done: scheduled, detail: scheduled ? 'Pengumpulan terjadwal' : 'Belum dijadwalkan' },
@@ -326,7 +326,7 @@ export class PersiapanService {
     }
     const { fields, startsAt, endsAt } = this.validateSchedule(input, w);
     if (Object.keys(fields).length) throw badRequest('validation', 'Periksa isian yang ditandai.', { fields });
-    const days = input.reminderDays?.length ? [...new Set(input.reminderDays)].sort() : w.reminderDays;
+    const days = input.reminderDays?.length ? [...new Set(input.reminderDays)].sort((a, b) => a - b) : w.reminderDays;
     const patch = {
       startsAt, endsAt, remindersEnabled: input.remindersEnabled, reminderTime: input.reminderTime, reminderDays: days,
       thresholdTotal: input.thresholdTotal, thresholdUnit: input.thresholdUnit, scheduleSavedAt: new Date(),
@@ -423,7 +423,7 @@ export class PersiapanService {
       { key: 'persetujuan', title: 'Lembar persetujuan', ok: !!q, href: '/admin/kuesioner', link: 'Lihat', detail: `${q?.consentVersion ?? CONSENT_VERSION} · menyebut tim analis dan HR manager` },
       {
         key: 'jadwal', title: 'Jadwal', ok: !!wave.scheduleSavedAt && startOk, href: '/admin/jadwal', link: 'Ubah',
-        detail: !sv || !wave.scheduleSavedAt ? 'Jadwal belum disimpan.' : !startOk ? 'Waktu dibuka sudah lewat. Ubah jadwal.' : `${sv.startDate} ${sv.startTime} – ${sv.endDate} ${sv.endTime} WIB · ${sv.days} hari`,
+        detail: !sv || !wave.scheduleSavedAt ? 'Jadwal belum disimpan.' : !startOk ? 'Waktu dibuka sudah lewat. Ubah jadwal.' : `${idDate(sv.startDate)}, ${sv.startTime.replace(':', '.')} – ${idDate(sv.endDate)}, ${sv.endTime.replace(':', '.')} WIB · ${sv.days} hari`,
       },
       {
         key: 'peserta', title: 'Cara masuk dan peserta', ok: invited > 0, href: '/admin/jadwal', link: 'Ubah',
@@ -431,7 +431,7 @@ export class PersiapanService {
       },
       {
         key: 'pengingat', title: 'Pengingat dan batas minimal', ok: true, href: '/admin/jadwal', link: 'Ubah',
-        detail: `${wave.remindersEnabled ? `Senin–Jumat ${wave.reminderTime.replace(':', '.')} WIB` : 'Pengingat otomatis mati'} · ${wave.thresholdTotal}% total, ${wave.thresholdUnit}% per divisi${wave.thresholdTotal === DEFAULT_TOTAL && wave.thresholdUnit === DEFAULT_UNIT ? ' (bawaan)' : ''}`,
+        detail: `${wave.remindersEnabled ? `${daysLabel(wave.reminderDays)} ${wave.reminderTime.replace(':', '.')} WIB` : 'Pengingat otomatis mati'} · ${wave.thresholdTotal}% total, ${wave.thresholdUnit}% per divisi${wave.thresholdTotal === DEFAULT_TOTAL && wave.thresholdUnit === DEFAULT_UNIT ? ' (bawaan)' : ''}`,
       },
     ];
     let accounts: { respondentId: string; name: string; code: string; division: string; branch: string | null; username: string; status: string }[] = [];
@@ -458,6 +458,7 @@ export class PersiapanService {
       checks,
       schedule: sv,
       remindersEnabled: wave.remindersEnabled,
+      reminderLabel: daysLabel(wave.reminderDays),
       reminderTime: wave.reminderTime,
       channels,
       invited,
