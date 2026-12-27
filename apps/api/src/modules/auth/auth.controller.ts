@@ -30,6 +30,7 @@ const strongPassword = z
   .regex(/\d/, 'Gunakan minimal satu angka.');
 const ChangeDto = z.object({ current: z.string().min(1, 'Isi kata sandi saat ini.').max(200, 'Maksimal 200 karakter.'), password: strongPassword });
 const ForgotDto = z.object({ email: z.string().trim().min(1, 'Isi email Anda.').max(200, 'Maksimal 200 karakter.') });
+const ResetCheckDto = z.object({ token: z.string().min(10).max(200) });
 const ResetDto = z.object({ token: z.string().min(10).max(200), password: strongPassword });
 
 @Controller('auth')
@@ -136,6 +137,13 @@ export class AuthController {
   async forgot(@Body(new ZodPipe(ForgotDto)) dto: z.infer<typeof ForgotDto>, @Req() req: Request) {
     await this.auth.forgot(dto.email, req.ip ?? null);
     return { message: 'Bila email terdaftar, tautan atur ulang sudah dikirim. Periksa kotak masuk dalam beberapa menit.' };
+  }
+
+  @Public()
+  @Post('reset/cek')
+  @HttpCode(200)
+  resetCheck(@Body(new ZodPipe(ResetCheckDto)) dto: z.infer<typeof ResetCheckDto>, @Req() req: Request) {
+    return this.auth.resetValid(dto.token, req.ip ?? null);
   }
 
   @Public()

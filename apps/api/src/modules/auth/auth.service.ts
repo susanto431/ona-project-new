@@ -222,6 +222,17 @@ export class AuthService {
     await this.audit.log(null, 'minta_atur_ulang_sandi', { type: 'user', id: u.id, actorLabel: u.name });
   }
 
+  /** Cek tautan atur ulang/undangan tanpa memakainya (agar halaman bisa langsung menyatakan "tidak berlaku"). */
+  async resetValid(token: string, ip: string | null) {
+    if (!(await this.rl.hit(`reset-cek:${ip ?? '-'}`, 30, 600))) throw tooMany('Terlalu banyak percobaan. Coba lagi beberapa menit lagi.');
+    const [r] = await this.db
+      .select({ id: passwordResets.id })
+      .from(passwordResets)
+      .where(and(eq(passwordResets.tokenHash, sha256(token)), isNull(passwordResets.usedAt), gt(passwordResets.expiresAt, new Date())))
+      .limit(1);
+    return { valid: !!r };
+  }
+
   async reset(token: string, password: string) {
     const [r] = await this.db
       .select()

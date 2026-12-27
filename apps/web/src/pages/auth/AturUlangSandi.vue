@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** B6 · atur ulang kata sandi dari tautan email (juga undangan pengguna baru: ?undangan=1 → "Buat kata sandi"). */
-import { computed, nextTick, ref } from 'vue';
+import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { ApiError, post } from '@/lib/api';
 import AuthLayout from './_komponen/AuthLayout.vue';
@@ -21,6 +21,18 @@ const errBox = ref<HTMLElement | null>(null);
 const pjg = computed(() => password.value.length >= 10);
 const campur = computed(() => /[A-Za-z]/.test(password.value) && /\d/.test(password.value));
 const fieldErr = computed(() => cek.value && !(pjg.value && campur.value));
+
+// Cek tautan saat halaman dibuka: tautan lama (mis. undangan yang sudah dikirim ulang) langsung dinyatakan tidak berlaku.
+const sudahTidakBerlaku = ref(false);
+onMounted(async () => {
+  if (!token.value) return;
+  try {
+    const r = await post<{ valid: boolean }>('/auth/reset/cek', { token: token.value });
+    sudahTidakBerlaku.value = !r.valid;
+  } catch (e) {
+    sudahTidakBerlaku.value = e instanceof ApiError && e.code === 'validation';
+  }
+});
 
 async function simpan() {
   cek.value = true;
@@ -52,6 +64,19 @@ async function simpan() {
       <div class="flex flex-col gap-2">
         <h1 class="h2">{{ judul }}</h1>
         <p class="b2">Tautan tidak lengkap. Buka lagi tautan dari email Anda, atau minta tautan baru.</p>
+      </div>
+      <RouterLink to="/lupa-sandi" class="btn btn-primary a-utama">Minta tautan baru</RouterLink>
+    </template>
+    <template v-else-if="sudahTidakBerlaku && !selesai">
+      <div class="flex flex-col gap-2" role="alert">
+        <h1 class="h2">Tautan ini sudah tidak berlaku</h1>
+        <p class="b2">
+          {{
+            undangan
+              ? 'Tautan undangan ini sudah diganti atau kedaluwarsa. Minta admin perusahaan mengirim ulang undangan, atau minta tautan atur ulang kata sandi.'
+              : 'Tautan atur ulang hanya berlaku 15 menit dan sekali pakai. Minta tautan baru.'
+          }}
+        </p>
       </div>
       <RouterLink to="/lupa-sandi" class="btn btn-primary a-utama">Minta tautan baru</RouterLink>
     </template>

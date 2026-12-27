@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { desc } from 'drizzle-orm';
 import { testApp, type TestApp } from './helpers';
+import { outbox } from '../src/db/schema';
 
 describe('masuk dan hak akses dasar', () => {
   let t: TestApp;
@@ -39,5 +41,16 @@ describe('masuk dan hak akses dasar', () => {
     const r = await t.agent().get('/api/auth/me').expect(200);
     expect(r.body).toEqual({ anonymous: true });
     await t.agent().post('/api/auth/select').send({ companyId: t.ids.sinarId, role: 'company_admin' }).expect(401);
+  });
+
+  it('cek tautan atur ulang tanpa memakainya: berlaku → valid; sesudah dipakai → tidak berlaku', async () => {
+    await t.agent().post('/api/auth/forgot').send({ email: 'budi@sinarcontoh.example' }).expect(200);
+    const [m] = await t.db.select().from(outbox).orderBy(desc(outbox.createdAt)).limit(1);
+    const token = /[?&]t=([A-Za-z0-9_-]+)/.exec(m.text ?? '')![1];
+    expect((await t.agent().post('/api/auth/reset/cek').send({ token }).expect(200)).body).toEqual({ valid: true });
+    // Cek tidak memakai token: masih bisa dipakai sekali
+    await t.agent().post('/api/auth/reset').send({ token, password: 'SandiBaru2027q' }).expect(200);
+    expect((await t.agent().post('/api/auth/reset/cek').send({ token }).expect(200)).body).toEqual({ valid: false });
+    expect((await t.agent().post('/api/auth/reset/cek').send({ token: 'x'.repeat(43) }).expect(200)).body).toEqual({ valid: false });
   });
 });
