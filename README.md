@@ -24,7 +24,11 @@ Kata sandi semua akun contoh: `OnaDemo2026`.
 | Admin perusahaan (gelombang berjalan) | rina@sinarcontoh.example | Pemantauan, pengingat, detail responden, perpanjang/tutup |
 | Admin perusahaan (gelombang draf) | sari@contohnusantara.example | Unggah data pegawai, kuesioner, jadwal, tinjau & jadwalkan |
 | Kepala divisi Operasional | budi@sinarcontoh.example | Beranda unit (persen saja, tanpa nama) |
-| Tim analis (mitra) | fajar@mitra-analis.example | Verifikasi dua langkah, pilih perusahaan, kunci kuesioner |
+| Tim analis (mitra) | fajar@mitra-analis.example | Verifikasi dua langkah, pilih perusahaan, kunci kuesioner, pemantauan (baca saja) |
+
+Responden contoh (tautan pribadi dan akun username) ada di `.data/akun-demo.txt`, mis. Dedi (belum mulai, WhatsApp), Hendra (sebagian), Andi (sudah selesai).
+Saat lokal, kode verifikasi dua langkah ditampilkan di layar ("Kode uji lokal"), jadi tidak perlu aplikasi authenticator. Matikan dengan `ONA_DEV_TOOLS=0`; di produksi selalu mati.
+HR manager (bisa diundang di Pengguna & peran) sementara diarahkan ke Pemantauan (baca saja); berandanya sendiri di luar MVP.
 
 Email tidak benar-benar dikirim saat lokal. Semua email tercatat di **http://localhost:5173/dev/kotak-surat**.
 
@@ -44,7 +48,8 @@ Jangan pernah menulis connection string di berkas yang di-commit.
 ## Deploy ke Vercel (dikerjakan pemilik)
 1. Impor repo ini di Vercel. Pengaturan build sudah ada di `vercel.json` (build web + API, migrasi database, cron).
 2. Environment Variables: `DATABASE_URL` (Neon, sebaiknya peran DB khusus aplikasi, bukan owner), `SESSION_SECRET`, `CRON_SECRET`, `APP_URL` (alamat Vercel), opsional `RESEND_API_KEY` + `MAIL_FROM`.
-3. Cron: pengingat email Senin–Jumat 09.00 WIB (`/api/cron/pengingat`) dan gambar keadaan unit 18.00 WIB (`/api/cron/gambar-harian`).
+3. Cron: pengingat email Senin–Jumat 09.00 WIB (`/api/cron/pengingat`) dan gambar keadaan unit 18.00 WIB (`/api/cron/gambar-harian`). Keduanya sekali sehari, jadi cukup untuk paket Vercel Hobby.
+   Undangan pertama tidak menunggu cron: dikirim saat survei dibuka begitu admin/analis membuka aplikasi atau responden membuka tautan (aman dari kiriman ganda).
 4. **Rotasi kata sandi Neon** sebelum produksi (string lama pernah dibagikan di chat).
 5. Data contoh tidak diisi di produksi. Perusahaan pertama dibuat lewat skrip operator (lihat `apps/api/src/db/`).
 
