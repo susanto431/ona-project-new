@@ -61,8 +61,34 @@ export function reminderDue(w: Wave, now = new Date()): boolean {
 
 export { wibWeekday };
 
-/** Catatan admin tidak boleh berisi tautan (tautan pribadi ditambahkan otomatis). */
-export const LINK_RE = /(https?:|www\.|\b[a-z0-9-]+\.(com|id|co|net|org|io|me|info|biz|xyz|ly|link|app|site)\b)/i;
+/**
+ * Catatan admin tidak boleh berisi tautan (tautan pribadi ditambahkan otomatis).
+ * Pola umum, bukan daftar TLD: skema, www., wa.me, alamat IPv4, dan bentuk kata.kata
+ * dengan akhiran huruf 2–24. Akhiran diperiksa peka huruf (semua kecil atau semua besar)
+ * agar salah ketik kalimat seperti "Terima kasih.Mohon" tetap lolos; angka seperti
+ * "1.500", "09.00", "Rp10.000" dan singkatan "s.d." tidak tertangkap.
+ */
+const POLA_TAUTAN: RegExp[] = [
+  // skema: http://, https://, ftp:// (juga "http:" tanpa garis miring)
+  /(?<![\p{L}\p{N}])(?:https?|ftp)s?:/iu,
+  /(?<![\p{L}\p{N}])www\d*\./iu,
+  /(?<![\p{L}\p{N}])wa\.me(?![\p{L}\p{N}])/iu,
+  // IPv4, opsional :port / path
+  /(?<![\p{L}\p{N}.])(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?!\.?\d)/u,
+  // kata.kata dengan akhiran huruf kecil 2–24: sinar-hr.ai, ona-survei.dev/masuk, s.id/x
+  /(?<![\p{L}\p{N}_-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[a-z]{2,24}(?![\p{L}\p{N}_-])/u,
+  // KATA.KATA serba kapital: SINAR-HR.AI, WA.ME
+  /(?<![\p{L}\p{N}_-])[\p{Lu}\p{N}-]+(?:\.[\p{Lu}\p{N}-]+)*\.[A-Z]{2,24}(?![\p{L}\p{N}_-])/u,
+  // akhiran huruf apa pun bila diikuti path: Sinar-Hr.Ai/masuk
+  /(?<![\p{L}\p{N}_-])[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,24}\/\S/u,
+];
+
+export function adaTautan(v: string): boolean {
+  return POLA_TAUTAN.some((re) => re.test(v));
+}
+
+export const PESAN_TAUTAN =
+  'Catatan tidak boleh berisi tautan. Tautan pribadi sudah ditambahkan otomatis. Bila bukan tautan, beri spasi setelah titik.';
 
 /** Nomor WhatsApp → bentuk tampilan "0812-3456-4417". */
 export function normalizePhone(v: string): string {
