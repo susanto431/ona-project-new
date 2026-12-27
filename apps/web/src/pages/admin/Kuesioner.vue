@@ -1,10 +1,14 @@
 <script setup lang="ts">
-/** A3 · Kuesioner (desain MVP-A3): admin melihat; tim analis memilih jaringan, mengunci, membuka kunci. */
+/**
+ * A3 · Kuesioner (desain MVP-A3): admin melihat; tim analis memilih jaringan, mengunci, membuka kunci.
+ * US-66: tim analis bisa membuat aspek, jaringan, dan pertanyaan baru (atau menyalin item pustaka lalu mengubahnya).
+ * Item baru masuk bank soal perusahaan ini saja dan tercatat di database global (arsip).
+ */
 import { computed, ref, watch } from 'vue';
 import AppShell from '@/components/shell/AppShell.vue';
 import LoadState from '@/components/ui/LoadState.vue';
 import ModalDialog from '@/components/ui/ModalDialog.vue';
-import { get, post, put } from '@/lib/api';
+import { ApiError, get, post, put } from '@/lib/api';
 import { fmtDate } from '@/lib/format';
 import { useAuth } from '@/stores/auth';
 import { useToast } from '@/stores/toast';
@@ -12,12 +16,14 @@ import PageHero from './_komponen/PageHero.vue';
 import Notice from './_komponen/Notice.vue';
 import { errMsg, useLoad } from './_komponen/useLoad';
 
-type Item = { code: string; network: string; networkLabel: string; text: string };
+type Item = { code: string; network: string; networkLabel: string; text: string; aspect?: string; custom?: boolean };
 type Net = { key: string; label: string; desc: string; selected: boolean; items: Item[] };
+type Bank = { code: string; network: string; networkLabel: string; networkDesc: string | null; aspect: string; text: string; basedOn: string | null; used: boolean };
+type Pilihan = { key: string; label: string; custom: boolean };
 type Q = {
   companyName: string; waveStatus: string; locked: boolean; lockedAt: string | null; lockedBy: string | null; version: string; contentHash: string | null;
   pickLimit: number; networkLimit: number; networks: Net[]; items: Item[]; questions: number; minutes: number; consentText: string[]; consentVersion: string;
-  analysts: string[]; canEdit: boolean; canUnlock: boolean;
+  analysts: string[]; canEdit: boolean; canUnlock: boolean; bank: Bank[]; networkChoices: Pilihan[]; aspects: string[];
 };
 
 const auth = useAuth();
@@ -28,7 +34,21 @@ const { data, loading, error, load } = useLoad(() => get<Q>('/admin/kuesioner'))
 const sel = ref<string[]>([]);
 watch(data, (d) => d && (sel.value = d.networks.filter((n) => n.selected).map((n) => n.key)), { immediate: true });
 const dirty = computed(() => !!data.value && [...sel.value].sort().join() !== data.value.networks.filter((n) => n.selected).map((n) => n.key).sort().join());
-const chosen = computed(() => (data.value?.networks ?? []).filter((n) => (data.value?.canEdit ? sel.value.includes(n.key) : n.selected)));
+const usedBank = computed(() => (data.value?.bank ?? []).filter((b) => b.used));
+/** Pratinjau: jaringan pustaka yang dipilih + pertanyaan bank soal yang dipakai, dikelompokkan per jaringan. */
+const chosen = computed(() => {
+  const d = data.value;
+  if (!d) return [];
+  const groups = new Map<string, { key: string; label: string; desc: string; items: Item[] }>();
+  for (const n of d.networks.filter((n) => (d.canEdit ? sel.value.includes(n.key) : n.selected))) groups.set(n.key, { key: n.key, label: n.label, desc: n.desc, items: [...n.items] });
+  for (const b of usedBank.value) {
+    const g = groups.get(b.network) ?? { key: b.network, label: b.networkLabel, desc: b.networkDesc ?? '', items: [] };
+    g.items.push({ code: b.code, network: b.network, networkLabel: b.networkLabel, text: b.text, aspect: b.aspect, custom: true });
+    groups.set(b.network, g);
+  }
+  return [...groups.values()];
+});
+const adaIsi = computed(() => sel.value.length > 0 || usedBank.value.length > 0);
 const nNet = computed(() => chosen.value.length);
 const nQ = computed(() => chosen.value.reduce((a, n) => a + n.items.length, 0));
 const nMin = computed(() => nQ.value * 2);
@@ -63,7 +83,7 @@ const heroStatus = computed(() => {
 
 const saving = ref(false);
 async function saveDraft(quiet = false) {
-  if (!sel.value.length) {
+  if (!adaIsi.value) {
     lockErr.value = true;
     return false;
   }
@@ -81,13 +101,90 @@ async function saveDraft(quiet = false) {
   }
 }
 
+// ---------- Bank soal (US-66) ----------
+const bankBusy = ref('');
+async function pakaiBank(b: Bank, on: boolean) {
+  if (bankBusy.value) return;
+  bankBusy.value = b.code;
+  actErr.value = '';
+  try {
+    if (dirty.value && sel.value.length && !(await saveDraft(true))) return;
+    data.value = await put<Q>(`/admin/kuesioner/bank/${b.code}`, { pakai: on });
+    lockErr.value = false;
+  } catch (e) {
+    actErr.value = errMsg(e);
+  } finally {
+    bankBusy.value = '';
+  }
+}
+
+const BARU = '__baru';
+const formOpen = ref(false);
+const f = ref({ jaringan: '', label: '', keterangan: '', aspek: '', teks: '', dariPustaka: '' as string });
+const fErr = ref<Record<string, string>>({});
+const fBusy = ref(false);
+function bukaForm(dari?: Item) {
+  f.value = dari
+    ? { jaringan: dari.network, label: '', keterangan: '', aspek: dari.aspect ?? '', teks: dari.text, dariPustaka: dari.code }
+    : { jaringan: '', label: '', keterangan: '', aspek: '', teks: '', dariPustaka: '' };
+  fErr.value = {};
+  actErr.value = '';
+  formOpen.value = true;
+}
+function cekForm() {
+  const e: Record<string, string> = {};
+  const v = f.value;
+  if (!v.jaringan) e.jaringan = 'Pilih jaringan, atau buat jaringan baru.';
+  if (v.jaringan === BARU && v.label.trim().length < 3) e.label = 'Tulis nama jaringan baru, paling sedikit 3 karakter.';
+  if (v.aspek.trim().length < 3) e.aspek = 'Tulis aspek yang diukur, paling sedikit 3 karakter.';
+  const t = v.teks.trim();
+  if (t.length < 15) e.teks = 'Pertanyaan terlalu pendek. Tulis paling sedikit 15 karakter.';
+  else if (!t.endsWith('?')) e.teks = 'Akhiri pertanyaan dengan tanda tanya.';
+  else if (v.dariPustaka && t === data.value?.networks.flatMap((n) => n.items).find((i) => i.code === v.dariPustaka)?.text) e.teks = 'Ubah dulu kalimatnya. Pertanyaan yang sama sudah ada di pustaka baku.';
+  return e;
+}
+async function simpanBank() {
+  fErr.value = cekForm();
+  if (Object.keys(fErr.value).length) {
+    document.getElementById(`a3-f-${Object.keys(fErr.value)[0]}`)?.focus();
+    return;
+  }
+  if (fBusy.value) return;
+  fBusy.value = true;
+  try {
+    if (dirty.value && sel.value.length && !(await saveDraft(true))) return;
+    const v = f.value;
+    const sebelum = new Set((data.value?.bank ?? []).map((b) => b.code));
+    data.value = await post<Q>('/admin/kuesioner/bank', {
+      jaringan: v.jaringan === BARU ? null : v.jaringan,
+      jaringanBaru: v.jaringan === BARU ? { label: v.label.trim(), keterangan: v.keterangan.trim() || null } : null,
+      aspek: v.aspek.trim(),
+      teks: v.teks.trim(),
+      dariPustaka: v.dariPustaka || null,
+    });
+    const baru = data.value.bank.find((b) => !sebelum.has(b.code));
+    formOpen.value = false;
+    lockErr.value = false;
+    notice.value = `Pertanyaan ${baru?.code ?? ''} tersimpan di bank soal ${data.value.companyName} dan dipakai di kuesioner ini.`;
+    toast.show(notice.value);
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'validation') {
+      const m: Record<string, string> = {};
+      for (const [k, x] of Object.entries(e.fields)) m[k.startsWith('jaringanBaru') ? 'label' : k] = x;
+      fErr.value = Object.keys(m).length ? m : { teks: e.message };
+    } else actErr.value = errMsg(e);
+  } finally {
+    fBusy.value = false;
+  }
+}
+
 const modal = ref<'lock' | 'unlock' | null>(null);
 const confirmChk = ref(false);
 const confirmErr = ref(false);
 const busy = ref(false);
 function openLock() {
   lockErr.value = false;
-  if (!sel.value.length) {
+  if (!adaIsi.value) {
     lockErr.value = true;
     return;
   }
@@ -136,7 +233,7 @@ async function confirm() {
           <template #actions>
             <template v-if="data.canEdit">
               <button class="btn btn-secondary" type="button" @click="saveDraft()">{{ saving ? 'Menyimpan…' : 'Simpan draf' }}</button>
-              <button class="btn btn-primary" type="button" :disabled="!sel.length" :aria-disabled="!sel.length" @click="openLock"><i class="ri-lock-line" aria-hidden="true"></i>Kunci kuesioner</button>
+              <button class="btn btn-primary" type="button" :disabled="!adaIsi" :aria-disabled="!adaIsi" @click="openLock"><i class="ri-lock-line" aria-hidden="true"></i>Kunci kuesioner</button>
             </template>
             <RouterLink v-else-if="isAdmin && data.locked && data.waveStatus === 'draft'" class="btn btn-primary" to="/admin/jadwal">Lanjutkan ke Jadwal &amp; akses<i class="ri-arrow-right-s-line" aria-hidden="true"></i></RouterLink>
             <button v-else-if="data.canUnlock" class="btn btn-secondary" type="button" @click="openUnlock"><i class="ri-lock-unlock-line" aria-hidden="true"></i>Buka kunci</button>
@@ -144,8 +241,8 @@ async function confirm() {
         </PageHero>
 
         <Notice v-if="notice" kind="good"><span>{{ notice }}</span></Notice>
-        <Notice v-if="(lockErr || !sel.length) && data.canEdit" :kind="lockErr ? 'alert' : 'warn'"><span><span class="b2s">Pilih minimal 1 jaringan.</span> Kuesioner tanpa jaringan tidak bisa dikunci.</span></Notice>
-        <Notice v-if="actErr && !modal" kind="alert"><span>{{ actErr }}</span></Notice>
+        <Notice v-if="(lockErr || !adaIsi) && data.canEdit" :kind="lockErr ? 'alert' : 'warn'"><span><span class="b2s">Pilih minimal 1 jaringan atau 1 pertanyaan dari bank soal.</span> Kuesioner kosong tidak bisa dikunci.</span></Notice>
+        <Notice v-if="actErr && !modal && !formOpen" kind="alert"><span>{{ actErr }}</span></Notice>
 
         <div class="grid gap-6 items-start" style="grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr))">
           <section class="card flex flex-col gap-4" aria-labelledby="a3-jar">
@@ -174,15 +271,50 @@ async function confirm() {
                 <span class="b3 muted tnum">{{ n.items.length }} pertanyaan</span>
               </label>
             </fieldset>
+            <fieldset v-if="data.canEdit" class="flex flex-col gap-2 m-0 p-0" style="border: 0" aria-describedby="a3-bank-help">
+              <legend class="b3s muted" style="margin-bottom: 8px">Bank soal {{ data.companyName }} · centang pertanyaan yang dipakai</legend>
+              <label
+                v-for="b in data.bank"
+                :key="b.code"
+                :for="`a3-b-${b.code}`"
+                class="flex items-start gap-3"
+                :style="{
+                  minHeight: '44px', padding: '10px 12px', borderRadius: '8px', cursor: 'pointer',
+                  border: `1px solid ${b.used ? 'var(--action)' : 'var(--line-grey)'}`,
+                  background: b.used ? 'var(--action-soft)' : 'var(--bg-light)',
+                }"
+              >
+                <input :id="`a3-b-${b.code}`" class="check" type="checkbox" :checked="b.used" :disabled="!!bankBusy" style="margin-top: 2px" @change="pakaiBank(b, !b.used)" />
+                <span class="flex flex-col gap-1" style="flex: 1; min-width: 0">
+                  <span class="b2">{{ b.text }}</span>
+                  <span class="b3 muted">{{ b.code }} · {{ b.networkLabel }} · Aspek: {{ b.aspect }}{{ b.basedOn ? ` · disalin dari ${b.basedOn}` : '' }}</span>
+                </span>
+              </label>
+              <p v-if="!data.bank.length" class="b2 muted m-0">Belum ada pertanyaan buatan {{ data.companyName }}.</p>
+              <div>
+                <button class="btn btn-secondary" type="button" @click="bukaForm()"><i class="ri-add-line" aria-hidden="true"></i>Tambah pertanyaan baru</button>
+              </div>
+              <p id="a3-bank-help" class="help m-0">
+                Pertanyaan baru tersimpan di bank soal {{ data.companyName }} dan bisa dipakai lagi di gelombang berikutnya. Perusahaan lain tidak bisa melihatnya.
+              </p>
+            </fieldset>
             <div class="flex flex-col gap-3">
               <div v-for="n in chosen" :key="n.key" class="section flex flex-col gap-2">
                 <div><span class="h3">{{ n.label }}</span> <span class="b3 muted">· {{ n.desc }}</span></div>
                 <div v-for="i in n.items" :key="i.code" class="flex items-start gap-3">
                   <span class="b3s tnum" style="flex: none; padding: 2px 8px; border-radius: 6px; background: var(--bg-light); border: 1px solid var(--line-grey)">{{ i.code }}</span>
-                  <span class="b2">{{ i.text }}</span>
+                  <span class="flex flex-col gap-1" style="flex: 1; min-width: 0">
+                    <span class="b2">{{ i.text }}</span>
+                    <span class="b3 muted">Aspek: {{ i.aspect ?? '—' }}<template v-if="i.custom"> · bank soal {{ data.companyName }}</template></span>
+                    <span v-if="data.canEdit && !i.custom">
+                      <button class="btn btn-ghost btn-sm" type="button" style="margin-left: -8px" :aria-label="`Salin ${i.code} lalu ubah`" @click="bukaForm(i)">
+                        <i class="ri-file-copy-line" aria-hidden="true"></i>Salin &amp; ubah
+                      </button>
+                    </span>
+                  </span>
                 </div>
               </div>
-              <p v-if="!chosen.length" class="b2 muted m-0">Belum ada jaringan dipilih.</p>
+              <p v-if="!chosen.length" class="b2 muted m-0">Belum ada jaringan atau pertanyaan dipilih.</p>
             </div>
             <p class="help m-0">Setiap pertanyaan: pilih paling banyak {{ data.pickLimit }} rekan, atau "Tidak ada yang sesuai".</p>
           </section>
@@ -255,6 +387,51 @@ async function confirm() {
         <button class="btn btn-primary" type="button" @click="confirm">
           <i :class="modal === 'lock' ? 'ri-lock-line' : 'ri-lock-unlock-line'" aria-hidden="true"></i>{{ busy ? 'Menyimpan…' : modal === 'lock' ? 'Kunci kuesioner' : 'Buka kunci' }}
         </button>
+      </template>
+    </ModalDialog>
+    <ModalDialog :open="formOpen" title="Tambah pertanyaan baru" :width="640" @close="formOpen = false">
+      <p class="b2 m-0">
+        Pertanyaan disimpan di bank soal {{ data?.companyName }} dan langsung dipakai di kuesioner ini. Salinannya tercatat di database global pemilik platform untuk arsip.
+        Perusahaan lain tidak bisa melihatnya.
+      </p>
+      <p v-if="f.dariPustaka" class="b2 m-0 section">Disalin dari <span class="b2s">{{ f.dariPustaka }}</span>. Pustaka baku tidak berubah.</p>
+      <div class="flex flex-col gap-1">
+        <label class="label" for="a3-f-jaringan">Jaringan <span aria-hidden="true">*</span></label>
+        <select id="a3-f-jaringan" v-model="f.jaringan" :class="['field', fErr.jaringan ? 'field-error' : '']" :aria-invalid="!!fErr.jaringan" :aria-describedby="fErr.jaringan ? 'a3-f-jaringan-err' : undefined">
+          <option value="" disabled>Pilih jaringan</option>
+          <option v-for="n in data?.networkChoices ?? []" :key="n.key" :value="n.key">{{ n.label }}{{ n.custom ? ' (bank soal)' : '' }}</option>
+          <option :value="BARU">+ Jaringan baru…</option>
+        </select>
+        <p v-if="fErr.jaringan" id="a3-f-jaringan-err" class="error-text m-0">{{ fErr.jaringan }}</p>
+      </div>
+      <template v-if="f.jaringan === BARU">
+        <div class="flex flex-col gap-1">
+          <label class="label" for="a3-f-label">Nama jaringan baru <span aria-hidden="true">*</span></label>
+          <input id="a3-f-label" v-model="f.label" :class="['field', fErr.label ? 'field-error' : '']" maxlength="40" placeholder="Contoh: Ide dan perbaikan" :aria-invalid="!!fErr.label" />
+          <p v-if="fErr.label" class="error-text m-0">{{ fErr.label }}</p>
+        </div>
+        <div class="flex flex-col gap-1">
+          <label class="label" for="a3-f-keterangan">Keterangan singkat</label>
+          <input id="a3-f-keterangan" v-model="f.keterangan" class="field" maxlength="80" placeholder="Contoh: dengan siapa orang membahas ide baru" />
+        </div>
+      </template>
+      <div class="flex flex-col gap-1">
+        <label class="label" for="a3-f-aspek">Aspek yang diukur <span aria-hidden="true">*</span></label>
+        <input id="a3-f-aspek" v-model="f.aspek" list="a3-aspek-list" :class="['field', fErr.aspek ? 'field-error' : '']" maxlength="60" placeholder="Contoh: Ketergantungan hasil kerja" :aria-invalid="!!fErr.aspek" />
+        <datalist id="a3-aspek-list"><option v-for="a in data?.aspects ?? []" :key="a" :value="a" /></datalist>
+        <p v-if="fErr.aspek" class="error-text m-0">{{ fErr.aspek }}</p>
+        <p v-else class="help m-0">Hal yang diukur pertanyaan ini. Pilih yang sudah ada atau tulis yang baru.</p>
+      </div>
+      <div class="flex flex-col gap-1">
+        <label class="label" for="a3-f-teks">Pertanyaan <span aria-hidden="true">*</span></label>
+        <textarea id="a3-f-teks" v-model="f.teks" :class="['field', fErr.teks ? 'field-error' : '']" rows="3" maxlength="250" :aria-invalid="!!fErr.teks"></textarea>
+        <p v-if="fErr.teks" class="error-text m-0">{{ fErr.teks }}</p>
+        <p v-else class="help m-0">Responden menjawab dengan memilih nama rekan. Awali dengan "Siapa", "Kepada siapa", atau "Dengan siapa", lalu akhiri dengan tanda tanya.</p>
+      </div>
+      <div v-if="actErr" class="error-summary b2" role="alert">{{ actErr }}</div>
+      <template #actions>
+        <button class="btn btn-secondary" type="button" @click="formOpen = false">Batal</button>
+        <button class="btn btn-primary" type="button" :aria-busy="fBusy" @click="simpanBank">{{ fBusy ? 'Menyimpan…' : 'Simpan ke bank soal' }}</button>
       </template>
     </ModalDialog>
   </AppShell>

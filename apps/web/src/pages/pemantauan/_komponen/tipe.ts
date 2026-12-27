@@ -78,7 +78,7 @@ export type BarisOrang = {
   kaliTerkirim: number;
   perluDicek: boolean;
 };
-export type DaftarOrang = { total: number; halaman: number; perHalaman: number; jumlahHalaman: number; mulai: string | null; baris: BarisOrang[] };
+export type DaftarOrang = { total: number; halaman: number; perHalaman: number; jumlahHalaman: number; langkahTotal: number; mulai: string | null; baris: BarisOrang[] };
 
 export type HasilKirim = {
   jumlah: number;
@@ -151,9 +151,9 @@ export const KPI_TINGKAT: Record<Tingkat, string> = { baik: 'kpi-good', perhatia
 export const LABEL_TINGKAT: Record<Tingkat, string> = { baik: 'Baik', perhatian: 'Perlu perhatian', alert: 'Perlu perhatian segera' };
 export const IKON_TINGKAT: Record<Tingkat, string> = { baik: 'ri-checkbox-circle-line', perhatian: 'ri-error-warning-line', alert: 'ri-alert-line' };
 
-export function labelStatus(b: { status: StatusOrang; langkah: number; selesaiPada: string | null }) {
+export function labelStatus(b: { status: StatusOrang; langkah: number; selesaiPada: string | null }, total = 6) {
   if (b.status === 'complete') return `Selesai · ${tglPendek(b.selesaiPada)}`;
-  if (b.status === 'partial') return `Sebagian · ${b.langkah} dari 6`;
+  if (b.status === 'partial') return `Sebagian · ${b.langkah} dari ${total}`;
   return 'Belum mulai';
 }
 export const pillStatus = (s: StatusOrang) => (s === 'complete' ? 'pill-good' : s === 'partial' ? 'pill-info' : 'pill-neutral');

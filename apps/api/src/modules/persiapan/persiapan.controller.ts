@@ -50,7 +50,29 @@ const PatchSchema = z.object({
 });
 const HeadSchema = z.object({ employeeId: z.string().uuid('Pilih pegawai dari daftar.') });
 const TitleSchema = z.object({ unitHeadTitle: str(40).min(2, 'Isi sebutan pimpinan unit.') });
-const NetworksSchema = z.object({ networks: z.array(z.string()).min(1, 'Pilih paling sedikit 1 jaringan.') });
+const NetworksSchema = z.object({ networks: z.array(z.string().max(60)).max(20) });
+const BankItemSchema = z
+  .object({
+    jaringan: z.string().max(60).nullable().default(null),
+    jaringanBaru: z
+      .object({
+        label: z.string().trim().min(3, 'Nama jaringan paling sedikit 3 karakter.').max(40, 'Nama jaringan paling banyak 40 karakter.'),
+        keterangan: z.string().trim().max(80, 'Keterangan paling banyak 80 karakter.').nullable().optional(),
+      })
+      .nullable()
+      .default(null),
+    aspek: z.string().trim().min(3, 'Tulis aspek yang diukur, paling sedikit 3 karakter.').max(60, 'Aspek paling banyak 60 karakter.'),
+    teks: z
+      .string()
+      .trim()
+      .min(15, 'Pertanyaan terlalu pendek. Tulis paling sedikit 15 karakter.')
+      .max(250, 'Pertanyaan paling banyak 250 karakter.')
+      .refine((t) => t.endsWith('?'), 'Akhiri pertanyaan dengan tanda tanya.')
+      .refine((t) => /\b(siapa|kepada siapa|dengan siapa|rekan)\b/i.test(t), 'Pertanyaan harus dijawab dengan memilih nama rekan, mis. diawali "Siapa", "Kepada siapa", atau "Dengan siapa".'),
+    dariPustaka: z.string().max(20).nullable().optional(),
+  })
+  .refine((v) => !!v.jaringan || !!v.jaringanBaru, { message: 'Pilih jaringan, atau buat jaringan baru.', path: ['jaringan'] });
+const UseBankSchema = z.object({ pakai: z.boolean() });
 const dateRe = /^\d{4}-\d{2}-\d{2}$/;
 const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ScheduleSchema = z.object({
@@ -150,6 +172,25 @@ export class PersiapanController {
   @Roles('analyst')
   async jaringan(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(NetworksSchema)) b: z.infer<typeof NetworksSchema>) {
     await this.svc.setNetworks(ctx, b.networks);
+    return this.svc.kuesioner(ctx);
+  }
+
+  @Post('admin/kuesioner/bank')
+  @HttpCode(200)
+  @Roles('analyst')
+  async tambahBank(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(BankItemSchema)) b: z.infer<typeof BankItemSchema>) {
+    await this.svc.addBankItem(ctx, b);
+    return this.svc.kuesioner(ctx);
+  }
+
+  @Put('admin/kuesioner/bank/:code')
+  @Roles('analyst')
+  async pakaiBank(
+    @CurrentCtx() ctx: UserCtx,
+    @Param('code', new ZodPipe(z.string().regex(/^KHS-\d{1,5}$/, 'Kode tidak dikenal.'))) code: string,
+    @Body(new ZodPipe(UseBankSchema)) b: z.infer<typeof UseBankSchema>,
+  ) {
+    await this.svc.useBankItem(ctx, code, b.pakai);
     return this.svc.kuesioner(ctx);
   }
 

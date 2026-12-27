@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, count, desc, eq, gt, isNotNull, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import { DB, type Db } from '../../common/db.module';
 import {
-  auditLogs, dispatches, employees, questionnaires, respondentAccounts, respondents, units, userRoles, users, waveExclusions, waves,
+  auditLogs, dispatches, employees, globalQuestionItems, questionBank, questionnaires, respondentAccounts, respondents, units, userRoles, users, waveExclusions, waves,
 } from '../../db/schema';
 import type { UserCtx } from '../../common/auth/context';
 import { AuditService } from '../../common/audit.service';
@@ -11,6 +11,7 @@ import { WaveService, type Wave } from '../../common/wave.service';
 import { badRequest, conflict, notFound } from '../../common/errors';
 import { sha256 } from '../../common/crypto';
 import { CONSENT_TEXT, CONSENT_VERSION, LIBRARY_ITEMS, LIBRARY_NETWORKS, LIBRARY_VERSION } from '../../common/content';
+import type { QuestionItem } from '../../db/schema';
 import { addDays, daysBetween, wibAt, wibDate, wibWeekday } from '../../common/time';
 import { config } from '../../config';
 import { ACTION_LABEL, EXCLUSION_LABEL, NETWORK_DESC, channelOf, daysLabel, describeAudit, idDate, wibTime } from './util';
@@ -174,7 +175,9 @@ export class PersiapanService {
     const company = await this.waves.company(companyId);
     const q = await this.waves.questionnaire(wave.id);
     if (!q) throw notFound('Kuesioner belum dibuat untuk gelombang ini.');
-    const selected = new Set(q.items.map((i) => i.network));
+    const selected = new Set(q.items.filter((i) => !i.custom).map((i) => i.network));
+    const bank = await this.bankOf(companyId);
+    const usedCodes = new Set(q.items.filter((i) => i.custom).map((i) => i.code));
     const analysts = await this.db
       .select({ name: users.name })
       .from(userRoles)
@@ -193,11 +196,17 @@ export class PersiapanService {
       pickLimit: wave.pickLimit,
       networkLimit: wave.networkLimit,
       networks: LIBRARY_NETWORKS.map((n) => ({ key: n.key, label: n.label, desc: NETWORK_DESC[n.key] ?? '', selected: selected.has(n.key), items: LIBRARY_ITEMS.filter((i) => i.network === n.key) })),
+      bank: bank.map((b) => ({ code: b.code, network: b.network, networkLabel: b.networkLabel, networkDesc: b.networkDesc, aspect: b.aspect, text: b.text, basedOn: b.basedOn, used: usedCodes.has(b.code), createdAt: b.createdAt })),
+      networkChoices: [
+        ...LIBRARY_NETWORKS.map((n) => ({ key: n.key, label: n.label, custom: false })),
+        ...[...new Map(bank.map((b) => [b.network, { key: b.network, label: b.networkLabel, custom: true }])).values()],
+      ],
+      aspects: [...new Set([...LIBRARY_ITEMS.map((i) => i.aspect!), ...bank.map((b) => b.aspect)])].sort((a, b) => a.localeCompare(b, 'id')),
       items: q.items,
       questions: q.items.length,
       minutes: q.items.length * 2,
       consentText: CONSENT_TEXT,
-      consentVersion: q.consentVersion,
+      consentVersion: locked ? q.consentVersion : CONSENT_VERSION, // draf: versi yang berlaku saat dikunci nanti
       analysts: analysts.map((a) => a.name),
       canEdit: isAnalyst && !locked,
       canUnlock: isAnalyst && locked && wave.status === 'draft',
@@ -217,17 +226,101 @@ export class PersiapanService {
     const keys = new Set(networks);
     const unknown = networks.filter((n) => !LIBRARY_NETWORKS.some((x) => x.key === n));
     if (unknown.length) throw badRequest('validation', 'Jaringan tidak dikenal.', { fields: { networks: 'Pilih jaringan dari pustaka.' } });
-    const items = LIBRARY_ITEMS.filter((i) => keys.has(i.network));
-    const old = [...new Set(q.items.map((i) => i.network))];
+    const items = [...LIBRARY_ITEMS.filter((i) => keys.has(i.network)), ...q.items.filter((i) => i.custom)];
+    if (!items.length) throw badRequest('validation', 'Pilih paling sedikit 1 jaringan.', { fields: { networks: 'Pilih paling sedikit 1 jaringan, atau pakai pertanyaan dari bank soal.' } });
+    const old = [...new Set(q.items.filter((i) => !i.custom).map((i) => i.network))];
     await this.db.update(questionnaires).set({ items, estimatedMinutes: items.length * 2, libraryVersion: LIBRARY_VERSION }).where(eq(questionnaires.id, q.id));
     await this.audit.log(ctx, 'ubah_jaringan_kuesioner', { type: 'questionnaire', id: q.id, old: { jaringan: old }, new: { jaringan: [...keys] } });
+  }
+
+  // ---------- A3 · Bank soal perusahaan (US-66) ----------
+  /** Bank soal milik perusahaan ini saja. Tidak pernah membaca baris perusahaan lain. */
+  private bankOf(companyId: string) {
+    return this.db.select().from(questionBank).where(eq(questionBank.companyId, companyId)).orderBy(questionBank.createdAt);
+  }
+
+  private bankToItem(b: typeof questionBank.$inferSelect): QuestionItem {
+    return { code: b.code, network: b.network, networkLabel: b.networkLabel, text: b.text, aspect: b.aspect, custom: true };
+  }
+
+  /**
+   * Buat pertanyaan baru (boleh dengan jaringan dan aspek baru, atau salinan item pustaka yang diubah).
+   * Tersimpan di bank soal perusahaan, tercatat di database global (arsip), dan langsung dipakai di draf.
+   */
+  async addBankItem(
+    ctx: UserCtx,
+    input: { jaringan: string | null; jaringanBaru: { label: string; keterangan?: string | null } | null; aspek: string; teks: string; dariPustaka?: string | null },
+  ) {
+    const companyId = ctx.companyId!;
+    const { q } = await this.draftQuestionnaire(companyId);
+    if (q.lockedAt) throw conflict('questionnaire_locked', 'Kuesioner sudah dikunci. Buka kunci dulu untuk menambah pertanyaan.');
+    const bank = await this.bankOf(companyId);
+    const teks = input.teks.trim().replace(/\s+/g, ' ');
+    const aspek = input.aspek.trim().replace(/\s+/g, ' ');
+    const sama = (a: string, b: string) => a.toLocaleLowerCase('id') === b.toLocaleLowerCase('id');
+    if (bank.some((b) => sama(b.text, teks)) || LIBRARY_ITEMS.some((i) => sama(i.text, teks)))
+      throw badRequest('validation', 'Pertanyaan ini sudah ada.', { fields: { teks: 'Pertanyaan yang sama sudah ada di pustaka baku atau bank soal perusahaan.' } });
+    if (input.dariPustaka && !LIBRARY_ITEMS.some((i) => i.code === input.dariPustaka))
+      throw badRequest('validation', 'Item pustaka tidak dikenal.', { fields: { dariPustaka: 'Item pustaka tidak dikenal.' } });
+
+    // Jaringan: pilih yang ada (pustaka atau bank soal perusahaan ini), atau buat baru.
+    let network: { key: string; label: string; desc: string | null };
+    if (input.jaringanBaru) {
+      const label = input.jaringanBaru.label.trim().replace(/\s+/g, ' ');
+      const lib = LIBRARY_NETWORKS.find((n) => sama(n.label, label));
+      const own = bank.find((b) => sama(b.networkLabel, label));
+      if (lib) network = { key: lib.key, label: lib.label, desc: null };
+      else if (own) network = { key: own.network, label: own.networkLabel, desc: own.networkDesc };
+      else {
+        const slug = label.toLocaleLowerCase('id').normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'jaringan';
+        let key = `k-${slug}`;
+        for (let i = 2; bank.some((b) => b.network === key); i++) key = `k-${slug}-${i}`;
+        network = { key, label, desc: input.jaringanBaru.keterangan?.trim() || null };
+      }
+    } else {
+      const lib = LIBRARY_NETWORKS.find((n) => n.key === input.jaringan);
+      const own = bank.find((b) => b.network === input.jaringan);
+      if (lib) network = { key: lib.key, label: lib.label, desc: null };
+      else if (own) network = { key: own.network, label: own.networkLabel, desc: own.networkDesc };
+      else throw badRequest('validation', 'Jaringan tidak dikenal.', { fields: { jaringan: 'Pilih jaringan dari daftar, atau buat jaringan baru.' } });
+    }
+
+    const nomor = bank.reduce((m, b) => Math.max(m, Number(/^KHS-(\d+)$/.exec(b.code)?.[1] ?? 0)), 0) + 1;
+    const code = `KHS-${nomor}`;
+    const [row] = await this.db
+      .insert(questionBank)
+      .values({ companyId, code, network: network.key, networkLabel: network.label, networkDesc: network.desc, aspect: aspek, text: teks, basedOn: input.dariPustaka ?? null, createdBy: ctx.userId })
+      .returning();
+    await this.db.insert(globalQuestionItems).values({
+      sourceCompanyId: companyId, sourceItemId: row.id, network: network.key, networkLabel: network.label, aspect: aspek, text: teks,
+    });
+    const items = [...q.items, this.bankToItem(row)];
+    await this.db.update(questionnaires).set({ items, estimatedMinutes: items.length * 2 }).where(eq(questionnaires.id, q.id));
+    await this.audit.log(ctx, 'tambah_pertanyaan_bank', {
+      type: 'questionnaire', id: q.id, new: { kode: code, jaringan: network.label, aspek, pertanyaan: teks, dariPustaka: input.dariPustaka ?? null },
+    });
+    return { code };
+  }
+
+  /** Pakai atau lepas pertanyaan bank soal di draf gelombang ini. Bank soal sendiri tidak berubah. */
+  async useBankItem(ctx: UserCtx, code: string, on: boolean) {
+    const companyId = ctx.companyId!;
+    const { q } = await this.draftQuestionnaire(companyId);
+    if (q.lockedAt) throw conflict('questionnaire_locked', 'Kuesioner sudah dikunci. Buka kunci dulu untuk mengubah pertanyaan.');
+    const [b] = await this.db.select().from(questionBank).where(and(eq(questionBank.companyId, companyId), eq(questionBank.code, code))).limit(1);
+    if (!b) throw notFound('Pertanyaan tidak ada di bank soal perusahaan ini.');
+    const has = q.items.some((i) => i.custom && i.code === code);
+    if (has === on) return;
+    const items = on ? [...q.items, this.bankToItem(b)] : q.items.filter((i) => !(i.custom && i.code === code));
+    await this.db.update(questionnaires).set({ items, estimatedMinutes: items.length * 2 }).where(eq(questionnaires.id, q.id));
+    await this.audit.log(ctx, on ? 'pakai_pertanyaan_bank' : 'lepas_pertanyaan_bank', { type: 'questionnaire', id: q.id, new: { kode: code } });
   }
 
   async lock(ctx: UserCtx) {
     const companyId = ctx.companyId!;
     const { q } = await this.draftQuestionnaire(companyId);
     if (q.lockedAt) throw conflict('questionnaire_locked', 'Kuesioner sudah dikunci.');
-    if (!q.items.length) throw badRequest('no_network', 'Belum bisa dikunci: pilih paling sedikit 1 jaringan.');
+    if (!q.items.length) throw badRequest('no_network', 'Belum bisa dikunci: pilih paling sedikit 1 jaringan atau 1 pertanyaan dari bank soal.');
     const hash = sha256(JSON.stringify({ items: q.items, consent: CONSENT_TEXT, consentVersion: CONSENT_VERSION }));
     await this.db.update(questionnaires).set({ lockedAt: new Date(), lockedBy: ctx.userId, contentHash: hash, consentVersion: CONSENT_VERSION }).where(eq(questionnaires.id, q.id));
     await this.audit.log(ctx, 'kunci_kuesioner', { type: 'questionnaire', id: q.id, new: { versi: q.libraryVersion, pertanyaan: q.items.length, hash } });

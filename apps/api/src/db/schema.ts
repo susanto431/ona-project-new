@@ -182,7 +182,53 @@ export const waveEmployeeSnapshots = pgTable(
   (t) => [primaryKey({ columns: [t.waveId, t.employeeId] })],
 );
 
-export type QuestionItem = { code: string; network: string; networkLabel: string; text: string };
+/**
+ * Satu pertanyaan di kuesioner. `aspect` = hal yang diukur pertanyaan itu (US-66).
+ * `custom` = berasal dari bank soal perusahaan, bukan pustaka baku.
+ */
+export type QuestionItem = { code: string; network: string; networkLabel: string; text: string; aspect?: string; custom?: boolean };
+
+/**
+ * Bank soal per perusahaan (US-66): aspek, jaringan, dan pertanyaan buatan perusahaan.
+ * Hanya terlihat oleh perusahaan pemiliknya; bisa dipakai ulang di gelombang berikutnya.
+ */
+export const questionBank = pgTable(
+  'question_bank',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id),
+    code: text('code').notNull(),
+    network: text('network').notNull(),
+    networkLabel: text('network_label').notNull(),
+    networkDesc: text('network_desc'),
+    aspect: text('aspect').notNull(),
+    text: text('text').notNull(),
+    /** Kode item pustaka baku bila disalin lalu diubah. */
+    basedOn: text('based_on'),
+    createdBy: uuid('created_by'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('question_bank_company_code_uq').on(t.companyId, t.code)],
+);
+
+/**
+ * Database global milik pemilik platform (US-66): salinan setiap item baru beserta asal perusahaannya.
+ * Hanya untuk arsip dan riset internal; tidak pernah dikirim ke perusahaan mana pun.
+ * status: 'arsip' (bawaan) → 'disetujui' oleh tim analis platform (HCC), baru boleh masuk pustaka baku.
+ */
+export const globalQuestionItems = pgTable('global_question_items', {
+  id: id(),
+  sourceCompanyId: uuid('source_company_id').notNull().references(() => companies.id),
+  sourceItemId: uuid('source_item_id').notNull().references(() => questionBank.id),
+  network: text('network').notNull(),
+  networkLabel: text('network_label').notNull(),
+  aspect: text('aspect').notNull(),
+  text: text('text').notNull(),
+  status: text('status').notNull().default('arsip'),
+  reviewedBy: uuid('reviewed_by'),
+  reviewedAt: ts('reviewed_at'),
+  createdAt: createdAt(),
+});
 
 export const questionnaires = pgTable('questionnaires', {
   id: id(),

@@ -3,12 +3,12 @@ import type { QuestionItem } from '../db/schema';
 /** Pustaka pertanyaan baku v1.0 (kanon §4). A3, B3, B5 memakai teks PERSIS ini. */
 export const LIBRARY_VERSION = '1.0';
 export const LIBRARY_ITEMS: QuestionItem[] = [
-  { code: 'KOL-1', network: 'kolaborasi', networkLabel: 'Kolaborasi kerja', text: 'Dalam 3 bulan terakhir, dengan siapa Anda paling sering bekerja sama untuk menyelesaikan pekerjaan?' },
-  { code: 'KOL-2', network: 'kolaborasi', networkLabel: 'Kolaborasi kerja', text: 'Hasil kerja siapa yang paling Anda butuhkan agar pekerjaan Anda bisa selesai?' },
-  { code: 'INF-1', network: 'informasi', networkLabel: 'Berbagi informasi', text: 'Kepada siapa Anda biasanya mencari informasi atau pengetahuan yang Anda butuhkan untuk bekerja?' },
-  { code: 'INF-2', network: 'informasi', networkLabel: 'Berbagi informasi', text: 'Siapa yang biasanya datang kepada Anda untuk meminta informasi terkait pekerjaan?' },
-  { code: 'DUK-1', network: 'dukungan', networkLabel: 'Dukungan dan saran', text: 'Kepada siapa Anda meminta saran saat menghadapi masalah pekerjaan yang sulit?' },
-  { code: 'DUK-2', network: 'dukungan', networkLabel: 'Dukungan dan saran', text: 'Siapa yang membantu Anda mempelajari keterampilan atau cara kerja baru?' },
+  { code: 'KOL-1', network: 'kolaborasi', networkLabel: 'Kolaborasi kerja', text: 'Dalam 3 bulan terakhir, dengan siapa Anda paling sering bekerja sama untuk menyelesaikan pekerjaan?', aspect: 'Kerja sama rutin' },
+  { code: 'KOL-2', network: 'kolaborasi', networkLabel: 'Kolaborasi kerja', text: 'Hasil kerja siapa yang paling Anda butuhkan agar pekerjaan Anda bisa selesai?', aspect: 'Ketergantungan hasil kerja' },
+  { code: 'INF-1', network: 'informasi', networkLabel: 'Berbagi informasi', text: 'Kepada siapa Anda biasanya mencari informasi atau pengetahuan yang Anda butuhkan untuk bekerja?', aspect: 'Sumber informasi' },
+  { code: 'INF-2', network: 'informasi', networkLabel: 'Berbagi informasi', text: 'Siapa yang biasanya datang kepada Anda untuk meminta informasi terkait pekerjaan?', aspect: 'Rujukan informasi' },
+  { code: 'DUK-1', network: 'dukungan', networkLabel: 'Dukungan dan saran', text: 'Kepada siapa Anda meminta saran saat menghadapi masalah pekerjaan yang sulit?', aspect: 'Saran saat ada masalah' },
+  { code: 'DUK-2', network: 'dukungan', networkLabel: 'Dukungan dan saran', text: 'Siapa yang membantu Anda mempelajari keterampilan atau cara kerja baru?', aspect: 'Belajar dari rekan' },
 ];
 export const LIBRARY_NETWORKS = [
   { key: 'kolaborasi', label: 'Kolaborasi kerja' },

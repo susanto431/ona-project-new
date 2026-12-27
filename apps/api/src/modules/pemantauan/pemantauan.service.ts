@@ -412,10 +412,12 @@ export class PemantauanService {
       if (!last.has(d.respondentId)) last.set(d.respondentId, d);
       if (d.status === 'sent' || d.status === 'marked_sent') sent.set(d.respondentId, (sent.get(d.respondentId) ?? 0) + 1);
     }
+    const langkahTotal = (await this.waves.questionnaire(w.id))?.items.length || 6;
     return {
       total,
       halaman,
       perHalaman: per,
+      langkahTotal,
       jumlahHalaman: Math.max(1, Math.ceil(total / per)),
       mulai: w.startsAt,
       baris: rows.map((r) => {
@@ -737,6 +739,7 @@ export class PemantauanService {
       username: acc?.username ?? null,
       status: r.status,
       langkah: r.stepsDone,
+      langkahTotal: (await this.waves.questionnaire(r.waveId))?.items.length || 6,
       mulai: r.startedAt,
       selesaiPada: r.submittedAt,
       dibukaTerakhir: r.lastOpenedAt,

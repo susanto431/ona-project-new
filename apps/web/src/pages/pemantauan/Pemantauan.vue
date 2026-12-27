@@ -560,7 +560,7 @@ const grafikAria = computed(() => {
                   <td>
                     <span class="inline-flex items-center gap-1"><i :class="KANAL[b.kanal].ikon" aria-hidden="true" style="font-size: 16px; color: var(--text-black-secondary)"></i>{{ KANAL[b.kanal].label }}</span>
                   </td>
-                  <td><span class="pill tnum" :class="pillStatus(b.status)">{{ labelStatus(b) }}</span></td>
+                  <td><span class="pill tnum" :class="pillStatus(b.status)">{{ labelStatus(b, orang.langkahTotal) }}</span></td>
                   <td>
                     <div class="flex flex-col">
                       <span class="b3 tnum">{{ pengingatTeks(b) }}</span>

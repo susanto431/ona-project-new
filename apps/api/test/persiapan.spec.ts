@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
 import ExcelJS from 'exceljs';
 import { testApp, type TestApp } from './helpers';
-import { accessTokens, auditLogs, dispatches, employees, outbox, respondentAccounts, respondents, sessions, units, users, waves } from '../src/db/schema';
+import { accessTokens, auditLogs, dispatches, employees, globalQuestionItems, outbox, questionBank, respondentAccounts, respondents, sessions, units, users, waves } from '../src/db/schema';
 import { newToken, sha256 } from '../src/common/crypto';
 import { wibDate } from '../src/common/time';
 import { wibTime } from '../src/modules/persiapan/util';
@@ -139,6 +139,62 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     await fajar.post('/api/admin/kuesioner/kunci').expect(200);
     const mails = await t.db.select().from(outbox).where(eq(outbox.to, 'sari@contohnusantara.example'));
     expect(mails.some((m) => /dikunci/.test(m.subject))).toBe(true);
+  });
+
+  it('A3 bank soal (US-66): buat pertanyaan, jaringan, dan aspek baru; tercatat global; tidak bocor ke perusahaan lain', async () => {
+    const fajar = await analystAgent(t, t.ids.nusaId);
+    await fajar.post('/api/admin/kuesioner/buka-kunci').expect(200);
+    const base = { jaringan: null, jaringanBaru: { label: 'Ide dan perbaikan', keterangan: 'dengan siapa orang membahas ide baru' }, aspek: 'Membahas ide baru' };
+    // Pagar penulisan
+    const v1 = await fajar.post('/api/admin/kuesioner/bank').send({ ...base, teks: 'Ide perbaikan apa yang Anda punya' }).expect(400);
+    expect(v1.body.fields.teks).toBeTruthy();
+    const v2 = await fajar.post('/api/admin/kuesioner/bank').send({ ...base, jaringanBaru: null, teks: 'Dengan siapa Anda membahas ide baru?' }).expect(400);
+    expect(v2.body.fields.jaringan).toBeTruthy();
+    await fajar.post('/api/admin/kuesioner/bank').send({ ...base, teks: 'Siapa yang biasanya datang kepada Anda untuk meminta informasi terkait pekerjaan?' }).expect(400);
+    // Admin hanya melihat
+    await sari.post('/api/admin/kuesioner/bank').send({ ...base, teks: 'Dengan siapa Anda membahas ide baru untuk memperbaiki cara kerja?' }).expect(403);
+
+    const k = await fajar.post('/api/admin/kuesioner/bank').send({ ...base, teks: 'Dengan siapa Anda membahas ide baru untuk memperbaiki cara kerja?' }).expect(200);
+    const b1 = k.body.bank.find((b: any) => b.code === 'KHS-1');
+    expect(b1).toMatchObject({ networkLabel: 'Ide dan perbaikan', aspect: 'Membahas ide baru', used: true });
+    expect(k.body.items.find((i: any) => i.code === 'KHS-1')).toMatchObject({ custom: true, aspect: 'Membahas ide baru' });
+    expect(k.body.networkChoices.some((n: any) => n.label === 'Ide dan perbaikan' && n.custom)).toBe(true);
+    expect(k.body.aspects).toContain('Membahas ide baru');
+    // Salin dari pustaka lalu ubah, ke jaringan baru yang sama (dipakai ulang, bukan dobel)
+    const k2 = await fajar
+      .post('/api/admin/kuesioner/bank')
+      .send({ jaringan: b1.network, jaringanBaru: null, aspek: 'Menjalankan ide', teks: 'Ide siapa yang pernah Anda bantu jalankan dalam 6 bulan terakhir?', dariPustaka: 'KOL-2' })
+      .expect(200);
+    expect(k2.body.bank.map((b: any) => b.code)).toEqual(['KHS-1', 'KHS-2']);
+    expect(new Set(k2.body.bank.map((b: any) => b.network)).size).toBe(1);
+    // Jaringan pustaka tidak menghapus pertanyaan bank
+    const k3 = await fajar.put('/api/admin/kuesioner/jaringan').send({ networks: ['kolaborasi'] }).expect(200);
+    expect(k3.body.items.map((i: any) => i.code)).toEqual(['KOL-1', 'KOL-2', 'KHS-1', 'KHS-2']);
+    // Lepas lalu pakai lagi
+    const off = await fajar.put('/api/admin/kuesioner/bank/KHS-2').send({ pakai: false }).expect(200);
+    expect(off.body.items.some((i: any) => i.code === 'KHS-2')).toBe(false);
+    expect(off.body.bank.find((b: any) => b.code === 'KHS-2').used).toBe(false);
+    await fajar.put('/api/admin/kuesioner/bank/KHS-9').send({ pakai: true }).expect(404);
+    await fajar.put('/api/admin/kuesioner/bank/KHS-2').send({ pakai: true }).expect(200);
+    // Database global: tercatat dengan asal perusahaan, status arsip
+    const g = await t.db.select().from(globalQuestionItems).where(eq(globalQuestionItems.sourceCompanyId, t.ids.nusaId));
+    expect(g).toHaveLength(2);
+    expect(g.every((x) => x.status === 'arsip')).toBe(true);
+    // Perusahaan lain tidak melihat bank soal ini, dan tidak bisa memakainya
+    const rina = await t.login('rina@sinarcontoh.example');
+    const sinar = await rina.get('/api/admin/kuesioner').expect(200);
+    expect(sinar.body.bank).toEqual([]);
+    expect(JSON.stringify(sinar.body)).not.toContain('Ide dan perbaikan');
+    const fajarSinar = await analystAgent(t, t.ids.sinarId);
+    await fajarSinar.put('/api/admin/kuesioner/bank/KHS-1').send({ pakai: true }).expect(409); // Sinar terkunci
+    expect((await fajarSinar.get('/api/admin/kuesioner').expect(200)).body.bank).toEqual([]);
+    // Terkunci: tidak bisa menambah
+    await fajar.put('/api/admin/kuesioner/jaringan').send({ networks: ['kolaborasi', 'informasi', 'dukungan'] }).expect(200);
+    await fajar.post('/api/admin/kuesioner/kunci').expect(200);
+    await fajar.post('/api/admin/kuesioner/bank').send({ ...base, teks: 'Siapa yang paling sering Anda ajak berdiskusi soal ide?' }).expect(409);
+    const final = (await fajar.get('/api/admin/kuesioner').expect(200)).body;
+    expect(final.questions).toBe(8);
+    expect(await t.db.select().from(questionBank).where(eq(questionBank.companyId, t.ids.sinarId))).toHaveLength(0);
   });
 
   it('A4 validasi jadwal + dikeluarkan', async () => {

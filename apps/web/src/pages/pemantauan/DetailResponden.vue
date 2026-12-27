@@ -25,6 +25,7 @@ type Detail = {
   username: string | null;
   status: StatusOrang;
   langkah: number;
+  langkahTotal: number;
   mulai: string | null;
   selesaiPada: string | null;
   dibukaTerakhir: string | null;
@@ -52,8 +53,8 @@ const statusLabel = computed(() => {
   const x = d.value;
   if (!x) return '';
   if (x.status === 'complete') return `Selesai · ${tglPanjang(x.selesaiPada).replace(/^[^,]+, /, '')}, ${jam(x.selesaiPada)}`;
-  if (x.status === 'partial') return `Sebagian · ${x.langkah} dari 6 langkah`;
-  return 'Belum mulai · 0 dari 6 langkah';
+  if (x.status === 'partial') return `Sebagian · ${x.langkah} dari ${x.langkahTotal} langkah`;
+  return `Belum mulai · 0 dari ${x.langkahTotal} langkah`;
 });
 const statusPill = computed(() => (d.value?.status === 'complete' ? 'pill-good' : d.value?.status === 'partial' ? 'pill-info' : 'pill-neutral'));
 const pengingatLabel = computed(() => {
