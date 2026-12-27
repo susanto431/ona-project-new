@@ -345,7 +345,7 @@ export class PemantauanService {
       .filter((r) => r.isi)
       .map((r) => ({ kategori: r.kategori as 'masa_kerja_singkat' | 'lainnya', isi: r.isi! }))
       .sort((a, b) => URUT.indexOf(a.kategori) - URUT.indexOf(b.kategori) || a.isi.localeCompare(b.isi, 'id'));
-    // Kurang dari MIN_ALASAN orang: rincian ditahan (bisa dicocokkan dengan daftar bernama berstatus "Tidak ikut").
+    // Kurang dari MIN_ALASAN orang: rincian ditahan (bisa dicocokkan dengan daftar dengan identitas peserta berstatus "Tidak ikut").
     if (rows.length < MIN_ALASAN) return { total: rows.length, ditahan: rows.length > 0, sebab: rows.length > 0 ? ('jumlah' as const) : null, minimal: MIN_ALASAN, perKategori: null, isian: [] };
     if (statusGelombang !== 'closed') return { total: rows.length, ditahan: true, sebab: 'berjalan' as const, minimal: MIN_ALASAN, perKategori: null, isian: [] };
     return { total: rows.length, ditahan: false, sebab: null, minimal: MIN_ALASAN, perKategori, isian };

@@ -114,7 +114,7 @@ async function verifikasi() {
     </template>
     <template v-else-if="st">
       <p class="b2 m-0">
-        Berisi data bernama: daftar responden dan statusnya, siapa memilih siapa per jaringan, alasan tidak ikut tanpa nama, dan panduan kolom.
+        Berisi data dengan identitas peserta: daftar responden dan statusnya, siapa memilih siapa per jaringan, alasan tidak ikut tanpa nama, dan panduan kolom.
         {{ st.statusGelombang === 'running' ? 'Pengumpulan masih berjalan, jadi angkanya bisa berubah.' : '' }}
       </p>
       <div class="section flex items-start gap-2">

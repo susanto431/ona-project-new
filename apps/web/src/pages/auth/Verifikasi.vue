@@ -20,7 +20,7 @@ const devCode = ref<string | null>(null);
 const jeda = ref(0);
 const kirimErr = ref('');
 const kode = ref('');
-/** Alasan verifikasi: admin platform (mengelola akun klien) atau peran berdata bernama. */
+/** Alasan verifikasi: admin platform (mengelola akun klien) atau peran yang membuka data dengan identitas peserta. */
 const alasanPlatform = computed(() => !!auth.me?.platform?.available && !(auth.me?.choices ?? []).some((c) => c.needsMfa));
 // Admin platform: "ingat perangkat" tidak dicentang otomatis (akun ini mengelola akun perusahaan klien).
 const ingat = ref(!auth.me?.platform?.available);
@@ -117,7 +117,7 @@ async function akunLain() {
         Kami mengirim kode 6 angka ke <strong>{{ tujuan || 'email Anda' }}</strong>. Kode berlaku 10 menit. {{
           alasanPlatform
             ? 'Langkah ini diminta saat Anda masuk dari perangkat baru, karena akun Anda mengelola akun perusahaan klien.'
-            : 'Langkah ini diminta saat Anda masuk dari perangkat baru, karena peran Anda bisa membuka data bernama.'
+            : 'Langkah ini diminta saat Anda masuk dari perangkat baru, karena peran Anda bisa membuka data dengan identitas peserta.'
         }}
       </p>
     </div>

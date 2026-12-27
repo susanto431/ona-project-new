@@ -568,3 +568,123 @@ describe('regresi penguji: aturan undangan admin', () => {
     expect(aktif.filter((x) => x.acceptedAt).length).toBeGreaterThanOrEqual(1);
   });
 });
+
+describe('MVP-D1 kelola admin: lebih dari 1 admin perusahaan', () => {
+  let t: TestApp;
+  let a: Agent;
+  type AdminRow = { roleId: string; nama: string; email: string; status: string; menggantikan: string | null };
+  beforeAll(async () => {
+    t = await testApp();
+    a = (await masukPlatform(t)).a;
+  });
+  afterAll(async () => t?.close());
+  const resetRl = () => t.db.delete(rateLimits);
+  const admins = async (id: string): Promise<AdminRow[]> =>
+    (await a.get('/api/platform/perusahaan').expect(200)).body.items.find((i: { id: string }) => i.id === id).admins;
+  /** Orang yang diundang membuat kata sandi, masuk, dan menyetujui syarat (= menerima undangan). */
+  async function terima(tautan: string, email: string) {
+    const b = t.agent();
+    await b.post('/api/auth/reset').send({ token: tokenDari(tautan), password: 'SandiKuat#2026x' }).expect(200);
+    await t.db.delete(rateLimits).where(like(rateLimits.key, 'login:%'));
+    await b.post('/api/auth/login').send({ email, password: 'SandiKuat#2026x' }).expect(200);
+    await b.post('/api/auth/terms').send({ terms: true, dataProcessing: true }).expect(200);
+    return b;
+  }
+
+  it('daftar perusahaan memuat semua admin; tambah admin kedua tanpa mencabut admin pertama', async () => {
+    expect(await admins(t.ids.sinarId)).toMatchObject([{ nama: 'Rina Wulandari', email: RINA, status: 'aktif', menggantikan: null }]);
+    const r = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin`).send({ nama: 'Dewi Kedua', email: 'dewi.kedua@sinarcontoh.example' }).expect(201);
+    expect(r.body).toMatchObject({ perusahaan: 'PT Sinar Contoh', akanDicabut: null, email: 'dewi.kedua@sinarcontoh.example' });
+    const list = await admins(t.ids.sinarId);
+    expect(list.map((x) => [x.nama, x.status])).toEqual([['Rina Wulandari', 'aktif'], ['Dewi Kedua', 'gagal']]);
+    const dewi = await terima(r.body.tautan, 'dewi.kedua@sinarcontoh.example');
+    // Keduanya admin aktif dan bisa bekerja
+    await dewi.get('/api/admin/pegawai').expect(200);
+    const { a: rina } = await masuk(t, RINA);
+    await rina.get('/api/admin/pegawai').expect(200);
+    expect((await admins(t.ids.sinarId)).every((x) => x.status === 'aktif')).toBe(true);
+    expect((await t.db.select().from(auditLogs).where(eq(auditLogs.action, 'tambah_admin_perusahaan'))).length).toBe(1);
+  });
+
+  it('menolak email yang sudah admin (huruf besar/alias), email admin platform, dan email tidak valid', async () => {
+    await resetRl();
+    const sama = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin`).send({ nama: 'Rina Lagi', email: RINA.toUpperCase() }).expect(400);
+    expect(sama.body.fields.email).toMatch(/Rina Wulandari sudah admin PT Sinar Contoh/);
+    const alias = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin`).send({ nama: 'Rina Alias', email: RINA.replace('@', '+x@') }).expect(400);
+    expect(alias.body.fields.email).toMatch(/sudah admin/);
+    const plat = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin`).send({ nama: 'Admin Platform', email: ADMIN_P }).expect(400);
+    expect(plat.body.fields.email).toBe(PESAN_EMAIL_ADMIN_PLATFORM);
+    const salah = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin`).send({ nama: '', email: 'bukan-email' }).expect(400);
+    expect(Object.keys(salah.body.fields).sort()).toEqual(['email', 'nama']);
+    await a.post(`/api/platform/perusahaan/00000000-0000-4000-8000-000000000000/admin`).send({ nama: 'Abc Def', email: 'abc@def.co.id' }).expect(404);
+    expect((await admins(t.ids.sinarId)).length).toBe(2);
+  });
+
+  it('admin perusahaan tidak bisa memakai endpoint kelola admin platform', async () => {
+    const { a: rina } = await masuk(t, RINA);
+    const list = await admins(t.ids.sinarId);
+    await rina.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin`).send({ nama: 'Abc Def', email: 'abc@def.co.id' }).expect(403);
+    await rina.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin/${list[1].roleId}/cabut`).expect(403);
+  });
+
+  it('kirim ulang & batalkan undangan per admin; peran perusahaan lain tidak bisa disentuh', async () => {
+    await resetRl();
+    const r = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin`).send({ nama: 'Eko Tunggu', email: 'eko@sinarcontoh.example' }).expect(201);
+    const eko = (await admins(t.ids.sinarId)).find((x) => x.nama === 'Eko Tunggu')!;
+    const k = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin/${eko.roleId}/kirim-ulang`).expect(200);
+    expect(tokenDari(k.body.tautan)).not.toBe(tokenDari(r.body.tautan));
+    // Peran Sinar lewat jalur Nusantara → tidak ditemukan
+    await a.post(`/api/platform/perusahaan/${t.ids.nusaId}/admin/${eko.roleId}/kirim-ulang`).expect(404);
+    await a.post(`/api/platform/perusahaan/${t.ids.nusaId}/admin/${eko.roleId}/cabut`).expect(404);
+    // Admin yang sudah aktif tidak perlu undangan baru
+    const rina = (await admins(t.ids.sinarId)).find((x) => x.email === RINA)!;
+    await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin/${rina.roleId}/kirim-ulang`).expect(409);
+    const c = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin/${eko.roleId}/cabut`).expect(200);
+    expect(c.body).toMatchObject({ nama: 'Eko Tunggu', dibatalkan: true });
+    expect((await t.agent().post('/api/auth/reset/cek').send({ token: tokenDari(k.body.tautan) }).expect(200)).body.valid).toBe(false);
+    expect((await admins(t.ids.sinarId)).some((x) => x.nama === 'Eko Tunggu')).toBe(false);
+    await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin/${eko.roleId}/cabut`).expect(404);
+  });
+
+  it('cabut akses admin aktif: sesinya langsung berakhir; admin aktif terakhir tidak bisa dicabut', async () => {
+    const { a: rina } = await masuk(t, RINA);
+    await rina.get('/api/admin/pegawai').expect(200);
+    const list = await admins(t.ids.sinarId);
+    const rinaRow = list.find((x) => x.email === RINA)!;
+    const dewiRow = list.find((x) => x.nama === 'Dewi Kedua')!;
+    const c = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin/${rinaRow.roleId}/cabut`).expect(200);
+    expect(c.body).toMatchObject({ nama: 'Rina Wulandari', dibatalkan: false });
+    await rina.get('/api/admin/pegawai').expect(401);
+    const akhir = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin/${dewiRow.roleId}/cabut`).expect(400);
+    expect(akhir.body.message).toMatch(/admin aktif terakhir PT Sinar Contoh/);
+    expect((await admins(t.ids.sinarId)).map((x) => x.nama)).toEqual(['Dewi Kedua']);
+    expect((await t.db.select().from(auditLogs).where(eq(auditLogs.action, 'cabut_admin_perusahaan'))).length).toBe(1);
+  });
+
+  it('"Gantikan": admin baru menerima → admin lama dicabut otomatis', async () => {
+    await resetRl();
+    const dewi = (await admins(t.ids.sinarId))[0];
+    const r = await a
+      .post(`/api/platform/perusahaan/${t.ids.sinarId}/admin`)
+      .send({ nama: 'Fikri Pengganti', email: 'fikri@sinarcontoh.example', gantikanRoleId: dewi.roleId })
+      .expect(201);
+    expect(r.body.akanDicabut).toBe('Dewi Kedua');
+    expect((await admins(t.ids.sinarId)).find((x) => x.nama === 'Fikri Pengganti')).toMatchObject({ menggantikan: 'Dewi Kedua' });
+    // Undangan yang belum diterima tidak bisa jadi sasaran "Gantikan"
+    const fikri = (await admins(t.ids.sinarId)).find((x) => x.nama === 'Fikri Pengganti')!;
+    await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/admin`).send({ nama: 'Gita Coba', email: 'gita@sinarcontoh.example', gantikanRoleId: fikri.roleId }).expect(409);
+    await terima(r.body.tautan, 'fikri@sinarcontoh.example');
+    expect((await admins(t.ids.sinarId)).map((x) => [x.nama, x.status])).toEqual([['Fikri Pengganti', 'aktif']]);
+  });
+
+  it('dua pencabutan bersamaan tidak bisa menghabiskan semua admin aktif', async () => {
+    await resetRl();
+    const r = await a.post(`/api/platform/perusahaan/${t.ids.nusaId}/admin`).send({ nama: 'Hana Kedua', email: 'hana@nusa.example' }).expect(201);
+    await terima(r.body.tautan, 'hana@nusa.example');
+    const list = await admins(t.ids.nusaId);
+    expect(list.filter((x) => x.status === 'aktif')).toHaveLength(2);
+    const rs = await Promise.all(list.map((x) => a.post(`/api/platform/perusahaan/${t.ids.nusaId}/admin/${x.roleId}/cabut`)));
+    expect(rs.filter((x) => x.status === 200)).toHaveLength(1);
+    expect((await admins(t.ids.nusaId)).filter((x) => x.status === 'aktif')).toHaveLength(1);
+  });
+});

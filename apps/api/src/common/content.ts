@@ -16,10 +16,10 @@ export const LIBRARY_NETWORKS = [
   { key: 'dukungan', label: 'Dukungan dan saran' },
 ];
 
-export const CONSENT_VERSION = 'v1.2 · 27 Des 2026';
+export const CONSENT_VERSION = 'v1.3 · 28 Des 2026';
 
 /**
- * Siapa yang boleh membuka data bernama, diambil dari pengaturan akses perusahaan (keputusan 27 Des 2026):
+ * Siapa yang boleh membuka data dengan identitas peserta, diambil dari pengaturan akses perusahaan (keputusan 27 Des 2026):
  * tim analis selalu; HR manager hanya bila perusahaan itu memberi peran HR manager.
  */
 export function namedDataViewers(hasHrManager: boolean): string[] {
@@ -45,8 +45,8 @@ export const CONSENT_TEXT = [
   'Ini bukan penilaian kinerja. Rekan yang Anda sebut tidak diberi tahu siapa yang menyebutnya.',
   'Siapa yang bisa membuka nama dan pilihan Anda mengikuti pengaturan akses perusahaan untuk survei ini, dan disebutkan di lembar ini. Atasan, kepala unit, dan admin tidak melihat jawaban Anda.',
   'Data diolah oleh tim analis (HCC dan mitra analis yang ditunjuk perusahaan) dan disimpan di penyedia hosting platform. Laporan hanya menampilkan angka gabungan; kelompok kurang dari 5 orang digabung.',
-  'Jawaban disimpan sesuai perjanjian kerja sama antara perusahaan dan penyedia platform. Setelah masa itu berakhir, jawaban bernama dihapus.',
-  'Bila nanti ada peran lain yang perlu melihat data bernama, Anda akan menerima email pemberitahuan berisi peran tersebut dan alasannya, dan diminta persetujuan. Bila Anda tidak menyetujui, peran tersebut tidak mendapat akses ke data Anda. Bila keberatan, hubungi PIC perusahaan.',
+  'Jawaban disimpan sesuai perjanjian kerja sama antara perusahaan dan penyedia platform. Setelah masa itu berakhir, jawaban dengan identitas peserta dihapus.',
+  'Bila nanti ada peran lain yang perlu melihat data dengan identitas peserta, Anda akan menerima email pemberitahuan berisi peran tersebut dan alasannya, dan diminta persetujuan. Bila Anda tidak menyetujui, peran tersebut tidak mendapat akses ke data Anda. Bila keberatan, hubungi PIC perusahaan.',
   'Izin memakai jawaban untuk riset gabungan tanpa nama diminta terpisah dan boleh ditolak. Dasar hukum: UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi.',
 ];
 

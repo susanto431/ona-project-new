@@ -547,7 +547,7 @@ export const passwordResets = pgTable('password_resets', {
 });
 
 /**
- * US-64: perubahan akses data bernama sesudah survei dimulai (MVP: peran HR manager ditambahkan
+ * US-64: perubahan akses data dengan identitas peserta sesudah survei dimulai (MVP: peran HR manager ditambahkan
  * saat sebelumnya belum ada). Peserta yang sudah membaca pemberitahuan diminta persetujuan.
  */
 export const accessRequests = pgTable(

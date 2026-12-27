@@ -158,12 +158,12 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
         </div>
         <div class="r-det">
           <h3 class="b2s">Berapa lama disimpan</h3>
-          <p class="b2">Sesuai perjanjian kerja sama antara {{ props.saya.companyName }} dan penyedia platform. Setelah masa itu berakhir, jawaban bernama dihapus.</p>
+          <p class="b2">Sesuai perjanjian kerja sama antara {{ props.saya.companyName }} dan penyedia platform. Setelah masa itu berakhir, jawaban dengan identitas peserta dihapus.</p>
         </div>
         <div class="r-det">
           <h3 class="b2s">Bila pengaturan akses berubah</h3>
           <p class="b2">
-            Bila nanti ada peran lain yang perlu melihat data bernama, Anda akan menerima email pemberitahuan berisi peran tersebut dan alasannya, dan diminta
+            Bila nanti ada peran lain yang perlu melihat data dengan identitas peserta, Anda akan menerima email pemberitahuan berisi peran tersebut dan alasannya, dan diminta
             persetujuan. Bila Anda tidak menyetujui, peran tersebut tidak mendapat akses ke data Anda. Bila keberatan, hubungi PIC perusahaan{{ pic ? `: ${pic}` : '' }}.
           </p>
           <p class="b3 muted">Dasar hukum: UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi.</p>

@@ -196,7 +196,7 @@ export class DataMentahService {
     rows.push({
       lembar: 'Catatan',
       kolom: 'Keadaan data',
-      arti: `Diunduh ${wibDate(new Date())}. Pengumpulan ${statusGelombang === 'closed' ? 'sudah ditutup' : 'masih berjalan; angka bisa berubah'}. Data bernama: simpan sesuai perjanjian kerja sama, jangan dibagikan.`,
+      arti: `Diunduh ${wibDate(new Date())}. Pengumpulan ${statusGelombang === 'closed' ? 'sudah ditutup' : 'masih berjalan; angka bisa berubah'}. Data dengan identitas peserta: simpan sesuai perjanjian kerja sama, jangan dibagikan.`,
     });
     if (disembunyikan)
       rows.push({

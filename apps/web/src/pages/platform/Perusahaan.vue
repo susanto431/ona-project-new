@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * MVP-D1 · Admin platform: daftar perusahaan klien, daftarkan perusahaan + admin, kirim ulang undangan, ganti admin.
+ * MVP-D1 · Admin platform: daftar perusahaan klien, daftarkan perusahaan + admin, kelola admin perusahaan
+ * (lebih dari 1 admin: tambah, kirim ulang, batalkan undangan, cabut akses; minimal 1 admin aktif).
  * Privasi (US-02): hanya nama/kode perusahaan, admin + status undangan, dan status survei (tanpa angka).
  */
 import { computed, nextTick, reactive, ref, watch } from 'vue';
@@ -21,7 +22,7 @@ import {
 } from './_komponen/undangan';
 
 type Admin = InfoUndangan & { roleId: string; nama: string; email: string; menggantikan: string | null };
-type Baris = { id: string; nama: string; kode: string; dibuatPada: string; dibuatOleh: string; survei: string | null; admin: Admin | null; adminLain: number };
+type Baris = { id: string; nama: string; kode: string; dibuatPada: string; dibuatOleh: string; survei: string | null; admins: Admin[] };
 
 const { data, loading, error, load } = useLoad(() => get<{ items: Baris[]; namaSurveiBaru: string }>('/platform/perusahaan'));
 const pesan = ref<Pesan | null>(null);
@@ -31,40 +32,23 @@ const items = computed(() => data.value?.items ?? []);
 const heroStatus = computed(() => {
   const s = items.value;
   if (!s.length) return 'Belum ada perusahaan terdaftar.';
-  const n = (st: string) => s.filter((p) => p.admin?.status === st).length;
+  const semua = s.flatMap((p) => p.admins);
+  const n = (st: string) => semua.filter((a) => a.status === st).length;
   const bagian = [n('terkirim') ? `${n('terkirim')} undangan admin menunggu dibuka` : 'Tidak ada undangan menunggu dibuka'];
   if (n('kedaluwarsa')) bagian.push(`${n('kedaluwarsa')} kedaluwarsa`);
   if (n('gagal')) bagian.push(`${n('gagal')} email gagal terkirim`);
-  return `${s.length} perusahaan. ${bagian.join(', ')}.`;
+  return `${s.length} perusahaan, ${semua.length} admin. ${bagian.join(', ')}.`;
 });
 const cari = ref('');
 const cariEl = ref<HTMLInputElement | null>(null);
 const tampil = computed(() => {
   const q = cari.value.trim().toLowerCase();
   if (!q) return items.value;
-  return items.value.filter((p) => `${p.nama} ${p.kode} ${p.admin?.nama ?? ''} ${p.admin?.email ?? ''}`.toLowerCase().includes(q));
+  return items.value.filter((p) => `${p.nama} ${p.kode} ${p.admins.map((a) => `${a.nama} ${a.email}`).join(' ')}`.toLowerCase().includes(q));
 });
 function hapusCari() {
   cari.value = '';
   cariEl.value?.focus();
-}
-
-// ---------- Kirim ulang ----------
-const mengirim = ref<string | null>(null);
-async function kirimUlang(p: Baris) {
-  if (mengirim.value) return;
-  mengirim.value = p.id;
-  try {
-    const h = await post<HasilKirim>(`/platform/perusahaan/${p.id}/kirim-ulang`);
-    pesan.value = h.emailTerkirim && !h.sudahDikirim
-      ? { kind: 'good', text: `Undangan baru dikirim ke ${h.email}${h.berlakuSampai ? `, berlaku sampai ${fmtTglJamPendek(h.berlakuSampai)}` : ''}. Tautan lama tidak berlaku lagi.` }
-      : pesanKirim(h, `Tautan undangan baru untuk ${p.nama} sudah dibuat`);
-    await load(true);
-  } catch (e) {
-    pesan.value = { kind: 'warn', text: errMsg(e) };
-  } finally {
-    mengirim.value = null;
-  }
 }
 
 // ---------- Daftarkan perusahaan ----------
@@ -144,66 +128,115 @@ async function kirimDaftar() {
   }
 }
 
-// ---------- Ganti admin ----------
-const gt = reactive({ baris: null as Baris | null, nama: '', email: '', cabut: true });
-const gtCoba = ref(false);
-const gtServer = ref<Record<string, string>>({});
-const gtMsg = ref('');
-const gtBusy = ref(false);
-const gtRingkas = ref<InstanceType<typeof RingkasanSalah> | null>(null);
-const LABEL_GANTI: Record<string, string> = { nama: 'Nama admin baru', email: 'Email kerja admin baru' };
-const gtLama = computed(() => gt.baris?.admin ?? null);
-const gtDirty = computed(() => !!(gt.nama.trim() || gt.email.trim()));
-const gtSalah = computed(() => {
+// ---------- Kelola admin (MVP-D1 · lebih dari 1 admin perusahaan) ----------
+const kelolaId = ref<string | null>(null);
+const kp = computed(() => items.value.find((p) => p.id === kelolaId.value) ?? null);
+const kAdmins = computed(() => kp.value?.admins ?? []);
+const kAktif = computed(() => kAdmins.value.filter((a) => a.status === 'aktif'));
+/** "Gantikan …" hanya ditawarkan bila tinggal 1 admin aktif dan belum ada undangan yang menggantikannya. */
+const kSatuAktif = computed(() => (kAktif.value.length === 1 && !kAdmins.value.some((a) => a.menggantikan) ? kAktif.value[0] : null));
+const kPesan = ref<Pesan | null>(null);
+const kTanya = ref<string | null>(null);
+const kSibuk = ref<string | null>(null);
+const ta = reactive({ nama: '', email: '', gantikan: false });
+const taCoba = ref(false);
+const taServer = ref<Record<string, string>>({});
+const taMsg = ref('');
+const taBusy = ref(false);
+const taRingkas = ref<InstanceType<typeof RingkasanSalah> | null>(null);
+const kModal = ref<InstanceType<typeof ModalDialog> | null>(null);
+const LABEL_TAMBAH: Record<string, string> = { nama: 'Nama lengkap', email: 'Email kerja' };
+const taDirty = computed(() => !!(ta.nama.trim() || ta.email.trim()));
+const taSalah = computed(() => {
   const e: Record<string, string> = {};
-  if (gtCoba.value) {
-    if (!gt.nama.trim()) e.nama = 'Isi nama admin baru.';
-    if (!EMAIL_RE.test(gt.email.trim())) e.email = 'Masukkan email yang valid.';
-    else if (gtLama.value && gt.email.trim().toLowerCase() === gtLama.value.email) e.email = `${gtLama.value.nama} sudah admin perusahaan ini. Masukkan email admin baru.`;
+  if (taCoba.value) {
+    if (!ta.nama.trim()) e.nama = 'Isi nama admin.';
+    const em = ta.email.trim().toLowerCase();
+    if (!EMAIL_RE.test(em)) e.email = 'Masukkan email yang valid, contoh nama@perusahaan.co.id.';
+    else {
+      const sama = kAdmins.value.find((a) => a.email === em);
+      if (sama) e.email = `${sama.nama} sudah admin ${kp.value?.nama ?? 'perusahaan ini'}. Masukkan email lain.`;
+    }
   }
-  return { ...gtServer.value, ...e };
+  return { ...taServer.value, ...e };
 });
-function bukaGanti(p: Baris) {
-  Object.assign(gt, { baris: p, nama: '', email: '', cabut: true });
-  gtCoba.value = false;
-  gtServer.value = {};
-  gtMsg.value = '';
+function bukaKelola(p: Baris) {
+  kelolaId.value = p.id;
+  Object.assign(ta, { nama: '', email: '', gantikan: false });
+  taCoba.value = false;
+  taServer.value = {};
+  taMsg.value = '';
+  kPesan.value = null;
+  kTanya.value = null;
+  pesan.value = null;
 }
-const gtModal = ref<InstanceType<typeof ModalDialog> | null>(null);
-/** Admin aktif yang aksesnya bisa dicabut setelah admin baru menerima: admin sekarang, atau admin asli yang sedang digantikan. */
-const gtCabutNama = computed(() => (gtLama.value?.status === 'aktif' ? gtLama.value.nama : (gtLama.value?.menggantikan ?? null)));
-function tutupGanti() {
-  gt.baris = null;
+function tutupKelola() {
+  kelolaId.value = null;
 }
-async function kirimGanti() {
-  if (gtBusy.value || !gt.baris) return;
-  gtCoba.value = true;
-  gtServer.value = {};
-  gtMsg.value = '';
-  if (Object.keys(gtSalah.value).length) {
-    await nextTick();
-    gtRingkas.value?.focus();
-    return;
-  }
-  gtBusy.value = true;
-  const p = gt.baris;
+async function kirimUlangAdmin(a: Admin) {
+  if (kSibuk.value || !kp.value) return;
+  kSibuk.value = a.roleId;
+  kTanya.value = null;
   try {
-    const r = await post<HasilKirim & { perusahaan: string; dibatalkan: string | null; akanDicabut: string | null }>(`/platform/perusahaan/${p.id}/ganti-admin`, {
-      nama: gt.nama.trim(), email: gt.email.trim(), cabutLama: gtCabutNama.value ? gt.cabut : true,
-    });
-    gt.baris = null;
-    const ekor = `${r.akanDicabut ? ` Akses ${r.akanDicabut} dicabut setelah admin baru menerima undangan.` : ''}${r.dibatalkan ? ` Undangan untuk ${r.dibatalkan} dibatalkan.` : ''}`;
-    const m = r.emailTerkirim && !r.sudahDikirim ? { kind: 'good' as const, text: `Undangan terkirim ke ${r.email} sebagai admin ${r.perusahaan}.` } : pesanKirim(r, `${r.nama} ditambahkan sebagai admin ${r.perusahaan}`);
-    m.text += ekor;
-    pesan.value = m;
+    const h = await post<HasilKirim>(`/platform/perusahaan/${kp.value.id}/admin/${a.roleId}/kirim-ulang`);
+    kPesan.value = h.emailTerkirim && !h.sudahDikirim
+      ? { kind: 'good', text: `Undangan baru dikirim ke ${h.email}${h.berlakuSampai ? `, berlaku sampai ${fmtTglJamPendek(h.berlakuSampai)}` : ''}. Tautan lama tidak berlaku lagi.` }
+      : pesanKirim(h, `Tautan undangan baru untuk ${a.nama} sudah dibuat`);
     await load(true);
   } catch (e) {
-    gtServer.value = e instanceof ApiError ? e.fields : {};
-    gtMsg.value = errMsg(e);
-    await nextTick();
-    gtRingkas.value?.focus();
+    kPesan.value = { kind: 'warn', text: errMsg(e) };
   } finally {
-    gtBusy.value = false;
+    kSibuk.value = null;
+  }
+}
+async function cabutAdmin(a: Admin) {
+  if (kSibuk.value || !kp.value) return;
+  kSibuk.value = a.roleId;
+  try {
+    const r = await post<{ nama: string; dibatalkan: boolean }>(`/platform/perusahaan/${kp.value.id}/admin/${a.roleId}/cabut`);
+    kTanya.value = null;
+    kPesan.value = { kind: 'good', text: `${r.dibatalkan ? `Undangan ${r.nama} dibatalkan.` : `Akses ${r.nama} dicabut.`} Tercatat di Riwayat platform.` };
+    await load(true);
+  } catch (e) {
+    kTanya.value = null;
+    kPesan.value = { kind: 'warn', text: errMsg(e) };
+    await load(true);
+  } finally {
+    kSibuk.value = null;
+  }
+}
+async function kirimTambah() {
+  if (taBusy.value || !kp.value) return;
+  taCoba.value = true;
+  taServer.value = {};
+  taMsg.value = '';
+  kTanya.value = null;
+  if (Object.keys(taSalah.value).length) {
+    await nextTick();
+    taRingkas.value?.focus();
+    return;
+  }
+  taBusy.value = true;
+  const p = kp.value;
+  try {
+    const r = await post<HasilKirim & { perusahaan: string; akanDicabut: string | null }>(`/platform/perusahaan/${p.id}/admin`, {
+      nama: ta.nama.trim(), email: ta.email.trim(), gantikanRoleId: kSatuAktif.value && ta.gantikan ? kSatuAktif.value.roleId : null,
+    });
+    const m = r.emailTerkirim && !r.sudahDikirim
+      ? { kind: 'good' as const, text: `Undangan terkirim ke ${r.email}${r.berlakuSampai ? `, berlaku sampai ${fmtTglJamPendek(r.berlakuSampai)}` : ''}.` }
+      : pesanKirim(r, `${r.nama} ditambahkan sebagai admin ${r.perusahaan}`);
+    if (r.akanDicabut) m.text += ` Akses ${r.akanDicabut} dicabut setelah undangan diterima.`;
+    kPesan.value = m;
+    Object.assign(ta, { nama: '', email: '', gantikan: false });
+    taCoba.value = false;
+    await load(true);
+  } catch (e) {
+    taServer.value = e instanceof ApiError ? e.fields : {};
+    taMsg.value = errMsg(e);
+    await nextTick();
+    taRingkas.value?.focus();
+  } finally {
+    taBusy.value = false;
   }
 }
 </script>
@@ -250,11 +283,10 @@ async function kirimGanti() {
           <table class="t p-tabel" style="min-width: 960px">
             <thead>
               <tr>
-                <th scope="col" style="width: 21%">Perusahaan</th>
-                <th scope="col" style="width: 22%">Admin perusahaan</th>
-                <th scope="col" style="width: 19%">Undangan admin</th>
-                <th scope="col" style="width: 9%">Survei</th>
-                <th scope="col" style="width: 15%">Didaftarkan</th>
+                <th scope="col" style="width: 24%">Perusahaan</th>
+                <th scope="col" style="width: 38%">Admin perusahaan</th>
+                <th scope="col" style="width: 11%">Survei</th>
+                <th scope="col" style="width: 13%">Didaftarkan</th>
                 <th scope="col" style="width: 14%">Aksi</th>
               </tr>
             </thead>
@@ -262,36 +294,26 @@ async function kirimGanti() {
               <tr v-for="p in tampil" :key="p.id">
                 <td class="k-nama"><div class="b2s">{{ p.nama }}</div><div class="b3 muted">Kode: {{ p.kode }}</div></td>
                 <td data-label="Admin perusahaan">
-                  <template v-if="p.admin">
-                    <div class="b2">{{ p.admin.nama }}</div>
-                    <div class="b3 muted" style="overflow-wrap: anywhere">{{ p.admin.email }}</div>
-                    <div v-if="p.admin.menggantikan" class="b3 muted">Menggantikan {{ p.admin.menggantikan }} setelah diterima</div>
-                  </template>
+                  <ul v-if="p.admins.length" class="p-admins">
+                    <li v-for="a in p.admins" :key="a.roleId">
+                      <div style="min-width: 0; flex: 1 1 180px">
+                        <div class="b2">{{ a.nama }}</div>
+                        <div class="b3 muted" style="overflow-wrap: anywhere">{{ a.email }}</div>
+                      </div>
+                      <div class="p-admin-status">
+                        <span class="pill" :class="LABEL_STATUS[a.status].cls">{{ LABEL_STATUS[a.status].label }}</span>
+                        <div v-if="subStatus(a)" class="b3 muted tnum" style="margin-top: 4px">{{ subStatus(a) }}</div>
+                      </div>
+                    </li>
+                  </ul>
                   <span v-else class="b2 muted">Belum ada admin aktif</span>
-                </td>
-                <td class="k-status" data-label="Undangan admin">
-                  <template v-if="p.admin">
-                    <span class="pill" :class="LABEL_STATUS[p.admin.status].cls">{{ LABEL_STATUS[p.admin.status].label }}</span>
-                    <div v-if="subStatus(p.admin)" class="b3 muted tnum" style="margin-top: 4px">{{ subStatus(p.admin) }}</div>
-                  </template>
-                  <span v-else class="b2 muted">—</span>
                 </td>
                 <td class="b2" data-label="Survei">{{ p.survei ? LABEL_SURVEI[p.survei] ?? p.survei : '—' }}</td>
                 <td data-label="Didaftarkan"><div class="b2 tnum" style="white-space: nowrap">{{ fmtDateShort(p.dibuatPada) }}</div><div class="b3 muted">oleh {{ p.dibuatOleh }}</div></td>
                 <td class="k-aksi">
                   <div class="p-aksi">
-                    <button
-                      v-if="p.admin && p.admin.status !== 'aktif'"
-                      class="btn btn-ghost"
-                      type="button"
-                      :disabled="mengirim === p.id"
-                      :aria-label="`Kirim ulang undangan ke ${p.admin.nama}`"
-                      @click="kirimUlang(p)"
-                    >
-                      {{ mengirim === p.id ? 'Mengirim…' : 'Kirim ulang' }}
-                    </button>
-                    <button class="btn btn-ghost" type="button" :aria-label="p.admin ? `Ganti admin ${p.nama}` : `Undang admin ${p.nama}`" @click="bukaGanti(p)">
-                      {{ p.admin ? 'Ganti admin' : 'Undang admin' }}
+                    <button class="btn btn-secondary" type="button" :aria-label="`Kelola admin ${p.nama}`" @click="bukaKelola(p)">
+                      <i class="ri-team-line" aria-hidden="true"></i>Kelola admin
                     </button>
                   </div>
                 </td>
@@ -379,51 +401,97 @@ async function kirimGanti() {
       </template>
     </ModalDialog>
 
-    <!-- Ganti admin -->
-    <ModalDialog
-      :open="!!gt.baris"
-      :title="gtLama ? `Ganti admin ${gt.baris?.nama ?? ''}` : `Undang admin ${gt.baris?.nama ?? ''}`"
-      trap
-      :dirty="gtDirty"
-      initial-focus="#d1-g-nama"
-      ref="gtModal"
-      @close="tutupGanti"
-    >
-      <div v-if="gtLama" class="section flex flex-col" style="gap: 2px">
-        <span class="b3 muted">Admin sekarang</span>
-        <span class="b2s">{{ gtLama.nama }}</span>
-        <span class="b3 muted" style="overflow-wrap: anywhere">{{ gtLama.email }}</span>
-        <span class="b3 muted">{{ LABEL_STATUS[gtLama.status].label }}</span>
-      </div>
-      <RingkasanSalah
-        v-if="gtCoba && (Object.keys(gtSalah).length || gtMsg)"
-        ref="gtRingkas"
-        prefix="d1-g-"
-        :message="Object.keys(gtSalah).length ? `${Object.keys(gtSalah).length} isian perlu diperbaiki sebelum undangan dikirim.` : gtMsg"
-        :fields="gtSalah"
-        :labels="LABEL_GANTI"
-      />
-      <form id="d1-g-form" class="flex flex-col gap-4" novalidate @submit.prevent="kirimGanti">
-        <Isian id="d1-g-nama" v-model="gt.nama" label="Nama admin baru" :error="gtSalah.nama" />
-        <Isian id="d1-g-email" v-model="gt.email" label="Email kerja admin baru" type="email" :error="gtSalah.email" help="Undangan dikirim ke email ini dan berlaku 72 jam." />
-        <div v-if="gtLama && gtLama.status !== 'aktif'" class="section flex items-start gap-3">
-          <i class="ri-information-line" style="font-size: 20px; color: var(--status-info-text); flex: none" aria-hidden="true"></i>
-          <span class="b2">{{ gtLama.nama }} belum menerima undangan. Undangannya langsung dibatalkan saat Anda mengirim undangan ke admin baru.</span>
+    <!-- Kelola admin -->
+    <ModalDialog ref="kModal" :open="!!kp" :title="`Admin ${kp?.nama ?? ''}`" :width="640" trap :dirty="taDirty" initial-focus="#d1-k-nama" @close="tutupKelola">
+      <p class="b2 muted m-0">Semua admin perusahaan punya akses yang sama. Perusahaan harus punya minimal 1 admin aktif.</p>
+      <Pemberitahuan :value="kPesan" @close="kPesan = null" />
+      <ul class="p-kelola" :aria-label="`Daftar admin ${kp?.nama ?? ''}`">
+        <li v-for="a in kAdmins" :key="a.roleId">
+          <div class="flex flex-wrap items-start justify-between" style="gap: 8px 16px">
+            <div style="min-width: 0; flex: 1 1 220px">
+              <div class="b2s">{{ a.nama }}</div>
+              <div class="b3 muted" style="overflow-wrap: anywhere">{{ a.email }}</div>
+              <div class="flex flex-wrap items-center gap-2" style="margin-top: 4px">
+                <span class="pill" :class="LABEL_STATUS[a.status].cls">{{ LABEL_STATUS[a.status].label }}</span>
+                <span v-if="subStatus(a)" class="b3 muted tnum">{{ subStatus(a) }}</span>
+              </div>
+              <div v-if="a.menggantikan" class="b3 muted" style="margin-top: 4px">Akses {{ a.menggantikan }} dicabut setelah undangan ini diterima.</div>
+            </div>
+            <div class="p-aksi">
+              <template v-if="a.status !== 'aktif'">
+                <button class="btn btn-ghost" type="button" :disabled="!!kSibuk" :aria-label="`Kirim ulang undangan ke ${a.nama}`" @click="kirimUlangAdmin(a)">
+                  {{ kSibuk === a.roleId && kTanya !== a.roleId ? 'Mengirim…' : 'Kirim ulang' }}
+                </button>
+                <button class="btn btn-ghost" type="button" :disabled="!!kSibuk" :aria-label="`Batalkan undangan ${a.nama}`" :aria-expanded="kTanya === a.roleId" @click="kTanya = a.roleId">Batalkan undangan</button>
+              </template>
+              <button
+                v-else-if="kAktif.length > 1"
+                class="btn btn-ghost"
+                type="button"
+                :disabled="!!kSibuk"
+                :aria-label="`Cabut akses ${a.nama}`"
+                :aria-expanded="kTanya === a.roleId"
+                @click="kTanya = a.roleId"
+              >
+                Cabut akses
+              </button>
+              <span v-else class="b3 muted" style="max-width: 220px">Admin aktif terakhir. Undang admin lain dulu untuk menggantikannya.</span>
+            </div>
+          </div>
+          <div v-if="kTanya === a.roleId" class="section flex flex-col gap-3" style="background: var(--status-alert-bg); border-color: var(--status-alert-line)">
+            <span class="b2s">{{ a.status === 'aktif' ? `Cabut akses ${a.nama}?` : `Batalkan undangan ${a.nama}?` }}</span>
+            <span class="b2">{{
+              a.status === 'aktif'
+                ? `${a.nama} langsung keluar dan tidak bisa masuk lagi sebagai admin ${kp?.nama ?? ''}. Pekerjaannya tetap tersimpan.`
+                : `Tautan undangan ke ${a.email} langsung tidak berlaku.`
+            }}</span>
+            <div class="flex flex-wrap justify-end gap-3">
+              <button class="btn btn-secondary p-btn" type="button" :disabled="!!kSibuk" @click="kTanya = null">Batal</button>
+              <button class="btn btn-danger p-btn" type="button" :disabled="!!kSibuk" :aria-busy="kSibuk === a.roleId" @click="cabutAdmin(a)">
+                {{ kSibuk === a.roleId ? 'Memproses…' : a.status === 'aktif' ? 'Cabut akses' : 'Batalkan undangan' }}
+              </button>
+            </div>
+          </div>
+        </li>
+        <li v-if="!kAdmins.length"><span class="b2 muted">Belum ada admin. Tambahkan admin di bawah.</span></li>
+      </ul>
+      <form id="d1-k-form" class="flex flex-col gap-4" novalidate style="padding-top: 16px; border-top: 1px solid var(--line-grey)" aria-labelledby="d1-k-tambah" @submit.prevent="kirimTambah">
+        <h3 id="d1-k-tambah" class="b2s m-0">Tambah admin</h3>
+        <RingkasanSalah
+          v-if="taCoba && (Object.keys(taSalah).length || taMsg)"
+          ref="taRingkas"
+          prefix="d1-k-"
+          :message="Object.keys(taSalah).length ? `${Object.keys(taSalah).length} isian perlu diperbaiki sebelum undangan dikirim.` : taMsg"
+          :fields="taSalah"
+          :labels="LABEL_TAMBAH"
+        />
+        <div class="flex flex-wrap gap-4">
+          <Isian id="d1-k-nama" v-model="ta.nama" label="Nama lengkap" :error="taSalah.nama" style="flex: 1 1 220px; min-width: 0" />
+          <Isian
+            id="d1-k-email"
+            v-model="ta.email"
+            label="Email kerja"
+            type="email"
+            placeholder="nama@perusahaan.co.id"
+            :error="taSalah.email"
+            help="Undangan dikirim ke email ini dan berlaku 72 jam."
+            style="flex: 1 1 260px; min-width: 0"
+          />
         </div>
-        <div v-if="gtCabutNama">
+        <div v-if="kSatuAktif">
           <label class="b2 flex items-center gap-3" style="min-height: 44px; cursor: pointer">
-            <input v-model="gt.cabut" class="check" type="checkbox" style="flex: none" aria-describedby="d1-g-cabut-h" />
-            <span class="b2s">Cabut akses {{ gtCabutNama }} setelah admin baru menerima undangan</span>
+            <input v-model="ta.gantikan" class="check" type="checkbox" style="flex: none" aria-describedby="d1-k-gantikan-h" />
+            <span class="b2s">Gantikan {{ kSatuAktif.nama }}</span>
           </label>
-          <div id="d1-g-cabut-h" class="help" style="padding-left: 32px; margin-top: 0">
-            Sampai admin baru menerima undangan, {{ gtCabutNama }} tetap bisa bekerja. Setelah itu ia langsung keluar dan tidak bisa masuk lagi sebagai admin perusahaan ini. Pekerjaannya tetap tersimpan.
+          <div id="d1-k-gantikan-h" class="help" style="padding-left: 32px; margin-top: 0">
+            Akses {{ kSatuAktif.nama }} dicabut otomatis setelah admin baru menerima undangan. Sampai saat itu ia tetap bisa bekerja. Pekerjaannya tetap tersimpan.
           </div>
         </div>
       </form>
       <template #actions>
-        <button class="btn btn-secondary p-btn" type="button" @click="gtModal?.requestClose()">Batal</button>
-        <button class="btn btn-primary p-btn" type="submit" form="d1-g-form" :disabled="gtBusy" :aria-busy="gtBusy">
-          <i class="ri-send-plane-line" aria-hidden="true"></i>{{ gtBusy ? 'Mengirim…' : 'Kirim undangan ke admin baru' }}
+        <button class="btn btn-secondary p-btn" type="button" @click="kModal?.requestClose()">Tutup</button>
+        <button class="btn btn-primary p-btn" type="submit" form="d1-k-form" :disabled="taBusy" :aria-busy="taBusy">
+          <i class="ri-send-plane-line" aria-hidden="true"></i>{{ taBusy ? 'Mengirim…' : 'Kirim undangan' }}
         </button>
       </template>
     </ModalDialog>
@@ -437,4 +505,11 @@ async function kirimGanti() {
 .p-bulat { width: 56px; height: 56px; border-radius: 50%; background: var(--action-soft); color: var(--action); display: flex; align-items: center; justify-content: center; }
 .p-bulat i { font-size: 24px; }
 @media (max-width: 639.98px) { .p-cari { flex-basis: 100%; min-width: 0; } }
+.p-admins { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.p-admins li { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 4px 12px; }
+.p-admin-status { text-align: right; }
+@media (max-width: 639.98px) { .p-admin-status { text-align: left; } }
+.p-kelola { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line-grey); border-radius: 8px; }
+.p-kelola li { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px; }
+.p-kelola li + li { border-top: 1px solid var(--line-grey); }
 </style>

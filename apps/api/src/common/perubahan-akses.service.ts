@@ -68,7 +68,7 @@ export class PerubahanAksesService {
         to: p.email,
         subject: `Permintaan persetujuan: ${peran} ${company.name} ingin melihat data survei Anda`,
         text:
-          `Halo ${p.nama},\n\n${company.name} menambahkan peran ${peran} yang perlu melihat data bernama survei jaringan kerja.\n\n` +
+          `Halo ${p.nama},\n\n${company.name} menambahkan peran ${peran} yang perlu melihat data dengan identitas peserta survei jaringan kerja.\n\n` +
           `Alasan dari perusahaan: "${a.reason}"\n\n` +
           `Saat Anda mengisi, peran ini belum disebutkan di pemberitahuan. Karena itu kami meminta persetujuan Anda:\n${link}\n\n` +
           `Bila Anda tidak menyetujui atau tidak menjawab, ${peran} tidak mendapat akses ke data Anda. Tim analis tetap memproses jawaban Anda seperti biasa.\n` +
@@ -163,7 +163,7 @@ export class PerubahanAksesService {
 
   static validasiAlasan(alasan: string | null | undefined) {
     const t = (alasan ?? '').trim();
-    if (t.length < 10) throw badRequest('validation', 'Periksa isian yang ditandai.', { fields: { alasan: 'Tulis alasan peran ini perlu melihat data bernama, minimal 10 karakter. Alasan dikirim ke peserta.' } });
+    if (t.length < 10) throw badRequest('validation', 'Periksa isian yang ditandai.', { fields: { alasan: 'Tulis alasan peran ini perlu melihat data dengan identitas peserta, minimal 10 karakter. Alasan dikirim ke peserta.' } });
     return t;
   }
 }

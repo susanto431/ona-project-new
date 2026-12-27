@@ -1,6 +1,6 @@
 export type Role = 'company_admin' | 'unit_head' | 'analyst' | 'hr_manager' | 'operator';
 
-/** Peran yang membuka data bernama → wajib verifikasi dua langkah (kanon §7). */
+/** Peran yang membuka data dengan identitas peserta → wajib verifikasi dua langkah (kanon §7). */
 export const MFA_ROLES: Role[] = ['analyst', 'hr_manager'];
 
 export type UserCtx = {

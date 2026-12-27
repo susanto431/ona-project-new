@@ -214,6 +214,16 @@ export async function cabutPeranAdmin(db: Db, roleId: string) {
   const [r] = await db.select().from(userRoles).where(eq(userRoles.id, roleId)).limit(1);
   if (!r || r.deactivatedAt) return null;
   await db.update(userRoles).set({ deactivatedAt: new Date(), replacesRoleId: null }).where(eq(userRoles.id, r.id));
+  await bersihkanSetelahCabut(db, r);
+  return r;
+}
+
+/**
+ * Lanjutan pencabutan peran yang SUDAH dinonaktifkan: sesi peran itu dicabut (semua sesi bila tak ada peran lain dan
+ * bukan admin platform), tautan undangan yang belum dipakai dibatalkan, dan penggantian yang menunjuk peran ini dilepas.
+ */
+export async function bersihkanSetelahCabut(db: Db, r: typeof userRoles.$inferSelect) {
+  await db.update(userRoles).set({ replacesRoleId: null }).where(eq(userRoles.replacesRoleId, r.id));
   await db
     .update(sessions)
     .set({ revokedAt: new Date() })

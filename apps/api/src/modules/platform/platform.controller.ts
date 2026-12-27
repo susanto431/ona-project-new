@@ -17,6 +17,11 @@ const GantiDto = z.object({
   email: z.string().max(200, 'Maksimal 200 karakter.').default(''),
   cabutLama: z.boolean().default(true),
 });
+const TambahAdminDto = z.object({
+  nama: z.string().max(200, 'Maksimal 200 karakter.').default(''),
+  email: z.string().max(200, 'Maksimal 200 karakter.').default(''),
+  gantikanRoleId: z.string().uuid().nullish(),
+});
 const UndangDto = z.object({
   nama: z.string().max(200, 'Maksimal 200 karakter.').default(''),
   email: z.string().max(200, 'Maksimal 200 karakter.').default(''),
@@ -50,6 +55,24 @@ export class PlatformController {
   @HttpCode(200)
   gantiAdmin(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string, @Body(new ZodPipe(GantiDto)) dto: z.infer<typeof GantiDto>) {
     return this.svc.gantiAdmin(ctx, id, dto);
+  }
+
+  @Post('perusahaan/:id/admin')
+  @HttpCode(201)
+  tambahAdmin(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string, @Body(new ZodPipe(TambahAdminDto)) dto: z.infer<typeof TambahAdminDto>) {
+    return this.svc.tambahAdmin(ctx, id, dto);
+  }
+
+  @Post('perusahaan/:id/admin/:roleId/kirim-ulang')
+  @HttpCode(200)
+  kirimUlangAdminPerusahaan(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string, @Param('roleId', uuid) roleId: string) {
+    return this.svc.kirimUlangAdminPerusahaan(ctx, id, roleId);
+  }
+
+  @Post('perusahaan/:id/admin/:roleId/cabut')
+  @HttpCode(200)
+  cabutAdminPerusahaan(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string, @Param('roleId', uuid) roleId: string) {
+    return this.svc.cabutAdminPerusahaan(ctx, id, roleId);
   }
 
   @Get('admin')
