@@ -3,7 +3,7 @@
  * (db/daftar-perusahaan.ts, db/tambah-admin-platform.ts), sehingga aturan dan isi email selalu sama.
  */
 import * as bcrypt from 'bcryptjs';
-import { and, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import { auditLogs, passwordResets, platformAdmins, sessions, userRoles, users } from '../../db/schema';
 import { newToken, sha256 } from '../../common/crypto';
@@ -115,13 +115,36 @@ export async function batalkanTautanBilaTakAdaUndanganLain(db: Db, userId: strin
 export const PESAN_EMAIL_ADMIN_PLATFORM =
   'Email ini milik admin platform HCC. Admin perusahaan harus orang dari perusahaan klien; tim HCC mendapat akses lewat Pengguna & peran dari admin perusahaan.';
 
-/** Email ini milik admin platform yang aktif ATAU masih diundang (belum dibatalkan/dinonaktifkan). */
+/**
+ * Bentuk kanonik untuk membandingkan "orang yang sama": huruf kecil dan tanpa sub-alamat "+…"
+ * (nama+klien@hcc.co.id tetap sampai ke kotak masuk nama@hcc.co.id).
+ */
+export function emailKanonik(email: string) {
+  return email.trim().toLowerCase().replace(/[+][^@]*@/, '@');
+}
+const emailKanonikSql = sql`regexp_replace(lower(${users.email}), '[+][^@]*@', '@')`;
+
+/** Email ini (atau alias "+…"-nya) milik admin platform yang aktif ATAU masih diundang (belum dibatalkan/dinonaktifkan). */
 export async function emailMilikAdminPlatform(db: Db, email: string) {
   const [r] = await db
     .select({ id: platformAdmins.id })
     .from(platformAdmins)
     .innerJoin(users, eq(users.id, platformAdmins.userId))
-    .where(and(eq(users.email, email.trim().toLowerCase()), isNull(platformAdmins.deactivatedAt)))
+    .where(and(sql`${emailKanonikSql} = ${emailKanonik(email)}`, isNull(platformAdmins.deactivatedAt)))
+    .limit(1);
+  return !!r;
+}
+
+export const PESAN_RANGKAP_ADMIN_PERUSAHAAN =
+  'Orang ini admin perusahaan klien. Admin platform tidak boleh merangkap admin perusahaan; ganti dulu admin perusahaan tersebut.';
+
+/** Email ini (atau alias "+…"-nya) memegang peran admin perusahaan yang masih berlaku di perusahaan mana pun. */
+export async function emailAdminPerusahaan(db: Db, email: string) {
+  const [r] = await db
+    .select({ id: userRoles.id })
+    .from(userRoles)
+    .innerJoin(users, eq(users.id, userRoles.userId))
+    .where(and(sql`${emailKanonikSql} = ${emailKanonik(email)}`, eq(userRoles.role, 'company_admin'), isNull(userRoles.deactivatedAt)))
     .limit(1);
   return !!r;
 }

@@ -30,6 +30,7 @@ const busy = ref(false);
 const mengirim = ref(false);
 const errBox = ref<HTMLElement | null>(null);
 let timer = 0;
+let buka = 0;
 
 function mulaiJeda(detik: number) {
   jeda.value = detik;
@@ -49,6 +50,11 @@ async function kirimKode() {
     tujuan.value = r.tujuan;
     devCode.value = r.devCode ?? null;
     mulaiJeda(r.jedaDetik);
+    // Kode baru terkirim: tampilkan lagi formulirnya. Bila server masih mengunci, percobaan berikutnya mengunci lagi.
+    if (terkunci.value) {
+      terkunci.value = false;
+      err.value = '';
+    }
   } catch (e) {
     kirimErr.value = (e as Error).message;
   } finally {
@@ -56,7 +62,10 @@ async function kirimKode() {
   }
 }
 onMounted(() => void kirimKode());
-onBeforeUnmount(() => window.clearInterval(timer));
+onBeforeUnmount(() => {
+  window.clearInterval(timer);
+  window.clearTimeout(buka);
+});
 
 /** Buang selain angka (kode yang ditempel dengan spasi/tanda hubung tetap terbaca). */
 function onKode(e: Event) {
@@ -81,6 +90,10 @@ async function verifikasi() {
     await router.push(await arahBerikut(me, lanjut.value, auth.target));
   } catch (e) {
     terkunci.value = e instanceof ApiError && e.status === 429;
+    if (terkunci.value) {
+      window.clearTimeout(buka);
+      buka = window.setTimeout(() => { terkunci.value = false; err.value = ''; }, 15 * 60_000);
+    }
     err.value = terkunci.value ? 'Kode salah 5 kali. Coba lagi 15 menit lagi.' : (e as Error).message;
     kode.value = '';
     await nextTick();

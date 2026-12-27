@@ -12,7 +12,7 @@ import { config } from '../config';
 import { createDb, type Db } from './client';
 import * as s from './schema';
 import {
-  IsianSalah, SUBJEK_ADMIN_PLATFORM, adminPlatformAktif, cariAtauBuatPengguna, emailPlatformBoleh, kirimEmail,
+  IsianSalah, PESAN_RANGKAP_ADMIN_PERUSAHAAN, SUBJEK_ADMIN_PLATFORM, adminPlatformAktif, emailAdminPerusahaan, cariAtauBuatPengguna, emailPlatformBoleh, kirimEmail,
   paragrafAdminPlatform, rapikan, salahEmail, terbitkanTautan,
 } from '../modules/platform/undangan';
 
@@ -40,6 +40,7 @@ export async function tambahAdminPlatform(db: Db, input: TambahAdminInput): Prom
   const galatEmail = salahEmail(email, `Masukkan email yang valid, contoh nama@${domain}.`);
   if (galatEmail) f.email = galatEmail;
   else if (!emailPlatformBoleh(email, domain)) f.email = `Admin platform hanya untuk tim HCC. Pakai email @${domain}.`;
+  else if (await emailAdminPerusahaan(db, email)) f.email = PESAN_RANGKAP_ADMIN_PERUSAHAAN;
   if (Object.keys(f).length) throw new IsianSalah(f, LABEL_ADMIN);
   const [ada] = await db.select().from(s.users).where(eq(s.users.email, email)).limit(1);
   if (ada && (await adminPlatformAktif(db, ada.id))) throw new IsianSalah({ email: `${ada.name} sudah menjadi admin platform.` }, LABEL_ADMIN, 'duplicate');

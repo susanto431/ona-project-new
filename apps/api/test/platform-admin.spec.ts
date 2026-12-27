@@ -11,7 +11,7 @@ import { auditLogs, companies, outbox, passwordResets, platformAdmins, rateLimit
 import { tambahAdminPlatform } from '../src/db/tambah-admin-platform';
 import { buatSlug, daftarPerusahaan, slugBentrok } from '../src/db/daftar-perusahaan';
 import type { Db } from '../src/db/client';
-import { PESAN_EMAIL_ADMIN_PLATFORM, PESAN_EMAIL_ASCII } from '../src/modules/platform/undangan';
+import { PESAN_EMAIL_ADMIN_PLATFORM, PESAN_EMAIL_ASCII, PESAN_RANGKAP_ADMIN_PERUSAHAAN } from '../src/modules/platform/undangan';
 import { config } from '../src/config';
 
 type Agent = ReturnType<typeof request.agent>;
@@ -397,6 +397,24 @@ describe('regresi penguji: aturan undangan admin', () => {
     expect(await t.db.select().from(userRoles).where(eq(userRoles.userId, me.id))).toHaveLength(0);
   });
 
+  it('MAJOR 1 (uji ulang): alias "+…" admin platform ditolak; admin perusahaan tidak bisa diundang jadi admin platform', async () => {
+    await resetRl();
+    // Bypass B: sub-alamat sampai ke kotak masuk yang sama
+    const alias = ADMIN_P.replace('@', '+klien@');
+    const g = await a.post(`/api/platform/perusahaan/${t.ids.nusaId}/ganti-admin`).send({ nama: 'Admin Alias', email: alias, cabutLama: false }).expect(400);
+    expect(g.body.fields.email).toBe(PESAN_EMAIL_ADMIN_PLATFORM);
+    const d = await a.post('/api/platform/perusahaan').send({ nama: 'PT Uji Alias', adminNama: 'Admin Alias', adminEmail: alias }).expect(400);
+    expect(d.body.fields.adminEmail).toBe(PESAN_EMAIL_ADMIN_PLATFORM);
+    // Bypass A: urutan terbalik — jadikan admin perusahaan dulu, lalu undang sebagai admin platform
+    await a.post(`/api/platform/perusahaan/${t.ids.nusaId}/ganti-admin`).send({ nama: 'Bimo Hcc', email: 'bimo@hcc.co.id', cabutLama: false }).expect(200);
+    const u = await a.post('/api/platform/admin').send({ nama: 'Bimo Hcc', email: 'bimo@hcc.co.id' }).expect(400);
+    expect(u.body.fields.email).toBe(PESAN_RANGKAP_ADMIN_PERUSAHAAN);
+    const u2 = await a.post('/api/platform/admin').send({ nama: 'Bimo Hcc', email: 'Bimo+lain@hcc.co.id' }).expect(400);
+    expect(u2.body.fields.email).toBe(PESAN_RANGKAP_ADMIN_PERUSAHAAN);
+    const [bimo] = await t.db.select().from(users).where(eq(users.email, 'bimo@hcc.co.id'));
+    expect(await t.db.select().from(platformAdmins).where(eq(platformAdmins.userId, bimo.id))).toHaveLength(0);
+  });
+
   it('MAJOR 2: ganti admin dua kali sebelum diterima → pencabutan admin asli pindah ke admin terbaru', async () => {
     await resetRl();
     const g1 = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/ganti-admin`).send({ nama: 'Agus Baru', email: 'agus@sinarcontoh.example', cabutLama: true }).expect(200);
@@ -447,7 +465,11 @@ describe('regresi penguji: aturan undangan admin', () => {
     await resetRl();
     const d = await a.post('/api/platform/perusahaan').send({ nama: 'PT Dua Peran', adminNama: 'Dua Peran', adminEmail: 'dua.peran@hcc.co.id' }).expect(201);
     await t.db.update(passwordResets).set({ createdAt: new Date(Date.now() - 60_000) });
+    // Rangkap admin perusahaan + admin platform kini ditolak; data lama yang terlanjur rangkap tetap harus aman.
+    await a.post('/api/platform/admin').send({ nama: 'Dua Peran', email: 'dua.peran@hcc.co.id' }).expect(400);
+    await t.db.update(userRoles).set({ deactivatedAt: new Date() }).where(eq(userRoles.companyId, d.body.id)); // sementara
     const u = await a.post('/api/platform/admin').send({ nama: 'Dua Peran', email: 'dua.peran@hcc.co.id' }).expect(201);
+    await t.db.update(userRoles).set({ deactivatedAt: null }).where(eq(userRoles.companyId, d.body.id));
     await a.post(`/api/platform/admin/${u.body.id}/batalkan`).expect(200);
     // Tautan terbaru (dipakai bersama) tetap berlaku untuk undangan admin perusahaan
     expect(await cek(u.body.tautan)).toBe(true);
