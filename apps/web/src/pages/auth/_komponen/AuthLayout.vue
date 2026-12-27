@@ -60,6 +60,16 @@ const tahun = new Date().getFullYear();
 .a-kode { font-variant-numeric: tabular-nums; font-size: 20px; line-height: 28px; letter-spacing: 8px; min-height: 48px; }
 .a-round { width: 56px; height: 56px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--status-good-bg); color: var(--status-good-text); }
 .a-round i { font-size: 24px; }
+/* Ilustrasi berhenti sejenak selama pengguna mengisi formulir, supaya tidak mengganggu. */
+.a-wrap:has(.a-main:focus-within) .a-deco * { animation-play-state: paused !important; }
+/* Tablet dan laptop berzoom: panel merek menyempit di samping formulir, tidak menumpuk di atasnya. */
+@media (min-width: 721px) and (max-width: 1079px) {
+  .a-wrap { flex-wrap: nowrap; }
+  .a-brand { flex: 0 0 40%; padding: 40px 32px; gap: 32px; }
+  .a-tagline { font-size: 24px; line-height: 32px; }
+  .a-deco { margin: 0 -16px; min-height: 200px; }
+  .a-main { flex: 1 1 0; }
+}
 @media (max-width: 720px) {
   .a-brand { padding: 24px; gap: 20px; }
   .a-tagline { font-size: 24px; line-height: 32px; }

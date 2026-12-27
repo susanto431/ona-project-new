@@ -313,7 +313,9 @@ html, body { font-family: var(--font-family); color: var(--text-black); backgrou
 .btn-secondary:hover { border-color: var(--action); background: var(--action-soft); }
 .btn-ghost { background: transparent; color: var(--action); }
 .btn-ghost:hover { background: var(--action-soft); }
-.btn-danger { background: var(--bg-error); color: var(--text-light); }
+/* Merah gelap supaya teks putih lolos kontras 4,5:1 (#D84747 hanya 4,09:1). */
+.btn-danger { background: var(--color-additional-red-1000); color: var(--text-light); }
+.btn-danger:hover { background: color-mix(in srgb, var(--color-additional-red-1000) 82%, #000); }
 .btn-disabled, .btn[disabled] { background: var(--bg-disabled); color: var(--text-black-secondary); cursor: not-allowed; border-color: transparent; }
 .btn-sm { min-height: 32px; padding: 4px 12px; font-size: 14px; line-height: 20px; }
 /* Layar sentuh/ponsel: target ketuk minimal 44px (UI UX Pro Max · touch targets). */
