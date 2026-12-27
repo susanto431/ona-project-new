@@ -7,7 +7,7 @@ import { notFound } from '../../common/errors';
 import { config } from '../../config';
 import { PemantauanService } from './pemantauan.service';
 import { JadwalService } from './jadwal.service';
-import { LINK_RE, phoneDigits } from './hitung';
+import { adaTautan, PESAN_TAUTAN, phoneDigits } from './hitung';
 
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => notFound('Data tidak ditemukan.') });
 
@@ -22,7 +22,7 @@ const OrangQuery = z.object({
 const Catatan = z
   .string()
   .max(300, 'Catatan paling banyak 300 karakter.')
-  .refine((v) => !LINK_RE.test(v), 'Catatan tidak boleh berisi tautan. Tautan pribadi sudah ditambahkan otomatis.');
+  .refine((v) => !adaTautan(v), PESAN_TAUTAN);
 
 const PengingatDto = z.object({
   sasaran: z.enum(['semua', 'divisi', 'terpilih'], { errorMap: () => ({ message: 'Pilih penerima.' }) }),

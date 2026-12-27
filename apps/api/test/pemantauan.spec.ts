@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { testApp, type TestApp } from './helpers';
+import { adaTautan } from '../src/modules/pemantauan/hitung';
 import { accessTokens, auditLogs, dispatches, employees, outbox, respondentAccounts, respondents, units, waves } from '../src/db/schema';
 
 const CRON = 'Bearer dev-cron';
@@ -73,6 +74,39 @@ describe('pemantauan C1–C3 (admin)', () => {
     const [mail] = await t.db.select().from(outbox).where(eq(outbox.to, 'tini.rahayu@sinarcontoh.example')).orderBy(sql`${outbox.createdAt} desc`).limit(1);
     const norm = (x: string) => x.replace(/^Halo [^,]+,/, 'Halo X,').replace(/https?:\/\/\S+/g, 'LINK');
     expect(norm(mail.text)).toBe(norm(r.body.email.teks));
+  });
+
+  it('deteksi tautan di catatan: bentuk samaran ditolak, kalimat Indonesia biasa lolos', async () => {
+    const tautan = [
+      'Isi ulang di 103.10.20.30/isi', 'Buka 10.0.0.1:8080', 'Form baru: ona-survei.dev/masuk', 'Login di sinar-hr.ai',
+      'Ketik sinar-isi.click/r', 'Buka s.id/ona-isi', 'Chat wa.me/6281234', 'WA.ME/62812', 'Buka ftp://contoh.com',
+      'HTTP://X', 'buka www.contoh.co.id', 'Masuk ke SINAR-HR.AI', 'Lihat Sinar-Hr.Ai/masuk', '(cek bit.ly/abc)',
+    ];
+    const biasa = [
+      'Terima kasih.Mohon segera diisi', 'Bonus 1.500 poin', 'Batas jam 09.00 WIB', 'Hadiah Rp10.000',
+      'Tanggal 1 s.d. 5 Mei', 'Anggaran Rp1.500.000.000', 'Pukul 13.30-15.00', 'a.n. Bu Rina, u.p. HR', 'No. HP 0812-3456-4417',
+    ];
+    for (const c of tautan) expect(`${c} → ${adaTautan(c)}`).toBe(`${c} → true`);
+    for (const c of biasa) expect(`${c} → ${adaTautan(c)}`).toBe(`${c} → false`);
+    for (const c of tautan) {
+      const r = await rina.get(`/api/admin/pemantauan/pratinjau-pesan?catatan=${encodeURIComponent(c)}`);
+      expect(`${c} → ${r.status}`).toBe(`${c} → 400`);
+    }
+    for (const c of biasa) {
+      const r = await rina.get(`/api/admin/pemantauan/pratinjau-pesan?catatan=${encodeURIComponent(c)}`);
+      expect(`${c} → ${r.status}`).toBe(`${c} → 200`);
+      expect(r.body.email.teks).toContain(`Catatan dari admin: ${c}`);
+    }
+    const before = (await t.db.select().from(dispatches)).length;
+    for (const c of ['Login di sinar-hr.ai', 'Isi ulang di 103.10.20.30/isi', 'Chat wa.me/6281234']) {
+      const r = await rina.post('/api/admin/pemantauan/pengingat').send({ sasaran: 'semua', catatan: c });
+      expect(`${c} → ${r.status}`).toBe(`${c} → 400`);
+    }
+    expect((await t.db.select().from(dispatches)).length).toBe(before);
+    const tini = await rid(t, 'SC-0603');
+    await rina.post('/api/admin/pemantauan/pengingat')
+      .send({ sasaran: 'terpilih', respondentIds: [tini], catatan: 'Terima kasih.Mohon diisi s.d. jam 09.00, ada hadiah Rp10.000' })
+      .expect(200);
   });
 
   it('daftar orang: 50 per halaman, tanpa declined, tanpa data jawaban', async () => {

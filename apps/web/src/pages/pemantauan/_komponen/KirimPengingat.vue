@@ -7,7 +7,8 @@ import DaftarAntreanWa from './DaftarAntreanWa.vue';
 import { ApiError, get, post, put } from '@/lib/api';
 import { useToast } from '@/stores/toast';
 import {
-  LINK_RE,
+  adaTautan,
+  PESAN_TAUTAN,
   gabungNama,
   hariTglPendek,
   jam,
@@ -126,7 +127,7 @@ const akunTeks = computed(() => {
   return `${xs.slice(0, 2).join(', ')}, dan ${xs.length - 2} orang lainnya. Berikan pesan dan tautan masuk langsung kepada mereka.`;
 });
 
-const catatanTautan = computed(() => LINK_RE.test(catatan.value));
+const catatanTautan = computed(() => adaTautan(catatan.value));
 // Pratinjau = teks yang benar-benar terkirim (dari server, tautan disamarkan). Diperbarui saat catatan diubah.
 type Pratinjau = { email: { subjek: string; teks: string }; whatsapp: { teks: string } };
 const pratinjau = ref<Pratinjau | null>(null);
@@ -161,7 +162,7 @@ async function kirim() {
   fields.value = {};
   pesanError.value = '';
   if (catatanTautan.value) {
-    fields.value = { catatan: 'Catatan tidak boleh berisi tautan. Tautan pribadi sudah ditambahkan otomatis.' };
+    fields.value = { catatan: PESAN_TAUTAN };
     pesanError.value = 'Ada 1 hal yang perlu diperbaiki';
     return;
   }
@@ -415,7 +416,7 @@ const jamLabel = (j: string) => `${j.replace(':', '.')} WIB`;
             aria-describedby="bantu-catatan"
             @input="fields.catatan && !catatanTautan && (fields = {}, pesanError = '')"
           ></textarea>
-          <p v-if="fields.catatan || catatanTautan" class="error-text">{{ fields.catatan || 'Catatan tidak boleh berisi tautan. Tautan pribadi sudah ditambahkan otomatis.' }}</p>
+          <p v-if="fields.catatan || catatanTautan" class="error-text">{{ fields.catatan || PESAN_TAUTAN }}</p>
           <p id="bantu-catatan" class="help tnum">{{ catatan.length }}/300 karakter · teks biasa, tanpa tautan. Muncul sebelum tautan pribadi.</p>
         </div>
       </section>
