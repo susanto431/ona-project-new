@@ -255,6 +255,26 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(back.body.status).toBe('not_started');
   });
 
+  it('menolak dengan alasan (opsional, maks 300 karakter) tersimpan di catatan persetujuan', async () => {
+    // Pegawai mana pun yang belum mulai dan tidak dipakai tes lain
+    const dipakai = new Set(['SC-0105', 'SC-0217', 'SC-0218', 'SC-0219', 'SC-0220', 'SC-0231', 'SC-0242', 'SC-0305', 'SC-0306', 'SC-0307', 'SC-0318', 'SC-0511', 'SC-0603']);
+    const calon = await t.db
+      .select({ code: employees.code })
+      .from(respondents)
+      .innerJoin(employees, eq(employees.id, respondents.employeeId))
+      .where(and(eq(respondents.status, 'not_started'), eq(respondents.channel, 'email')));
+    const code = calon.map((x) => x.code).find((c) => !dipakai.has(c))!;
+    const { a, respondentId } = await openAs(code);
+    await a.post('/api/r/persetujuan').send({ agree: false, alasan: 'x'.repeat(301) }).expect(400);
+    await a.post('/api/r/persetujuan').send({ agree: false, alasan: '  Baru bekerja 1 minggu  ' }).expect(200);
+    const [c] = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
+    expect(c.declineReason).toBe('Baru bekerja 1 minggu');
+    // Setuju tidak pernah menyimpan alasan
+    await a.post('/api/r/persetujuan').send({ agree: true, researchOptIn: false }).expect(200);
+    const rows = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
+    expect(rows.filter((x) => x.agreed).every((x) => x.declineReason === null)).toBe(true);
+  });
+
   it('tarik persetujuan menghapus jawaban, status declined', async () => {
     const { a, respondentId } = await agreeAs('SC-0318');
     await a.put('/api/r/jawaban/KOL-1').send({ mode: 'picks', employeeIds: [emp('SC-0218')] }).expect(200);

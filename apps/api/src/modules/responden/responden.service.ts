@@ -449,7 +449,7 @@ export class RespondenService {
 
   // ---------------------------------------------------------------- 5. persetujuan
 
-  async consent(ctx: RespondentCtx, dto: { agree: boolean; researchOptIn?: boolean }, req: Request) {
+  async consent(ctx: RespondentCtx, dto: { agree: boolean; researchOptIn?: boolean; alasan?: string }, req: Request) {
     const r = await this.respondent(ctx);
     this.assertRunning(await this.waves.byId(ctx.companyId, r.waveId));
     await this.db.insert(consents).values({
@@ -459,6 +459,7 @@ export class RespondenService {
       textHash: sha256(CONSENT_TEXT.join('\n')),
       agreed: dto.agree,
       researchOptIn: dto.agree ? !!dto.researchOptIn : false,
+      declineReason: dto.agree ? null : (dto.alasan ?? null),
       ip: req.ip ?? null,
       userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
     });

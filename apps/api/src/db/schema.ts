@@ -258,6 +258,8 @@ export const consents = pgTable(
     textHash: text('text_hash').notNull(),
     agreed: boolean('agreed').notNull(),
     researchOptIn: boolean('research_opt_in').notNull().default(false),
+    /** Alasan tidak ikut (opsional, teks bebas). Hanya untuk tim analis/HR manager; tidak pernah ditampilkan ke admin atau kepala unit. */
+    declineReason: text('decline_reason'),
     withdrawnAt: ts('withdrawn_at'),
     ip: text('ip'),
     userAgent: text('user_agent'),

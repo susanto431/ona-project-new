@@ -16,6 +16,7 @@ const c2 = ref(false);
 const c3 = ref(false);
 const coba = ref(false);
 const tolakOpen = ref(false);
+const alasan = ref('');
 const busy = ref(false);
 const err = ref('');
 const dok = ref<'privasi' | 'syarat' | null>(null);
@@ -30,7 +31,7 @@ async function kirim(agree: boolean) {
   busy.value = true;
   err.value = '';
   try {
-    const s = await post<Saya>('/r/persetujuan', agree ? { agree: true, researchOptIn: c3.value } : { agree: false });
+    const s = await post<Saya>('/r/persetujuan', agree ? { agree: true, researchOptIn: c3.value } : { agree: false, alasan: alasan.value.trim() || undefined });
     tolakOpen.value = false;
     emit('done', s);
   } catch (e) {
@@ -152,6 +153,19 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
       Admin tidak melihat nama Anda, dan Anda tidak menerima pengingat lagi. Anda bisa berubah pikiran lewat tautan yang sama
       {{ props.saya.wave.endsAt ? `sampai ${tanggalPanjang(props.saya.wave.endsAt).replace(/^[^,]+, /, '')}` : 'selama pengisian dibuka' }}.
     </p>
+    <div class="flex flex-col gap-1">
+      <label class="label" for="b2-alasan">Alasan tidak ikut (boleh dikosongkan)</label>
+      <textarea
+        id="b2-alasan"
+        v-model="alasan"
+        class="field"
+        rows="3"
+        maxlength="300"
+        placeholder="Contoh: baru bekerja 1 minggu"
+        aria-describedby="b2-alasan-ket"
+      ></textarea>
+      <p id="b2-alasan-ket" class="b3 muted r-p0">Hanya dibaca tim analis untuk memahami hasil survei. Admin dan atasan tidak melihatnya.</p>
+    </div>
     <div class="flex flex-col gap-2">
       <button type="button" class="btn btn-primary r-big" @click="kirim(false)">{{ busy ? 'Menyimpan…' : 'Ya, saya tidak ikut' }}</button>
       <button type="button" class="btn btn-secondary r-big" @click="tolakOpen = false">Kembali</button>

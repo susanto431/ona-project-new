@@ -27,7 +27,10 @@ const PasswordDto = z.object({
 });
 const ConsentDto = z.union([
   z.object({ agree: z.literal(true), researchOptIn: z.boolean().default(false) }),
-  z.object({ agree: z.literal(false) }),
+  z.object({
+    agree: z.literal(false),
+    alasan: z.string().trim().max(300, 'Maksimal 300 karakter.').optional().transform((v) => (v ? v : undefined)),
+  }),
 ]);
 const AnswerDto = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('none') }),
