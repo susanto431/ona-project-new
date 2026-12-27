@@ -11,6 +11,7 @@ import type { UserCtx } from '../../common/auth/context';
 import { forbidden, notFound, tooMany } from '../../common/errors';
 import { daysBetween, wibAt, wibDate } from '../../common/time';
 import { config } from '../../config';
+import { InvitationService } from '../persiapan/invitation.service';
 import { isWeekend, nextReminder, pct0, perlu, reminderDue } from './hitung';
 
 const fmtTutup = (d: Date | null) =>
@@ -28,6 +29,7 @@ export class JadwalService {
     private readonly access: AccessService,
     private readonly audit: AuditService,
     private readonly mail: MailService,
+    private readonly invitations: InvitationService,
   ) {}
 
   // ---------------------------------------------------------------- cron
@@ -57,31 +59,13 @@ export class JadwalService {
         hasil.push(r);
         continue;
       }
-      // 1) Undangan yang jatuh tempo: responden tanpa dispatch 'invitation' (akun tidak punya dispatch → dilewati).
-      const due = await this.db
-        .select({ id: respondents.id, channel: respondents.channel })
-        .from(respondents)
-        .where(
-          and(
-            eq(respondents.waveId, w.id),
-            eq(respondents.companyId, w.companyId),
-            sql`${respondents.status} <> 'declined'`,
-            sql`${respondents.channel} <> 'account'`,
-            notExists(
-              this.db
-                .select({ x: sql`1` })
-                .from(dispatches)
-                .where(and(eq(dispatches.respondentId, respondents.id), eq(dispatches.kind, 'invitation'))),
-            ),
-          ),
-        );
-      for (const p of due) {
-        try {
-          await this.notify.send(p.id, 'invitation', null);
-          r.undangan++;
-        } catch {
-          /* lanjutkan ke orang berikutnya */
-        }
+      // 1) Undangan yang jatuh tempo: lewat pengirim bersama (berkunci, sama dengan pemicu saat halaman dibuka),
+      //    sehingga cron dan pemicu malas tidak pernah mengirim undangan ganda.
+      try {
+        const sent = await this.invitations.sendDueInvitations(w.id);
+        r.undangan = sent.email + sent.whatsapp;
+      } catch {
+        /* lanjutkan ke pengingat */
       }
       // 2) Pengingat harian
       if (opts.paksa || reminderDue(w, now)) {

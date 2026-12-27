@@ -332,7 +332,7 @@ const grafikAria = computed(() => {
       <h1 class="h1">Pemantauan pengumpulan</h1>
       <div class="card flex flex-col gap-2">
         <span class="b2s">Pengumpulan belum dimulai</span>
-        <span v-if="g?.mulai" class="b2 tnum">Undangan terkirim {{ tglPanjang(g.mulai) }} pukul {{ jam(g.mulai) }} WIB ke {{ rk.angka.diundang }} orang. Kelengkapan tampil di sini setelah itu.</span>
+        <span v-if="g?.mulai" class="b2 tnum">Undangan akan terkirim otomatis saat survei dibuka, {{ tglPanjang(g.mulai) }} pukul {{ jam(g.mulai) }} WIB, ke {{ rk.angka.diundang }} orang. Kelengkapan tampil di sini setelah itu.</span>
         <span v-else class="b2">Jadwal pengumpulan belum disimpan. Kelengkapan tampil di sini setelah pengumpulan dimulai.</span>
         <RouterLink v-if="isAdmin" class="btn btn-secondary btn-sm self-start" to="/admin/jadwal">Periksa jadwal &amp; akses</RouterLink>
       </div>
