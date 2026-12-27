@@ -168,6 +168,13 @@ export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: bool
   const endDay = addDays(today, 7);
   const prepDay = addDays(today, -13);
   const lockDay = addDays(today, -14);
+  // Pengingat hanya Senin–Jumat: "pengingat terakhir" jatuh pada hari kerja terakhir (hari ini bila hari kerja).
+  const isWorkday = (d: string) => ![0, 6].includes(new Date(`${d}T00:00:00Z`).getUTCDay());
+  let remindDay = today;
+  while (!isWorkday(remindDay)) remindDay = addDays(remindDay, -1);
+  // Empat hari kerja sebelum remindDay (setelah hari mulai) untuk riwayat pengingat Dedi.
+  const earlierWorkdays: string[] = [];
+  for (let d = addDays(remindDay, -1); earlierWorkdays.length < 4 && d > startDay; d = addDays(d, -1)) if (isWorkday(d)) earlierWorkdays.unshift(d);
 
   // ---------- Perusahaan ----------
   const [sinar] = await db.insert(s.companies).values({ name: 'PT Sinar Contoh', slug: 'sinar-contoh', unitHeadTitle: 'Kepala divisi' }).returning();
@@ -246,7 +253,7 @@ export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: bool
       companyId: sinar.id, name: 'Survei jaringan kerja 2027', status: 'running',
       startsAt: wibAt(startDay, '08:00'), endsAt: wibAt(endDay, '17:00'),
       scheduleSavedAt: wibAt(prepDay, '14:00'), scheduledBy: rina.id, scheduledAt: wibAt(prepDay, '15:10'),
-      lastReminderRunAt: wibAt(today, '09:00'),
+      lastReminderRunAt: wibAt(remindDay, '09:00'),
     })
     .returning();
   const consentHash = sha256(CONSENT_TEXT.join('\n'));
@@ -329,19 +336,18 @@ export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: bool
       mode: p.channel === 'email' ? 'auto' : 'manual', status: p.channel === 'email' ? 'sent' : 'marked_sent',
       actorUserId: p.channel === 'email' ? null : rina.id, createdAt: wibAt(startDay, '08:00'), sentAt: wibAt(startDay, p.channel === 'email' ? '08:00' : '08:40'),
     });
-    // Pengingat terakhir hari ini 09.00 untuk yang belum selesai
+    // Pengingat terakhir (hari kerja terakhir) 09.00 untuk yang belum selesai
     if (p.status !== 'complete') {
       if (p.channel === 'email') {
-        await db.insert(s.dispatches).values({ companyId: sinar.id, waveId: wave.id, respondentId: r.id, kind: 'reminder', channel: 'email', mode: 'auto', status: 'sent', createdAt: wibAt(today, '09:00'), sentAt: wibAt(today, '09:00') });
+        await db.insert(s.dispatches).values({ companyId: sinar.id, waveId: wave.id, respondentId: r.id, kind: 'reminder', channel: 'email', mode: 'auto', status: 'sent', createdAt: wibAt(remindDay, '09:00'), sentAt: wibAt(remindDay, '09:00') });
       } else if (p.channel === 'whatsapp') {
         const marked = !['SC-0219', 'SC-0231'].includes(p.code);
-        await db.insert(s.dispatches).values({ companyId: sinar.id, waveId: wave.id, respondentId: r.id, kind: 'reminder', channel: 'whatsapp', mode: 'manual', status: marked ? 'marked_sent' : 'queued', actorUserId: marked ? rina.id : null, createdAt: wibAt(today, '09:00'), sentAt: marked ? wibAt(today, `09:${String(5 + ri(40)).padStart(2, '0')}`) : null });
+        await db.insert(s.dispatches).values({ companyId: sinar.id, waveId: wave.id, respondentId: r.id, kind: 'reminder', channel: 'whatsapp', mode: 'manual', status: marked ? 'marked_sent' : 'queued', actorUserId: marked ? rina.id : null, createdAt: wibAt(remindDay, '09:00'), sentAt: marked ? wibAt(remindDay, `09:${String(5 + ri(40)).padStart(2, '0')}`) : null });
       }
     }
     if (p.code === 'SC-0217') {
       // Dedi: undangan + 4 pengingat sebelumnya + pengingat hari ini = 6 kali ditandai terkirim, tautan belum pernah dibuka
-      for (let i = 1; i <= 4; i++) {
-        const day = addDays(startDay, i + (i > 3 ? 2 : 0));
+      for (const day of earlierWorkdays) {
         await db.insert(s.dispatches).values({ companyId: sinar.id, waveId: wave.id, respondentId: r.id, kind: 'reminder', channel: 'whatsapp', mode: 'manual', status: 'marked_sent', actorUserId: rina.id, createdAt: wibAt(day, '09:00'), sentAt: wibAt(day, '09:20') });
       }
     }

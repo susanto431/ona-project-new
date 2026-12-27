@@ -100,7 +100,13 @@ export class AuthService {
     const active = ctx.companyId ? ch.find((c) => c.companyId === ctx.companyId && c.role === ctx.role) ?? null : null;
     return {
       user: { id: u.id, name: u.name, email: u.email },
-      mfa: { required: mfaRequired, enabled: !!u.totpEnabledAt, passed: ctx.mfaPassed },
+      mfa: {
+        required: mfaRequired,
+        enabled: !!u.totpEnabledAt,
+        passed: ctx.mfaPassed,
+        // Alat uji lokal saja (tidak pernah di produksi): kode 6 angka saat ini untuk masuk ulang.
+        devCode: config.devTools && next === 'mfa' && u.totpSecret ? authenticator.generate(u.totpSecret) : undefined,
+      },
       termsAccepted: !!u.termsAcceptedAt,
       termsVersion: TERMS_VERSION,
       active,
