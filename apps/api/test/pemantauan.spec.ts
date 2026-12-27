@@ -313,6 +313,10 @@ describe('pemantauan C1–C3 (admin)', () => {
       { companyId: t.ids.sinarId, waveId: w.id, category: 'cuti_panjang', reason: null },
       { companyId: t.ids.sinarId, waveId: w.id, category: 'lainnya', reason: 'Pindah tugas' },
     ]);
+    // Sudah 5 orang tetapi pengumpulan masih berjalan → tetap ditahan sampai ditutup
+    const berjalan = (await a.get('/api/admin/pemantauan/ringkasan').expect(200)).body.alasanTidakIkut;
+    expect(berjalan).toMatchObject({ ditahan: true, sebab: 'berjalan', perKategori: null, isian: [] });
+    await t.db.update(waves).set({ status: 'closed' }).where(eq(waves.id, w.id));
     const r2 = await a.get('/api/admin/pemantauan/ringkasan').expect(200);
     expect(r2.body.alasanTidakIkut.ditahan).toBe(false);
     expect(r2.body.alasanTidakIkut.total).toBeGreaterThanOrEqual(3);
@@ -322,6 +326,7 @@ describe('pemantauan C1–C3 (admin)', () => {
     expect(JSON.stringify(r2.body.alasanTidakIkut)).not.toMatch(/respondent|employee|nama|createdAt/);
     const adm = await t.login('rina@sinarcontoh.example');
     expect((await adm.get('/api/admin/pemantauan/ringkasan').expect(200)).body.alasanTidakIkut).toBeNull();
+    await t.db.update(waves).set({ status: 'running' }).where(eq(waves.id, w.id));
   });
 });
 
