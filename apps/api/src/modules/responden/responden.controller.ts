@@ -1,10 +1,11 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { CurrentCtx, Public, RespondentOnly } from '../../common/auth/decorators';
 import type { RespondentCtx } from '../../common/auth/context';
 import { ZodPipe } from '../../common/zod.pipe';
 import { RespondenService } from './responden.service';
+import { PerubahanAksesService } from '../../common/perubahan-akses.service';
 
 const TokenDto = z.object({ token: z.string().trim().min(10, 'Tautan tidak lengkap.').max(200) });
 const RequestLinkDto = TokenDto.extend({ alasan: z.enum(['baru', 'bukan_saya']).default('baru') });
@@ -71,9 +72,34 @@ const SearchDto = z.object({
 const FilterDto = SearchDto.omit({ q: true, preset: true, mulai: true });
 
 /** Pembangun B: tautan pribadi, persetujuan, isi jaringan, kirim (B1–B5). Semua di bawah /api/r. */
+const KeputusanDto = z.object({ setuju: z.boolean({ errorMap: () => ({ message: 'Pilih setuju atau tidak setuju.' }) }) });
+const AksesToken = z.string().regex(/^[A-Za-z0-9_-]{20,200}$/);
+
+/** US-64: halaman persetujuan akses dari tautan email (tanpa masuk). */
+@Controller('akses')
+export class AksesController {
+  constructor(private readonly akses: PerubahanAksesService) {}
+
+  @Public()
+  @Get(':token')
+  lihat(@Param('token', new ZodPipe(AksesToken)) token: string) {
+    return this.akses.lihatToken(token);
+  }
+
+  @Public()
+  @Post(':token')
+  @HttpCode(200)
+  putuskan(@Param('token', new ZodPipe(AksesToken)) token: string, @Body(new ZodPipe(KeputusanDto)) b: z.infer<typeof KeputusanDto>) {
+    return this.akses.putuskanToken(token, b.setuju);
+  }
+}
+
 @Controller('r')
 export class RespondenController {
-  constructor(private readonly svc: RespondenService) {}
+  constructor(
+    private readonly svc: RespondenService,
+    private readonly akses: PerubahanAksesService,
+  ) {}
 
   @Public()
   @Post('buka')
@@ -130,6 +156,14 @@ export class RespondenController {
   @HttpCode(200)
   consent(@CurrentCtx() ctx: RespondentCtx, @Body(new ZodPipe(ConsentDto)) dto: z.infer<typeof ConsentDto>, @Req() req: Request) {
     return this.svc.consent(ctx, dto, req);
+  }
+
+  /** US-64: keputusan atas permintaan akses dari halaman "Data saya". */
+  @RespondentOnly()
+  @Post('akses/:id')
+  @HttpCode(200)
+  putuskanAkses(@CurrentCtx() ctx: RespondentCtx, @Param('id', new ParseUUIDPipe()) id: string, @Body(new ZodPipe(KeputusanDto)) b: z.infer<typeof KeputusanDto>) {
+    return this.akses.putuskanPeserta(ctx.respondentId, ctx.companyId, id, b.setuju);
   }
 
   @RespondentOnly()

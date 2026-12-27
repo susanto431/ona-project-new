@@ -100,6 +100,7 @@ const InviteSchema = z.object({
   isPartner: z.boolean().optional(),
   expiresAt: z.string().regex(dateRe, 'Isi tanggal akses berakhir.').nullable().optional(),
   confirmDual: z.boolean().optional(),
+  alasan: z.string().max(300, 'Alasan paling banyak 300 karakter.').nullable().optional(),
 });
 const PageSchema = z.object({ page: z.coerce.number().int().min(1).max(100000).default(1) });
 

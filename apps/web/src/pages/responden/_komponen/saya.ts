@@ -34,6 +34,8 @@ export type Saya = {
   channel: 'email' | 'whatsapp' | 'account';
   hasEmail: boolean;
   account: { mustChangePassword: boolean } | null;
+  /** US-64: peran yang ditambahkan sesudah Anda mengisi dan meminta persetujuan. */
+  permintaanAkses: { id: string; peran: string; alasan: string; keputusan: 'setuju' | 'tolak' | null; diajukan: string }[];
 };
 
 const saya = ref<Saya | null>(null);

@@ -10,6 +10,7 @@ import { badRequest, conflict, notFound } from '../../common/errors';
 import { newToken, sha256 } from '../../common/crypto';
 import { config } from '../../config';
 import { PegawaiService } from './pegawai.service';
+import { PerubahanAksesService } from '../../common/perubahan-akses.service';
 
 const ROLE_LABEL: Record<string, string> = {
   company_admin: 'Admin perusahaan',
@@ -28,6 +29,8 @@ export type InviteInput = {
   isPartner?: boolean;
   expiresAt?: string | null;
   confirmDual?: boolean;
+  /** US-64: wajib bila HR manager ditambahkan sesudah survei dibuka. */
+  alasan?: string | null;
 };
 
 @Injectable()
@@ -38,6 +41,7 @@ export class PenggunaService {
     private readonly mail: MailService,
     private readonly waves: WaveService,
     private readonly pegawai: PegawaiService,
+    private readonly akses: PerubahanAksesService,
   ) {}
 
   private activeCond(now = new Date()) {
@@ -85,10 +89,17 @@ export class PenggunaService {
       .from(units)
       .where(and(eq(units.companyId, companyId), eq(units.kind, 'division')))
       .orderBy(units.name);
-    return { companyName: company.name, unitHeadTitle: company.unitHeadTitle, items, headsWithoutAccount: pending, hr: { used: hrActive, max: HR_MAX }, divisions };
+    const wave = await this.waves.current(companyId).catch(() => null);
+    const ringkas = await this.akses.ringkasPeran(items.filter((i) => i.role === 'hr_manager').map((i) => i.roleId));
+    const withAkses = items.map((i) => ({ ...i, persetujuanPeserta: ringkas.get(i.roleId) ?? null }));
+    return {
+      companyName: company.name, unitHeadTitle: company.unitHeadTitle, items: withAkses, headsWithoutAccount: pending, hr: { used: hrActive, max: HR_MAX }, divisions,
+      // US-64: menambah HR manager sekarang memerlukan alasan + persetujuan peserta
+      hrPerluPersetujuan: await this.akses.perluPersetujuan(companyId, 'hr_manager', wave),
+    };
   }
 
-  private async sendInvite(ctx: UserCtx, user: typeof users.$inferSelect, role: Role, unitName: string | null) {
+  private async sendInvite(ctx: UserCtx, user: typeof users.$inferSelect, role: Role, unitName: string | null, aksesTerbatas = false) {
     const company = await this.waves.company(ctx.companyId!);
     const label = role === 'unit_head' ? `${company.unitHeadTitle}${unitName ? ` ${unitName}` : ''}` : ROLE_LABEL[role];
     let link: string;
@@ -108,6 +119,9 @@ export class PenggunaService {
       `${ctx.userName} mengundang Anda ke ONA (analisis jaringan organisasi) ${company.name} sebagai ${label}.`,
       `${how}\n${link}`,
       role === 'analyst' || role === 'hr_manager' ? 'Peran ini membuka jawaban bernama, jadi saat masuk dari perangkat baru Anda diminta memasukkan kode 6 angka yang kami kirim ke email ini.' : '',
+      aksesTerbatas
+        ? 'Catatan: survei sudah berjalan saat peran Anda ditambahkan. Peserta yang sudah mengisi diminta persetujuan lebih dulu. Data peserta yang belum atau tidak menyetujui tidak terlihat oleh Anda, jadi sebagian data akan tersembunyi.'
+        : '',
       'Bila Anda tidak mengenal undangan ini, abaikan email ini.',
     ]
       .filter(Boolean)
@@ -175,6 +189,10 @@ export class PenggunaService {
         .limit(1);
       if (h && !input.confirmDual) throw conflict('dual_role', 'Kepala unit ini akan bisa melihat jawaban bernama. Lanjutkan?', { name: input.name, unit: h.unit });
     }
+    // US-64: dihitung SEBELUM peran baru disimpan.
+    const wave = input.role === 'hr_manager' ? await this.waves.current(companyId).catch(() => null) : null;
+    const perluPersetujuan = !!wave && (await this.akses.perluPersetujuan(companyId, 'hr_manager', wave));
+    const alasan = perluPersetujuan ? PerubahanAksesService.validasiAlasan(input.alasan) : null;
     if (input.role === 'hr_manager') {
       const hr = await this.db.select({ id: userRoles.id }).from(userRoles).where(and(eq(userRoles.companyId, companyId), eq(userRoles.role, 'hr_manager'), this.activeCond()));
       if (hr.length >= HR_MAX) throw conflict('hr_limit', 'HR manager sudah 2 orang (maksimal). Nonaktifkan salah satu dulu.');
@@ -197,13 +215,14 @@ export class PenggunaService {
         .returning({ id: userRoles.id });
       roleId = r.id;
     }
-    await this.sendInvite(ctx, user, input.role, unitName);
+    await this.sendInvite(ctx, user, input.role, unitName, perluPersetujuan);
     await this.db.update(userRoles).set({ invitedAt: new Date() }).where(eq(userRoles.id, roleId));
+    const permintaan = perluPersetujuan ? await this.akses.ajukan(ctx, { wave: wave!, role: 'hr_manager', userRoleId: roleId, reason: alasan! }) : null;
     await this.audit.log(ctx, 'undang_pengguna', {
       type: 'user_role', id: roleId,
       new: { email, peran: ROLE_LABEL[input.role], unit: unitName, mitra: input.isPartner ? 'ya' : undefined, berakhir: input.expiresAt ?? undefined, peranGanda: input.confirmDual ? 'dikonfirmasi' : undefined },
     });
-    return { roleId };
+    return { roleId, permintaanAkses: permintaan };
   }
 
   private async roleOf(ctx: UserCtx, roleId: string) {

@@ -41,6 +41,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/unit', component: () => import('@/pages/unit/BerandaUnit.vue'), meta: { area: 'user', roles: ['unit_head'], title: 'Beranda unit' } },
 
   // Responden (B1–B5)
+  { path: '/akses/:token', component: () => import('@/pages/akses/Akses.vue'), meta: { area: 'public', title: 'Permintaan persetujuan' } },
   { path: '/r/:token', component: () => import('@/pages/responden/Tautan.vue'), meta: { area: 'respondent', title: 'Survei jaringan kerja' } },
   { path: '/isi/masuk', component: () => import('@/pages/responden/MasukAkun.vue'), meta: { area: 'respondent', title: 'Masuk dengan akun' } },
   { path: '/isi/data-saya', component: () => import('@/pages/responden/DataSaya.vue'), meta: { area: 'respondent', title: 'Data saya' } },

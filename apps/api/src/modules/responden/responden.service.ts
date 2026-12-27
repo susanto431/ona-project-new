@@ -1,3 +1,4 @@
+import { PerubahanAksesService } from '../../common/perubahan-akses.service';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, inArray, isNull, ne, or, gt } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
@@ -85,6 +86,7 @@ export class RespondenService {
     private readonly audit: AuditService,
     private readonly mail: MailService,
     private readonly rl: RateLimitService,
+    private readonly akses: PerubahanAksesService,
   ) {}
 
   // ---------------------------------------------------------------- bantu
@@ -416,7 +418,10 @@ export class RespondenService {
     const [emp] = await this.db.select({ email: employees.email }).from(employees).where(eq(employees.id, r.employeeId)).limit(1);
     const consent = await this.latestConsent(r.id);
     const ans = await this.db.select().from(answerItems).where(eq(answerItems.respondentId, r.id));
-    const viewers = namedDataViewers(await this.hasHrManager(ctx.companyId));
+    const permintaanAkses = await this.akses.untukPeserta(r.id);
+    // US-64: peran yang ditambahkan sesudah peserta mengisi hanya melihat data bila peserta menyetujui.
+    const ditolak = new Set(permintaanAkses.filter((p) => p.keputusan !== 'setuju').map((p) => p.peran));
+    const viewers = namedDataViewers(await this.hasHrManager(ctx.companyId)).filter((v) => !ditolak.has(v));
     const ps = await this.db.select({ itemCode: picks.itemCode }).from(picks).where(eq(picks.respondentId, r.id));
     const [acc] = await this.db.select().from(respondentAccounts).where(eq(respondentAccounts.respondentId, r.id)).limit(1);
     const name = e?.name ?? '';
@@ -459,6 +464,7 @@ export class RespondenService {
       reissued: r.accessReissuedAt != null,
       privacy: privacySentence(viewers),
       viewers,
+      permintaanAkses,
       admin: await this.adminContact(ctx.companyId),
       partnerAnalysts: partners.map((p) => p.name),
       channel: r.channel,

@@ -514,3 +514,41 @@ export const passwordResets = pgTable('password_resets', {
   usedAt: ts('used_at'),
   createdAt: createdAt(),
 });
+
+/**
+ * US-64: perubahan akses data bernama sesudah survei dimulai (MVP: peran HR manager ditambahkan
+ * saat sebelumnya belum ada). Peserta yang sudah membaca pemberitahuan diminta persetujuan.
+ */
+export const accessRequests = pgTable(
+  'access_requests',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id),
+    waveId: uuid('wave_id').notNull().references(() => waves.id),
+    /** Peran yang ditambahkan, mis. 'hr_manager'. */
+    role: roleEnum('role').notNull(),
+    userRoleId: uuid('user_role_id').references(() => userRoles.id),
+    /** Alasan dari admin; dikirim apa adanya ke peserta. */
+    reason: text('reason').notNull(),
+    createdBy: uuid('created_by').references(() => users.id),
+    createdAt: createdAt(),
+  },
+  (t) => [index('access_requests_wave_idx').on(t.waveId)],
+);
+
+/** Keputusan tiap peserta. decision null = belum menjawab (dihitung tidak setuju). */
+export const accessApprovals = pgTable(
+  'access_approvals',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id),
+    requestId: uuid('request_id').notNull().references(() => accessRequests.id),
+    respondentId: uuid('respondent_id').notNull().references(() => respondents.id),
+    tokenHash: text('token_hash').notNull().unique(),
+    /** 'setuju' | 'tolak' | null */
+    decision: text('decision'),
+    decidedAt: ts('decided_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('access_approvals_req_resp_uq').on(t.requestId, t.respondentId), index('access_approvals_resp_idx').on(t.respondentId)],
+);

@@ -339,7 +339,12 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     expect(mail.text).toMatch(/atur-ulang-sandi\?t=[^&\s]+&undangan=1/);
     const dual = await sari.post('/api/admin/pengguna/undang').send({ email: 'bambang.hidayat@contohnusantara.example', name: 'Bambang Hidayat', role: 'hr_manager' }).expect(409);
     expect(dual.body.code).toBe('dual_role');
-    await sari.post('/api/admin/pengguna/undang').send({ email: 'bambang.hidayat@contohnusantara.example', name: 'Bambang Hidayat', role: 'hr_manager', confirmDual: true }).expect(200);
+    // Survei Nusa sudah berjalan tanpa HR manager → alasan untuk peserta wajib (US-64)
+    const bambang = { email: 'bambang.hidayat@contohnusantara.example', name: 'Bambang Hidayat', role: 'hr_manager', confirmDual: true };
+    const tanpaAlasan = await sari.post('/api/admin/pengguna/undang').send(bambang).expect(400);
+    expect(tanpaAlasan.body.fields.alasan).toBeTruthy();
+    const hr = await sari.post('/api/admin/pengguna/undang').send({ ...bambang, alasan: 'Membaca peta jaringan untuk program mentoring.' }).expect(200);
+    expect(hr.body.permintaanAkses).toMatchObject({ peserta: expect.any(Number) });
     await sari.post(`/api/admin/pengguna/${ok.body.roleId}/kirim-ulang`).expect(200);
     await sari.post(`/api/admin/pengguna/${ok.body.roleId}/nonaktifkan`).expect(200);
     const list = (await sari.get('/api/admin/pengguna').expect(200)).body;

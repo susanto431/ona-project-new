@@ -7,6 +7,7 @@ import { declineReasons, employees, picks, respondents, sessions, units } from '
 import { WaveService } from '../../common/wave.service';
 import { AuditService } from '../../common/audit.service';
 import { SessionService } from '../../common/auth/session.service';
+import { PerubahanAksesService } from '../../common/perubahan-akses.service';
 import { AuthService } from '../auth/auth.service';
 import type { UserCtx } from '../../common/auth/context';
 import { conflict, forbidden } from '../../common/errors';
@@ -73,6 +74,7 @@ export class DataMentahService {
     private readonly audit: AuditService,
     private readonly sessions: SessionService,
     private readonly auth: AuthService,
+    private readonly akses: PerubahanAksesService,
   ) {}
 
   private async gelombang(ctx: UserCtx) {
@@ -86,7 +88,8 @@ export class DataMentahService {
     const w = await this.waves.current(ctx.companyId!);
     const [s] = await this.db.select({ until: sessions.downloadUntil }).from(sessions).where(eq(sessions.id, ctx.sessionId)).limit(1);
     const aktif = !!s?.until && s.until > new Date();
-    return { tersedia: w.status === 'running' || w.status === 'closed', statusGelombang: w.status, izinSampai: aktif ? s!.until : null };
+    const disembunyikan = ctx.role === 'hr_manager' ? (await this.akses.tersembunyi(ctx.companyId!, w.id, 'hr_manager')).size : 0;
+    return { tersedia: w.status === 'running' || w.status === 'closed', statusGelombang: w.status, izinSampai: aktif ? s!.until : null, disembunyikan };
   }
 
   async kirimKode(ctx: UserCtx) {
@@ -116,7 +119,7 @@ export class DataMentahService {
     const companyId = ctx.companyId!;
     const div = alias(units, 'div');
     const dep = alias(units, 'dep');
-    const resp = await this.db
+    const respAll = await this.db
       .select({ r: respondents, e: employees, divisi: div.name, departemen: dep.name })
       .from(respondents)
       .innerJoin(employees, eq(employees.id, respondents.employeeId))
@@ -124,6 +127,9 @@ export class DataMentahService {
       .leftJoin(dep, eq(dep.id, employees.departmentId))
       .where(and(eq(respondents.companyId, companyId), eq(respondents.waveId, waveId)))
       .orderBy(asc(employees.code));
+    // US-64: HR manager yang ditambahkan sesudah survei dibuka tidak melihat data peserta yang belum/tidak menyetujui.
+    const sembunyi = ctx.role === 'hr_manager' ? await this.akses.tersembunyi(companyId, waveId, 'hr_manager') : new Set<string>();
+    const resp = respAll.filter((x) => !sembunyi.has(x.r.id));
     const waktu = (d: Date | null) => (d ? `${wibDate(d)} ${new Date(d.getTime() + 7 * 3600_000).toISOString().slice(11, 16)}` : '');
     const responden = resp.map(({ r, e, divisi, departemen }) => ({
       kode: e.code,
@@ -173,10 +179,10 @@ export class DataMentahService {
       .sort((a, b) => URUT.indexOf(a.k) - URUT.indexOf(b.k) || (a.isi ?? '').localeCompare(b.isi ?? '', 'id'))
       .map((a) => ({ kategori: KATEGORI[a.k] ?? a.k, isian: a.isi ?? '' }));
 
-    return { responden, ikatan, alasan };
+    return { responden, ikatan, alasan, disembunyikan: sembunyi.size };
   }
 
-  private panduan(statusGelombang: string) {
+  private panduan(statusGelombang: string, disembunyikan = 0) {
     const rows: { lembar: string; kolom: string; arti: string }[] = [];
     for (const l of Object.values(KOLOM)) for (const k of l.kolom) rows.push({ lembar: l.judul, kolom: k.header, arti: k.arti });
     rows.push({
@@ -184,6 +190,12 @@ export class DataMentahService {
       kolom: 'Keadaan data',
       arti: `Diunduh ${wibDate(new Date())}. Pengumpulan ${statusGelombang === 'closed' ? 'sudah ditutup' : 'masih berjalan; angka bisa berubah'}. Data bernama: simpan sesuai perjanjian kerja sama, jangan dibagikan.`,
     });
+    if (disembunyikan)
+      rows.push({
+        lembar: 'Catatan',
+        kolom: 'Data disembunyikan',
+        arti: `${disembunyikan} peserta tidak ditampilkan karena belum atau tidak menyetujui akses peran Anda (peran ditambahkan sesudah survei dibuka).`,
+      });
     return rows;
   }
 
@@ -217,7 +229,7 @@ export class DataMentahService {
         { header: 'Kolom', key: 'kolom', width: 26 },
         { header: 'Arti', key: 'arti', width: 90 },
       ];
-      for (const r of this.panduan(w.status)) ws.addRow(r);
+      for (const r of this.panduan(w.status, data.disembunyikan)) ws.addRow(r);
       ws.getRow(1).font = { bold: true };
       buffer = Buffer.from(await wb.xlsx.writeBuffer());
       fileName = `${dasar}.xlsx`;
@@ -231,7 +243,7 @@ export class DataMentahService {
               { header: 'Arti', key: 'arti' },
             ]
           : KOLOM[lembar].kolom;
-      const rows = (lembar === 'panduan' ? this.panduan(w.status) : data[lembar]) as Record<string, unknown>[];
+      const rows = (lembar === 'panduan' ? this.panduan(w.status, data.disembunyikan) : data[lembar]) as Record<string, unknown>[];
       const esc = (v: unknown) => {
         const s = typeof v === 'number' ? String(v) : safeCell(v);
         return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;

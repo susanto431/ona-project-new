@@ -16,11 +16,16 @@ type Role = 'company_admin' | 'analyst' | 'hr_manager' | 'unit_head';
 type Item = {
   roleId: string; userId: string; name: string; email: string; role: Role; roleLabel: string; unit: string | null; position: string | null; isPartner: boolean;
   expiresAt: string | null; invitedAt: string | null; deactivatedAt: string | null; status: 'active' | 'invited' | 'not_invited' | 'inactive' | 'expired'; mfa: string; isSelf: boolean;
+  /** US-64: hanya untuk peran yang ditambahkan sesudah survei dibuka. */
+  persetujuanPeserta: { setuju: number; tolak: number; belum: number } | null;
 };
 type Res = {
   companyName: string; unitHeadTitle: string; items: Item[]; hr: { used: number; max: number }; divisions: { id: string; name: string }[];
   headsWithoutAccount: { unitId: string; unit: string; employeeId: string; name: string; email: string | null; position: string }[];
+  /** US-64: survei sudah dibuka dan belum ada HR manager → peserta perlu dimintai persetujuan. */
+  hrPerluPersetujuan: boolean;
 };
+type HasilUndang = { roleId: string; permintaanAkses: { peserta: number; email: number; tanpaEmail: number } | null };
 
 const toast = useToast();
 const { data, loading, error, load } = useLoad(() => get<Res>('/admin/pengguna'));
@@ -99,14 +104,16 @@ const ROLES: { key: Role; label: string; desc: string }[] = [
   { key: 'company_admin', label: 'Admin perusahaan', desc: 'Mengelola data pegawai, jadwal, dan pemantauan. Tidak melihat jawaban.' },
   { key: 'unit_head', label: 'Kepala unit', desc: 'Melihat persentase pengisian unitnya, tanpa nama.' },
 ];
-const inv = reactive({ open: false, email: '', name: '', role: '' as Role | '', partner: true, end: '', unitId: '', ack: false });
+const inv = reactive({ open: false, email: '', name: '', role: '' as Role | '', partner: true, end: '', unitId: '', ack: false, alasan: '' });
+/** US-64: HR manager pertama sesudah survei dibuka → wajib alasan, peserta dimintai persetujuan. */
+const perluAlasan = computed(() => inv.role === 'hr_manager' && !!data.value?.hrPerluPersetujuan);
 const tried = ref(false);
 const invBusy = ref(false);
 const invMsg = ref('');
 const serverFields = ref<Record<string, string>>({});
 const dual = ref<{ name: string; unit: string | null } | null>(null);
 function openInvite(role: Role | '' = '') {
-  Object.assign(inv, { open: true, email: '', name: '', role, partner: true, end: '', unitId: '', ack: false });
+  Object.assign(inv, { open: true, email: '', name: '', role, partner: true, end: '', unitId: '', ack: false, alasan: '' });
   tried.value = false;
   invMsg.value = '';
   serverFields.value = {};
@@ -127,11 +134,12 @@ const errs = computed(() => {
     if (!inv.role) e.role = 'Pilih satu peran.';
     if (armed.expiresAt && inv.role === 'analyst' && inv.partner && !inv.end) e.expiresAt = 'Isi tanggal akses berakhir untuk mitra.';
     if (armed.unitId && inv.role === 'unit_head' && !inv.unitId) e.unitId = 'Pilih divisi.';
+    if (perluAlasan.value && inv.alasan.trim().length < 10) e.alasan = 'Tulis alasan minimal 10 karakter. Alasan ini dibaca peserta di email.';
     if (dual.value && !inv.ack) e.ack = 'Centang pernyataan ini untuk melanjutkan, atau pilih orang lain.';
   }
   return { ...serverFields.value, ...e };
 });
-const LABELS: Record<string, string> = { email: 'Email kerja', name: 'Nama', role: 'Peran', expiresAt: 'Akses berakhir', unitId: 'Unit', ack: 'Peran ganda' };
+const LABELS: Record<string, string> = { email: 'Email kerja', name: 'Nama', role: 'Peran', expiresAt: 'Akses berakhir', unitId: 'Unit', alasan: 'Alasan untuk peserta', ack: 'Peran ganda' };
 async function submitInvite() {
   tried.value = true;
   Object.assign(armed, { expiresAt: true, unitId: true });
@@ -140,7 +148,7 @@ async function submitInvite() {
   if (Object.keys(errs.value).length) return;
   invBusy.value = true;
   try {
-    await post('/admin/pengguna/undang', {
+    const hasil = await post<HasilUndang>('/admin/pengguna/undang', {
       email: inv.email.trim(),
       name: inv.name.trim(),
       role: inv.role,
@@ -148,8 +156,15 @@ async function submitInvite() {
       isPartner: inv.role === 'analyst' ? inv.partner : false,
       expiresAt: inv.role === 'analyst' && inv.partner ? inv.end : null,
       confirmDual: !!dual.value && inv.ack,
+      alasan: perluAlasan.value ? inv.alasan.trim() : null,
     });
-    notice.value = `Undangan terkirim ke ${inv.email.trim().toLowerCase()} sebagai ${ROLES.find((r) => r.key === inv.role)?.label}. Tercatat di riwayat perubahan.`;
+    const pa = hasil.permintaanAkses;
+    const minta = !pa
+      ? ''
+      : !pa.peserta
+        ? ' Belum ada peserta yang mengisi, jadi tidak ada yang perlu dimintai persetujuan.'
+        : ` Permintaan persetujuan dikirim ke ${pa.peserta} peserta${pa.tanpaEmail ? ` (${pa.email} lewat email, ${pa.tanpaEmail} tanpa email melihatnya di halaman Data saya)` : ''}. Data peserta yang belum setuju tetap tersembunyi dari HR manager.`;
+    notice.value = `Undangan terkirim ke ${inv.email.trim().toLowerCase()} sebagai ${ROLES.find((r) => r.key === inv.role)?.label}.${minta} Tercatat di riwayat perubahan.`;
     inv.open = false;
     await load(true);
   } catch (e) {
@@ -205,7 +220,12 @@ const today = new Date().toISOString().slice(0, 10);
                   <td><div class="b2">{{ i.role === 'unit_head' ? `Kepala unit` : i.roleLabel }}</div><div class="b3 muted">{{ roleSub(i) }}</div></td>
                   <td class="b2">{{ i.unit ?? 'Semua divisi' }}</td>
                   <td class="b2">{{ i.mfa }}</td>
-                  <td><span class="pill" :class="STATUS[i.status].cls">{{ STATUS[i.status].label(i) }}</span></td>
+                  <td>
+                    <span class="pill" :class="STATUS[i.status].cls">{{ STATUS[i.status].label(i) }}</span>
+                    <div v-if="i.persetujuanPeserta && i.persetujuanPeserta.setuju + i.persetujuanPeserta.tolak + i.persetujuanPeserta.belum" class="b3 muted tnum" style="margin-top: 4px">
+                      Persetujuan peserta: {{ i.persetujuanPeserta.setuju }} setuju · {{ i.persetujuanPeserta.tolak }} menolak · {{ i.persetujuanPeserta.belum }} belum menjawab
+                    </div>
+                  </td>
                   <td>
                     <span v-if="i.isSelf" class="b3 muted">Akun Anda</span>
                     <span v-else-if="i.status === 'inactive'" class="b3 muted">Dinonaktifkan {{ fmtDateShort(i.deactivatedAt) }}</span>
@@ -264,7 +284,7 @@ const today = new Date().toISOString().slice(0, 10);
                 <tr><td class="b2s">Admin perusahaan</td><td class="b2">Data pegawai, jadwal, dan siapa yang sudah selesai. Tidak melihat jawaban.</td><td class="b2">Tidak wajib</td><td class="b2">Tanpa batas</td></tr>
                 <tr><td class="b2s">Kepala unit</td><td class="b2">Persentase pengisian unitnya, tanpa nama. Diperbarui setiap hari pukul 18.00.</td><td class="b2">Tidak wajib</td><td class="b2">1 per unit</td></tr>
                 <tr><td class="b2s">Tim analis</td><td class="b2">Jawaban bernama untuk analisis. Mitra memakai tanggal akses berakhir.</td><td class="b2">Wajib, kode lewat email</td><td class="b2">Tanpa batas</td></tr>
-                <tr><td class="b2s">HR manager</td><td class="b2">Jawaban bernama dan hasil analisis.</td><td class="b2">Wajib, kode lewat email</td><td class="b2 tnum">Maks. 2 orang</td></tr>
+                <tr><td class="b2s">HR manager</td><td class="b2">Jawaban bernama dan hasil analisis. Bila ditambahkan sesudah survei dibuka, hanya melihat peserta yang menyetujui lewat email atau Data saya.</td><td class="b2">Wajib, kode lewat email</td><td class="b2 tnum">Maks. 2 orang</td></tr>
               </tbody>
             </table>
           </div>
@@ -319,6 +339,21 @@ const today = new Date().toISOString().slice(0, 10);
         </select>
         <div v-if="errs.unitId" class="error-text">{{ errs.unitId }}</div>
         <div v-else class="help">Biasanya tidak perlu: kepala unit masuk otomatis dari Data pegawai. Email harus sama dengan di Data pegawai.</div>
+      </div>
+      <div v-if="perluAlasan" class="section flex flex-col gap-3" style="background: var(--status-warn-bg); border-color: var(--status-warn-line)">
+        <div class="flex items-start gap-2">
+          <i class="ri-mail-send-line" style="font-size: 20px; color: var(--status-warn-text)" aria-hidden="true"></i>
+          <span class="b2">
+            <span class="b2s">Survei sudah dibuka, jadi peserta perlu dimintai persetujuan.</span><br />
+            Saat peserta mengisi, pemberitahuan menyebut HR manager belum ada. Setiap peserta yang sudah mengisi akan menerima email berisi alasan di bawah. Jawaban peserta yang belum atau tidak setuju tetap tersembunyi dari HR manager.
+          </span>
+        </div>
+        <div>
+          <label class="label" for="f-alasan">Alasan untuk peserta</label>
+          <textarea id="f-alasan" v-model="inv.alasan" class="field" :class="{ 'field-error': errs.alasan }" rows="3" maxlength="300" style="min-height: 88px; resize: vertical"></textarea>
+          <div v-if="errs.alasan" class="error-text">{{ errs.alasan }}</div>
+          <div v-else class="help">Contoh: HR manager baru akan memakai peta jaringan untuk menyusun program pengembangan pemimpin. {{ inv.alasan.length }}/300</div>
+        </div>
       </div>
       <div v-if="inv.role === 'analyst' || inv.role === 'hr_manager'" class="b3 muted flex items-center gap-2">
         <i class="ri-shield-keyhole-line" style="font-size: 16px" aria-hidden="true"></i>Peran ini membuka jawaban bernama, jadi saat masuk dari perangkat baru wajib memasukkan kode dari email.

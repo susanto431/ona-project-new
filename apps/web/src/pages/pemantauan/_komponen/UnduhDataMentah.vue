@@ -8,7 +8,7 @@ import ModalDialog from '@/components/ui/ModalDialog.vue';
 import { ApiError, get, post } from '@/lib/api';
 import { jam } from './tipe';
 
-type Status = { tersedia: boolean; statusGelombang: string; izinSampai: string | null };
+type Status = { tersedia: boolean; statusGelombang: string; izinSampai: string | null; /** US-64: peserta yang belum/tidak setuju dilihat HR manager. */ disembunyikan?: number };
 
 const open = ref(false);
 const st = ref<Status | null>(null);
@@ -102,6 +102,10 @@ async function verifikasi() {
       <div class="section flex items-start gap-2">
         <i class="ri-shield-keyhole-line" aria-hidden="true" style="font-size: 20px"></i>
         <span class="b2">Hanya tim analis dan HR manager yang bisa mengunduh. Setiap unduhan tercatat di riwayat perubahan. Simpan berkas sesuai perjanjian kerja sama dan jangan dibagikan.</span>
+      </div>
+      <div v-if="st.disembunyikan" class="section flex items-start gap-2" style="background: var(--status-warn-bg); border-color: var(--status-warn-line)">
+        <i class="ri-eye-off-line" aria-hidden="true" style="font-size: 20px; color: var(--status-warn-text)"></i>
+        <span class="b2">{{ st.disembunyikan }} peserta tidak ada di berkas. Mereka mengisi sebelum HR manager ditambahkan dan belum atau tidak menyetujui HR manager melihat datanya.</span>
       </div>
 
       <!-- Langkah 1: kode email -->
