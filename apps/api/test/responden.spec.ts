@@ -249,7 +249,7 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(r.body.consent).toBe('declined');
     const [c] = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
     expect(c.agreed).toBe(false);
-    expect(c.documentVersion).toBe('v1.0 · 23 Des 2026');
+    expect(c.documentVersion).toBe('v1.1 · 27 Des 2026');
     await a.put('/api/r/jawaban/KOL-1').send({ mode: 'none' }).expect(403);
     const back = await a.post('/api/r/persetujuan').send({ agree: true, researchOptIn: false }).expect(200);
     expect(back.body.status).toBe('not_started');

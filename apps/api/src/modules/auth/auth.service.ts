@@ -17,7 +17,7 @@ import { config } from '../../config';
 
 let DUMMY_HASH: string | undefined;
 
-export const TERMS_VERSION = 'v1.0 · 23 Des 2026';
+export const TERMS_VERSION = 'v1.1 · 27 Des 2026';
 export const LOGIN_FAIL = 'Username atau kata sandi salah. Coba lagi atau minta bantuan admin perusahaan.';
 
 /** Beranda per peran (kanon §8 alur masuk). */

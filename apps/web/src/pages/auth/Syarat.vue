@@ -12,7 +12,7 @@ const auth = useAuth();
 const route = useRoute();
 const router = useRouter();
 const lanjut = computed(() => lanjutAman(route.query.lanjut));
-const versi = computed(() => auth.me?.termsVersion ?? 'v1.0 · 23 Des 2026');
+const versi = computed(() => auth.me?.termsVersion ?? 'v1.1 · 27 Des 2026');
 
 const c1 = ref(false);
 const c2 = ref(false);
@@ -36,7 +36,7 @@ const DOKS = {
     isi: [
       'Kami menyimpan nama, email, peran, dan riwayat masuk Anda untuk menjalankan layanan ini.',
       'Nama dan pilihan responden hanya dibuka oleh tim analis dan HR manager untuk keperluan analisis. Admin hanya melihat status pengisian; kepala unit hanya melihat persentase unitnya.',
-      'Data disimpan di penyedia hosting dengan server di Singapura.',
+      'Data disimpan di penyedia hosting platform.',
     ],
   },
   pd: {

@@ -16,7 +16,7 @@ export const LIBRARY_NETWORKS = [
   { key: 'dukungan', label: 'Dukungan dan saran' },
 ];
 
-export const CONSENT_VERSION = 'v1.0 · 23 Des 2026';
+export const CONSENT_VERSION = 'v1.1 · 27 Des 2026';
 
 /** Kalimat privasi baku (kanon §5). */
 export const PRIVACY_SENTENCE =
@@ -27,7 +27,7 @@ export const CONSENT_TEXT = [
   'Survei ini memetakan dengan siapa Anda bekerja sama, berbagi informasi, dan meminta saran, untuk memperbaiki cara kerja organisasi. Ini bukan penilaian kinerja.',
   'Ikut serta bersifat sukarela. Bila Anda memilih tidak ikut, admin tidak melihat nama Anda dan Anda tidak menerima pengingat lagi.',
   PRIVACY_SENTENCE,
-  'Data diolah oleh tim analis (HCC dan mitra analis yang ditunjuk perusahaan) dan disimpan di penyedia hosting dengan server di Singapura. Tidak ada pengolahan AI pada gelombang ini; bila nanti ada, persetujuan Anda diminta lagi.',
+  'Data diolah oleh tim analis (HCC dan mitra analis yang ditunjuk perusahaan) dan disimpan di penyedia hosting platform. Tidak ada pengolahan AI pada gelombang ini; bila nanti ada, persetujuan Anda diminta lagi.',
   'Laporan hanya menampilkan angka gabungan; kelompok kurang dari 5 orang digabung. Anda bisa meminta salinan data atau menarik persetujuan kapan saja dari tautan pribadi Anda (UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi).',
 ];
 

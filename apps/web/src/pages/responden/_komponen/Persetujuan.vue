@@ -114,7 +114,7 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
           <h3 class="b2s">Siapa yang memproses data</h3>
           <ul class="r-daftar b2">
             <li>Tim analis: HCC{{ props.saya.partnerAnalysts.length ? ` dan mitra analis ${props.saya.partnerAnalysts.join(', ')}` : '' }}</li>
-            <li>Penyedia hosting, server di Singapura</li>
+            <li>Penyedia hosting platform</li>
           </ul>
           <p class="b2">Survei ini tidak diolah dengan AI. Bila nanti ada, persetujuan Anda diminta lagi.</p>
         </div>
