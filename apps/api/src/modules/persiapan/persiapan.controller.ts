@@ -1,0 +1,272 @@
+import {
+  Body, CallHandler, Controller, Delete, ExecutionContext, Get, HttpCode, Injectable, NestInterceptor, Param, ParseUUIDPipe, Patch, PayloadTooLargeException,
+  Post, Put, Query, Res, UploadedFile, UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
+import { catchError, throwError } from 'rxjs';
+import { z } from 'zod';
+import { CurrentCtx, Roles } from '../../common/auth/decorators';
+import type { UserCtx } from '../../common/auth/context';
+import { ZodPipe } from '../../common/zod.pipe';
+import { badRequest } from '../../common/errors';
+import { PegawaiService, type UploadedFile as Upl, MAX_ROWS } from './pegawai.service';
+import { PersiapanService } from './persiapan.service';
+import { InvitationService } from './invitation.service';
+import { PenggunaService } from './pengguna.service';
+
+/** Ubah error ukuran dari multer menjadi pesan Indonesia. */
+@Injectable()
+class UploadErrors implements NestInterceptor {
+  intercept(_: ExecutionContext, next: CallHandler) {
+    return next.handle().pipe(
+      catchError((e) =>
+        throwError(() =>
+          e instanceof PayloadTooLargeException ? badRequest('file_size', 'Berkas lebih dari 5 MB.', { fields: { file: 'Ukuran maksimal 5 MB.' } }) : e,
+        ),
+      ),
+    );
+  }
+}
+
+const str = (max: number) => z.string().trim().max(max, `Maksimal ${max} karakter.`);
+const RowSchema = z.object({
+  code: str(40), name: str(120), position: str(120).default(''), department: str(120).default(''), division: str(120).default(''),
+  branch: str(120).default(''), email: str(200).default(''), whatsapp: str(40).default(''), level: str(120).default(''), joinedAt: str(20).default(''),
+});
+const ApplySchema = z.object({
+  rows: z.array(RowSchema).min(1, 'Belum ada baris untuk disimpan.').max(MAX_ROWS),
+  allowNewDivisions: z.array(str(120)).max(200).default([]),
+});
+const nullableStr = (max: number) => z.union([str(max), z.null()]).optional();
+const PatchSchema = z.object({
+  name: str(120).min(1, 'Nama wajib diisi.').optional(),
+  position: str(120).optional(),
+  branch: nullableStr(120),
+  email: nullableStr(200),
+  whatsapp: nullableStr(40),
+  level: nullableStr(120),
+});
+const HeadSchema = z.object({ employeeId: z.string().uuid('Pilih pegawai dari daftar.') });
+const TitleSchema = z.object({ unitHeadTitle: str(40).min(2, 'Isi sebutan pimpinan unit.') });
+const NetworksSchema = z.object({ networks: z.array(z.string()).min(1, 'Pilih paling sedikit 1 jaringan.') });
+const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
+const ScheduleSchema = z.object({
+  startDate: z.string().regex(dateRe, 'Isi tanggal dibuka.'),
+  startTime: z.string().regex(timeRe, 'Isi jam dibuka.'),
+  endDate: z.string().regex(dateRe, 'Isi tanggal ditutup.'),
+  endTime: z.string().regex(timeRe, 'Isi jam ditutup.'),
+  remindersEnabled: z.boolean().default(true),
+  reminderTime: z.string().regex(timeRe, 'Pilih jam kirim.').default('09:00'),
+  reminderDays: z.array(z.number().int().min(0).max(6)).max(7).optional(),
+  thresholdTotal: z.coerce.number({ invalid_type_error: 'Isi angka 50 sampai 100.' }).int('Isi bilangan bulat.').min(50, 'Isi angka 50 sampai 100.').max(100, 'Isi angka 50 sampai 100.'),
+  thresholdUnit: z.coerce.number({ invalid_type_error: 'Isi angka 50 sampai 100.' }).int('Isi bilangan bulat.').min(50, 'Isi angka 50 sampai 100.').max(100, 'Isi angka 50 sampai 100.'),
+});
+const ExcludeSchema = z.object({
+  employeeId: z.string({ required_error: 'Pilih pegawai dari daftar.' }).uuid('Pilih pegawai dari daftar.'),
+  reason: z.enum(['long_leave', 'leaving', 'new_joiner', 'other'], { errorMap: () => ({ message: 'Alasan wajib dipilih.' }) }),
+  note: z.union([str(80), z.null()]).optional(),
+});
+const PasswordSchema = z.object({ password: z.string().min(1, 'Masukkan kata sandi akun Anda untuk melanjutkan.').max(200) });
+const InviteSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Masukkan email yang valid, contoh nama@perusahaan.co.id.').max(200),
+  name: str(120).min(1, 'Isi nama.'),
+  role: z.enum(['company_admin', 'analyst', 'hr_manager', 'unit_head'], { errorMap: () => ({ message: 'Pilih satu peran.' }) }),
+  unitId: z.string().uuid('Pilih divisi.').nullable().optional(),
+  isPartner: z.boolean().optional(),
+  expiresAt: z.string().regex(dateRe, 'Isi tanggal akses berakhir.').nullable().optional(),
+  confirmDual: z.boolean().optional(),
+});
+const PageSchema = z.object({ page: z.coerce.number().int().min(1).max(100000).default(1) });
+
+@Controller()
+export class PersiapanController {
+  constructor(
+    private readonly pegawai: PegawaiService,
+    private readonly svc: PersiapanService,
+    private readonly inv: InvitationService,
+    private readonly users: PenggunaService,
+  ) {}
+
+  // A1
+  @Get('admin/beranda')
+  @Roles('company_admin')
+  beranda(@CurrentCtx() ctx: UserCtx) {
+    return this.svc.beranda(ctx);
+  }
+
+  // A2
+  @Get('admin/pegawai')
+  @Roles('company_admin')
+  listPegawai(@CurrentCtx() ctx: UserCtx) {
+    return this.pegawai.list(ctx);
+  }
+
+  @Post('admin/pegawai/pratinjau')
+  @HttpCode(200)
+  @Roles('company_admin')
+  @UseInterceptors(UploadErrors, FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  pratinjau(@CurrentCtx() ctx: UserCtx, @UploadedFile() file: Upl | undefined) {
+    return this.pegawai.preview(ctx, file);
+  }
+
+  @Post('admin/pegawai/terapkan')
+  @HttpCode(200)
+  @Roles('company_admin')
+  terapkan(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(ApplySchema)) b: z.infer<typeof ApplySchema>) {
+    return this.pegawai.apply(ctx, b.rows, b.allowNewDivisions);
+  }
+
+  @Patch('admin/pegawai/:id')
+  @Roles('company_admin')
+  ubahPegawai(@CurrentCtx() ctx: UserCtx, @Param('id', ParseUUIDPipe) id: string, @Body(new ZodPipe(PatchSchema)) b: z.infer<typeof PatchSchema>) {
+    return this.pegawai.update(ctx, id, b);
+  }
+
+  @Put('admin/unit/:unitId/kepala')
+  @Roles('company_admin')
+  kepala(@CurrentCtx() ctx: UserCtx, @Param('unitId', ParseUUIDPipe) unitId: string, @Body(new ZodPipe(HeadSchema)) b: z.infer<typeof HeadSchema>) {
+    return this.pegawai.assignHead(ctx, unitId, b.employeeId);
+  }
+
+  @Put('admin/perusahaan/sebutan')
+  @Roles('company_admin')
+  async sebutan(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(TitleSchema)) b: z.infer<typeof TitleSchema>) {
+    await this.pegawai.setTitle(ctx, b.unitHeadTitle);
+    return { ok: true };
+  }
+
+  // A3
+  @Get('admin/kuesioner')
+  @Roles('company_admin', 'analyst')
+  kuesioner(@CurrentCtx() ctx: UserCtx) {
+    return this.svc.kuesioner(ctx);
+  }
+
+  @Put('admin/kuesioner/jaringan')
+  @Roles('analyst')
+  async jaringan(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(NetworksSchema)) b: z.infer<typeof NetworksSchema>) {
+    await this.svc.setNetworks(ctx, b.networks);
+    return this.svc.kuesioner(ctx);
+  }
+
+  @Post('admin/kuesioner/kunci')
+  @HttpCode(200)
+  @Roles('analyst')
+  async kunci(@CurrentCtx() ctx: UserCtx) {
+    await this.svc.lock(ctx);
+    return this.svc.kuesioner(ctx);
+  }
+
+  @Post('admin/kuesioner/buka-kunci')
+  @HttpCode(200)
+  @Roles('analyst')
+  async bukaKunci(@CurrentCtx() ctx: UserCtx) {
+    await this.svc.unlock(ctx);
+    return this.svc.kuesioner(ctx);
+  }
+
+  // A4
+  @Get('admin/jadwal')
+  @Roles('company_admin')
+  jadwal(@CurrentCtx() ctx: UserCtx) {
+    return this.svc.jadwal(ctx);
+  }
+
+  @Put('admin/jadwal')
+  @Roles('company_admin')
+  async simpanJadwal(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(ScheduleSchema)) b: z.infer<typeof ScheduleSchema>) {
+    await this.svc.saveJadwal(ctx, b);
+    return this.svc.jadwal(ctx);
+  }
+
+  @Get('admin/jadwal/dikeluarkan')
+  @Roles('company_admin')
+  dikeluarkan(@CurrentCtx() ctx: UserCtx) {
+    return this.svc.listExclusions(ctx);
+  }
+
+  @Post('admin/jadwal/dikeluarkan')
+  @HttpCode(200)
+  @Roles('company_admin')
+  async keluarkan(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(ExcludeSchema)) b: z.infer<typeof ExcludeSchema>) {
+    await this.svc.exclude(ctx, b.employeeId, b.reason, b.note);
+    return this.svc.listExclusions(ctx);
+  }
+
+  @Delete('admin/jadwal/dikeluarkan/:employeeId')
+  @Roles('company_admin')
+  async undangKembali(@CurrentCtx() ctx: UserCtx, @Param('employeeId', ParseUUIDPipe) employeeId: string) {
+    await this.svc.include(ctx, employeeId);
+    return this.svc.listExclusions(ctx);
+  }
+
+  // A5
+  @Get('admin/tinjau')
+  @Roles('company_admin')
+  tinjau(@CurrentCtx() ctx: UserCtx) {
+    return this.svc.tinjau(ctx);
+  }
+
+  @Post('admin/tinjau/jadwalkan')
+  @HttpCode(200)
+  @Roles('company_admin')
+  jadwalkan(@CurrentCtx() ctx: UserCtx) {
+    return this.inv.schedule(ctx);
+  }
+
+  @Post('admin/tinjau/batalkan')
+  @HttpCode(200)
+  @Roles('company_admin')
+  batalkan(@CurrentCtx() ctx: UserCtx) {
+    return this.inv.cancel(ctx);
+  }
+
+  @Post('admin/akun/unduh')
+  @HttpCode(200)
+  @Roles('company_admin')
+  async unduhAkun(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(PasswordSchema)) b: z.infer<typeof PasswordSchema>, @Res() res: Response) {
+    const f = await this.inv.downloadAccounts(ctx, b.password);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="${f.fileName}"`);
+    res.setHeader('X-Jumlah-Akun', String(f.count));
+    res.send(f.buffer);
+  }
+
+  // A6
+  @Get('admin/pengguna')
+  @Roles('company_admin')
+  pengguna(@CurrentCtx() ctx: UserCtx) {
+    return this.users.list(ctx);
+  }
+
+  @Post('admin/pengguna/undang')
+  @HttpCode(200)
+  @Roles('company_admin')
+  undang(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(InviteSchema)) b: z.infer<typeof InviteSchema>) {
+    return this.users.invite(ctx, b);
+  }
+
+  @Post('admin/pengguna/:roleId/kirim-ulang')
+  @HttpCode(200)
+  @Roles('company_admin')
+  kirimUlang(@CurrentCtx() ctx: UserCtx, @Param('roleId', ParseUUIDPipe) roleId: string) {
+    return this.users.resend(ctx, roleId);
+  }
+
+  @Post('admin/pengguna/:roleId/nonaktifkan')
+  @HttpCode(200)
+  @Roles('company_admin')
+  async nonaktifkan(@CurrentCtx() ctx: UserCtx, @Param('roleId', ParseUUIDPipe) roleId: string) {
+    await this.users.deactivate(ctx, roleId);
+    return { ok: true };
+  }
+
+  // Riwayat
+  @Get('admin/riwayat')
+  @Roles('company_admin')
+  riwayat(@CurrentCtx() ctx: UserCtx, @Query(new ZodPipe(PageSchema)) q: z.infer<typeof PageSchema>) {
+    return this.svc.riwayat(ctx, q.page);
+  }
+}
