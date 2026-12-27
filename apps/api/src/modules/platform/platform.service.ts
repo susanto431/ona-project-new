@@ -8,11 +8,12 @@ import { SessionService } from '../../common/auth/session.service';
 import { RateLimitService } from '../../common/rate-limit.service';
 import { badRequest, conflict, notFound, tooMany } from '../../common/errors';
 import { config } from '../../config';
-import { daftarPerusahaan } from '../../db/daftar-perusahaan';
+import { daftarPerusahaan, namaSurveiPertama } from '../../db/daftar-perusahaan';
 import { tambahAdminPlatform } from '../../db/tambah-admin-platform';
 import {
-  EMAIL_RE, IsianSalah, SUBJEK_ADMIN_PLATFORM, batalkanTautan, cabutPeranAdmin, cariAtauBuatPengguna, infoUndangan, kirimEmail,
-  paragrafAdminPerusahaan, paragrafAdminPlatform, rapikan, terbitkanTautan,
+  IsianSalah, PESAN_EMAIL_ADMIN_PLATFORM, SUBJEK_ADMIN_PLATFORM, batalkanTautanBilaTakAdaUndanganLain, cabutPeranAdmin, cariAtauBuatPengguna,
+  emailMilikAdminPlatform, infoUndangan, kirimEmail, paragrafAdminPerusahaan, paragrafAdminPlatform, penggunaBerSandi, rapikan, salahEmail,
+  terbitkanTautan,
 } from './undangan';
 
 type Peran = typeof userRoles.$inferSelect;
@@ -102,9 +103,12 @@ export class PlatformService {
     if (pembuatIds.length) for (const u of await this.db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, pembuatIds))) namaPembuat.set(u.id, u.name);
     for (const l of logs) if (l.companyId) pembuat.set(l.companyId, (l.userId && namaPembuat.get(l.userId)) || (l.label ?? 'Pemilik platform'));
     const admins = cs.map((c) => this.pilihAdmin(roles.filter((r) => r.companyId === c.id), platformIds));
-    const tok = await this.tokens(admins.filter(Boolean).map((a) => a!.userId));
+    const adminIds = admins.filter(Boolean).map((a) => a!.userId);
+    const tok = await this.tokens(adminIds);
+    const berSandi = await penggunaBerSandi(this.db, adminIds);
     const now = new Date();
     return {
+      namaSurveiBaru: namaSurveiPertama(),
       items: cs.map((c, i) => {
         const a = admins[i];
         const w = ws.filter((x) => x.companyId === c.id).sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime())[0];
@@ -121,7 +125,7 @@ export class PlatformService {
                 roleId: a.id,
                 nama: a.u.name,
                 email: a.u.email,
-                ...infoUndangan(a, tok.get(a.userId) ?? [], now),
+                ...infoUndangan(a, tok.get(a.userId) ?? [], now, berSandi.has(a.userId)),
                 /** Admin lama yang aksesnya dicabut setelah admin ini menerima undangan. */
                 menggantikan: lama ? lama.u.name : null,
               }
@@ -154,7 +158,8 @@ export class PlatformService {
 
   /** Kirim undangan admin perusahaan untuk peran ini dan catat status kirimnya. */
   private async kirimAdminPerusahaan(c: typeof companies.$inferSelect, role: Peran, user: Pengguna): Promise<HasilKirim> {
-    const link = await terbitkanTautan(this.db, user, config.appUrl, true);
+    // Anti-kirim-ganda hanya bila kiriman sebelumnya BERHASIL; setelah email gagal, kirim ulang selalu mencoba lagi.
+    const link = await terbitkanTautan(this.db, user, config.appUrl, !role.inviteFailedAt);
     if (link.sudahDikirim || !link.tautan) return { email: user.email, nama: user.name, berlakuSampai: link.berlakuSampai, emailTerkirim: true, sudahDikirim: true };
     const terkirim = await kirimEmail(this.db, {
       companyId: c.id, to: user.email, subject: `Undangan Capture Network · ${c.name}`, paragraf: paragrafAdminPerusahaan(user.name, c.name, { ...link, tautan: link.tautan }), tautan: link.tautan,
@@ -183,27 +188,35 @@ export class PlatformService {
     const f: Record<string, string> = {};
     if (!nama) f.nama = 'Isi nama admin baru.';
     else if (nama.length < 3) f.nama = 'Nama admin minimal 3 karakter.';
-    if (!EMAIL_RE.test(email) || email.length > 200) f.email = 'Masukkan email yang valid.';
+    else if (nama.length > 120) f.nama = 'Nama admin maksimal 120 karakter.';
+    const galatEmail = salahEmail(email, 'Masukkan email yang valid.');
+    if (galatEmail) f.email = galatEmail;
+    // Admin platform (termasuk Anda sendiri) tidak boleh menjadi admin perusahaan: privasi data klien (US-02).
+    else if (await emailMilikAdminPlatform(this.db, email)) f.email = PESAN_EMAIL_ADMIN_PLATFORM;
     else if (admin && admin.u.email === email) f.email = `${admin.u.name} sudah admin perusahaan ini. Masukkan email admin baru.`;
     else if (roles.some((r) => !r.deactivatedAt && r.u.email === email)) f.email = 'Orang ini sudah menjadi admin perusahaan ini.';
     if (Object.keys(f).length) throw badRequest('validation', 'Periksa isian yang ditandai.', { fields: f });
 
     // Admin lama sudah aktif → dicabut setelah admin baru menerima undangan (bila dicentang).
-    // Admin lama belum menerima → undangannya langsung dibatalkan.
-    let dibatalkan: string | null = null;
-    let akanDicabut: string | null = null;
+    // Admin lama belum menerima → undangannya langsung dibatalkan; bila ia sendiri pengganti admin aktif,
+    // pencabutan yang tertunda itu dipindahkan ke admin baru (bila dicentang), agar admin asli tidak tertinggal aktif.
+    const cabut = dto.cabutLama !== false;
+    const asli = admin && !admin.acceptedAt && admin.replacesRoleId ? roles.find((r) => r.id === admin.replacesRoleId && !r.deactivatedAt) : undefined;
+    const dicabut = admin?.acceptedAt ? admin : asli;
     const { user } = await cariAtauBuatPengguna(this.db, email, nama);
     const [role] = await this.db
       .insert(userRoles)
       .values({
         userId: user.id, companyId: c.id, role: 'company_admin', invitedAt: new Date(), createdBy: ctx.userId,
-        replacesRoleId: admin?.acceptedAt && dto.cabutLama !== false ? admin.id : null,
+        replacesRoleId: dicabut && cabut ? dicabut.id : null,
       })
       .returning();
+    let dibatalkan: string | null = null;
     if (admin && !admin.acceptedAt) {
       await cabutPeranAdmin(this.db, admin.id);
       dibatalkan = admin.u.name;
-    } else if (admin?.acceptedAt && dto.cabutLama !== false) akanDicabut = admin.u.name;
+    }
+    const akanDicabut = dicabut && cabut ? dicabut.u.name : null;
     const h = await this.kirimAdminPerusahaan(c, role, user);
     await this.audit.log(ctx, 'ganti_admin_perusahaan', {
       companyId: c.id, type: 'user_role', id: role.id, actorLabel: this.aktor(ctx).nama,
@@ -230,6 +243,7 @@ export class PlatformService {
     const list = [...perUser.values()];
     const userIds = list.map((r) => r.u.id);
     const tok = await this.tokens(userIds);
+    const berSandi = await penggunaBerSandi(this.db, userIds);
     const lastLogin = new Map<string, Date>();
     if (userIds.length) {
       const ss = await this.db.select({ u: sessions.userId, at: sessions.createdAt }).from(sessions).where(and(inArray(sessions.userId, userIds), eq(sessions.kind, 'user')));
@@ -244,7 +258,7 @@ export class PlatformService {
       userId: u.id,
       nama: u.name,
       email: u.email,
-      ...infoUndangan(p, tok.get(u.id) ?? [], now),
+      ...infoUndangan(p, tok.get(u.id) ?? [], now, berSandi.has(u.id)),
       nonaktifPada: p.deactivatedAt,
       terakhirMasuk: lastLogin.get(u.id) ?? null,
       ditambahkanPada: p.createdAt,
@@ -274,7 +288,7 @@ export class PlatformService {
     const { p, u } = await this.barisAdmin(id);
     if (p.deactivatedAt) throw conflict('inactive', `${u.name} sudah nonaktif. Pakai Undang lagi.`);
     if (p.acceptedAt) throw conflict('accepted', `${u.name} sudah aktif. Tidak perlu undangan baru.`);
-    const link = await terbitkanTautan(this.db, u, config.appUrl, true);
+    const link = await terbitkanTautan(this.db, u, config.appUrl, !p.inviteFailedAt);
     if (link.sudahDikirim || !link.tautan) return { email: u.email, nama: u.name, berlakuSampai: link.berlakuSampai, emailTerkirim: true, sudahDikirim: true };
     const terkirim = await kirimEmail(this.db, { to: u.email, subject: SUBJEK_ADMIN_PLATFORM, paragraf: paragrafAdminPlatform(u.name, ctx.userName, { ...link, tautan: link.tautan }), tautan: link.tautan });
     await this.db.update(platformAdmins).set({ invitedAt: new Date(), inviteFailedAt: terkirim ? null : new Date() }).where(eq(platformAdmins.id, p.id));
@@ -288,8 +302,9 @@ export class PlatformService {
     if (p.acceptedAt) throw conflict('accepted', `${u.name} sudah menerima undangan. Pakai Nonaktifkan.`);
     const now = new Date();
     await this.db.update(platformAdmins).set({ cancelledAt: now, deactivatedAt: now }).where(eq(platformAdmins.id, p.id));
-    // Akun yang hanya dibuat untuk undangan ini (belum pernah menyetujui syarat): tautan buat kata sandinya dibatalkan.
-    if (!u.termsAcceptedAt) await batalkanTautan(this.db, u.id);
+    // Akun yang belum pernah menyetujui syarat: tautan buat kata sandinya dibatalkan, KECUALI ia masih punya
+    // undangan lain yang tertunda (mis. admin perusahaan) yang memakai tautan yang sama.
+    if (!u.termsAcceptedAt) await batalkanTautanBilaTakAdaUndanganLain(this.db, u.id, { platformId: p.id });
     await this.sessions.revokePlatform(u.id);
     await this.audit.log(ctx, 'batalkan_undangan_admin_platform', { companyId: null, type: 'platform_admin', id: p.id, actorLabel: this.aktor(ctx).nama, old: { email: u.email } });
     return { nama: u.name, email: u.email };
@@ -298,17 +313,25 @@ export class PlatformService {
   async nonaktifkanAdmin(ctx: UserCtx, id: string) {
     const { p, u } = await this.barisAdmin(id);
     if (p.deactivatedAt) throw conflict('inactive', `${u.name} sudah nonaktif.`);
-    if (p.acceptedAt) {
-      const aktif = await this.db
+    // Periksa "minimal 1 admin aktif" dan nonaktifkan dalam SATU transaksi yang mengunci semua baris admin aktif
+    // (SELECT … FOR UPDATE): dua admin yang saling menonaktifkan bersamaan tidak bisa menghabiskan semua admin.
+    await this.db.transaction(async (tx) => {
+      const aktif = await tx
         .select({ id: platformAdmins.id, accepted: platformAdmins.acceptedAt })
         .from(platformAdmins)
-        .where(isNull(platformAdmins.deactivatedAt));
-      if (aktif.filter((a) => a.accepted && a.id !== p.id).length < 1) {
+        .where(isNull(platformAdmins.deactivatedAt))
+        .orderBy(platformAdmins.id)
+        .for('update');
+      const ini = aktif.find((a) => a.id === p.id);
+      if (!ini) throw conflict('inactive', `${u.name} sudah nonaktif.`);
+      if (ini.accepted && aktif.filter((a) => a.accepted && a.id !== p.id).length < 1) {
         throw badRequest('last_admin', 'Minimal harus ada 1 admin platform aktif. Undang admin lain dan tunggu sampai ia aktif.');
       }
-    }
-    if (u.id === ctx.userId) throw badRequest('self', 'Anda tidak bisa menonaktifkan akun Anda sendiri. Minta admin platform lain.');
-    await this.db.update(platformAdmins).set({ deactivatedAt: new Date() }).where(eq(platformAdmins.id, p.id));
+      if (u.id === ctx.userId) throw badRequest('self', 'Anda tidak bisa menonaktifkan akun Anda sendiri. Minta admin platform lain.');
+      await tx.update(platformAdmins).set({ deactivatedAt: new Date() }).where(and(eq(platformAdmins.id, p.id), isNull(platformAdmins.deactivatedAt)));
+    });
+    // Undangan yang belum diterima: tautannya ikut dibatalkan, kecuali masih dipakai undangan lain.
+    if (!p.acceptedAt && !u.termsAcceptedAt) await batalkanTautanBilaTakAdaUndanganLain(this.db, u.id, { platformId: p.id });
     await this.sessions.revokePlatform(u.id);
     await this.audit.log(ctx, 'nonaktifkan_admin_platform', { companyId: null, type: 'platform_admin', id: p.id, actorLabel: this.aktor(ctx).nama, old: { email: u.email } });
     return { nama: u.name };

@@ -12,8 +12,8 @@ import { config } from '../config';
 import { createDb, type Db } from './client';
 import * as s from './schema';
 import {
-  EMAIL_RE, IsianSalah, SUBJEK_ADMIN_PLATFORM, adminPlatformAktif, cariAtauBuatPengguna, emailPlatformBoleh, kirimEmail,
-  paragrafAdminPlatform, rapikan, terbitkanTautan,
+  IsianSalah, SUBJEK_ADMIN_PLATFORM, adminPlatformAktif, cariAtauBuatPengguna, emailPlatformBoleh, kirimEmail,
+  paragrafAdminPlatform, rapikan, salahEmail, terbitkanTautan,
 } from '../modules/platform/undangan';
 
 export type TambahAdminInput = {
@@ -37,7 +37,8 @@ export async function tambahAdminPlatform(db: Db, input: TambahAdminInput): Prom
   if (!nama) f.nama = 'Isi nama lengkap.';
   else if (nama.length < 3) f.nama = 'Nama minimal 3 karakter.';
   else if (nama.length > 120) f.nama = 'Nama maksimal 120 karakter.';
-  if (!EMAIL_RE.test(email) || email.length > 200) f.email = `Masukkan email yang valid, contoh nama@${domain}.`;
+  const galatEmail = salahEmail(email, `Masukkan email yang valid, contoh nama@${domain}.`);
+  if (galatEmail) f.email = galatEmail;
   else if (!emailPlatformBoleh(email, domain)) f.email = `Admin platform hanya untuk tim HCC. Pakai email @${domain}.`;
   if (Object.keys(f).length) throw new IsianSalah(f, LABEL_ADMIN);
   const [ada] = await db.select().from(s.users).where(eq(s.users.email, email)).limit(1);

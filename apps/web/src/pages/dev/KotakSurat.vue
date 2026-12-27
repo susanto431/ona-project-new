@@ -17,8 +17,9 @@ async function load() {
   }
 }
 onMounted(load);
-const linkify = (t: string) =>
-  t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/(https?:\/\/[^\s]+)/g, '<a class="link" href="$1">$1</a>');
+/** Escape HTML DULU, lalu jadikan URL tautan; URL tidak boleh memuat kutip/kurung sudut agar tidak keluar dari atribut href. */
+const escHtml = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const linkify = (t: string) => escHtml(t).replace(/https?:\/\/(?:[^\s"'<>&]|&amp;)+/g, (u) => `<a class="link" href="${u}">${u}</a>`);
 </script>
 
 <template>

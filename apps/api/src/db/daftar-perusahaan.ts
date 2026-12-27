@@ -15,7 +15,8 @@ import { createDb, type Db } from './client';
 import * as s from './schema';
 import { CONSENT_VERSION, LIBRARY_ITEMS } from '../common/content';
 import {
-  EMAIL_RE, IsianSalah, cariAtauBuatPengguna, kirimEmail, paragrafAdminPerusahaan, rapikan, terbitkanTautan,
+  IsianSalah, PESAN_EMAIL_ADMIN_PLATFORM, cariAtauBuatPengguna, emailMilikAdminPlatform, kirimEmail, paragrafAdminPerusahaan, rapikan,
+  salahEmail, terbitkanTautan,
 } from '../modules/platform/undangan';
 
 export type DaftarInput = {
@@ -43,14 +44,18 @@ export type DaftarHasil = {
 export const LABEL_DAFTAR: Record<string, string> = { nama: 'Nama perusahaan', kode: 'Kode perusahaan', adminNama: 'Nama admin', adminEmail: 'Email admin' };
 export const SEBUTAN_KEPALA_UNIT = ['Kepala divisi', 'Kepala bagian', 'Kepala departemen', 'Manajer'];
 
+/** Kode dari nama: dipotong 40 karakter DULU, baru tanda hubung di ujung dibuang (kode tidak pernah berakhir "-"). */
 export const buatSlug = (nama: string) =>
   nama
     .toLocaleLowerCase('id')
     .normalize('NFKD')
     .replace(/^(pt|cv|tbk)\.?\s+/i, '')
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '')
-    .slice(0, 40);
+    .slice(0, 40)
+    .replace(/^-+|-+$/g, '');
+
+/** Nama gelombang draf pertama untuk perusahaan baru (sumber tunggal untuk perintah operator, API, dan layar D1). */
+export const namaSurveiPertama = (now = new Date()) => `Survei jaringan kerja ${now.getFullYear() + (now.getMonth() >= 10 ? 1 : 0)}`;
 
 export async function daftarPerusahaan(db: Db, input: DaftarInput): Promise<DaftarHasil> {
   const perusahaan = rapikan(input.perusahaan);
@@ -70,14 +75,40 @@ export async function daftarPerusahaan(db: Db, input: DaftarInput): Promise<Daft
   if (!adminNama) f.adminNama = 'Isi nama admin perusahaan.';
   else if (adminNama.length < 3) f.adminNama = 'Nama admin minimal 3 karakter.';
   else if (adminNama.length > 120) f.adminNama = 'Nama admin maksimal 120 karakter.';
-  if (!EMAIL_RE.test(adminEmail) || adminEmail.length > 200) f.adminEmail = 'Masukkan email yang valid, contoh nama@contohjaya.co.id.';
+  const galatEmail = salahEmail(adminEmail, 'Masukkan email yang valid, contoh nama@contohjaya.co.id.');
+  if (galatEmail) f.adminEmail = galatEmail;
+  // Admin platform (aktif atau masih diundang) tidak boleh menjadi admin perusahaan: privasi data klien (US-02).
+  else if (await emailMilikAdminPlatform(db, adminEmail)) f.adminEmail = PESAN_EMAIL_ADMIN_PLATFORM;
   if (!f.kode) {
     const [ada] = await db.select({ name: s.companies.name }).from(s.companies).where(eq(s.companies.slug, slug)).limit(1);
-    if (ada) f.kode = `Kode ini sudah dipakai ${ada.name}. Pakai kode lain, misalnya ${slug}-2.`;
+    if (ada) f.kode = kodeDipakai(ada.name, slug);
   }
   if (Object.keys(f).length) throw new IsianSalah(f, LABEL_DAFTAR);
   const sebutan = rapikan(input.sebutanKepalaUnit) || 'Kepala divisi';
 
+  // Pemeriksaan kode di atas bisa kalah balapan dengan pendaftaran lain yang bersamaan: indeks unik companies.slug
+  // tetap menolak, dan penolakannya diubah menjadi galat isian yang sama (bukan galat 500).
+  return buatPerusahaan(db, { perusahaan, slug, sebutan, adminNama, adminEmail, alamat, aktor: input.aktor }).catch(async (e) => {
+    if (!slugBentrok(e)) throw e;
+    const [ada] = await db.select({ name: s.companies.name }).from(s.companies).where(eq(s.companies.slug, slug)).limit(1);
+    throw new IsianSalah({ kode: kodeDipakai(ada?.name ?? 'perusahaan lain', slug) }, LABEL_DAFTAR);
+  });
+}
+
+const kodeDipakai = (nama: string, slug: string) => `Kode ini sudah dipakai ${nama}. Pakai kode lain, misalnya ${slug}-2.`;
+
+/** Galat unique violation (23505) pada companies.slug; drizzle membungkus galat driver di `cause`. */
+export function slugBentrok(e: unknown) {
+  for (let x = e as { code?: string; constraint?: string; message?: string; cause?: unknown } | undefined, i = 0; x && i < 4; x = x.cause as typeof x, i++) {
+    if (x.code === '23505' && `${x.constraint ?? ''} ${x.message ?? ''}`.includes('slug')) return true;
+  }
+  return false;
+}
+
+type Isian = { perusahaan: string; slug: string; sebutan: string; adminNama: string; adminEmail: string; alamat: string; aktor?: DaftarInput['aktor'] };
+
+async function buatPerusahaan(db: Db, { perusahaan, slug, sebutan, adminNama, adminEmail, alamat, aktor }: Isian): Promise<DaftarHasil> {
+  const input = { aktor };
   return db.transaction(async (tx) => {
     const t = tx as unknown as Db;
     const [company] = await t.insert(s.companies).values({ name: perusahaan, slug, unitHeadTitle: sebutan.slice(0, 60) }).returning();
@@ -90,7 +121,7 @@ export async function daftarPerusahaan(db: Db, input: DaftarInput): Promise<Daft
       .returning();
 
     // Gelombang pertama (draf) + kuesioner pustaka baku; tim analis menyusun ulang di A3.
-    const [wave] = await t.insert(s.waves).values({ companyId: company.id, name: `Survei jaringan kerja ${new Date().getFullYear() + (new Date().getMonth() >= 10 ? 1 : 0)}`, status: 'draft' }).returning();
+    const [wave] = await t.insert(s.waves).values({ companyId: company.id, name: namaSurveiPertama(), status: 'draft' }).returning();
     await t.insert(s.questionnaires).values({ companyId: company.id, waveId: wave.id, items: LIBRARY_ITEMS, consentVersion: CONSENT_VERSION });
 
     const link = await terbitkanTautan(t, user, alamat);

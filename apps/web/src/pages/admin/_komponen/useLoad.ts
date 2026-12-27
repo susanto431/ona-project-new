@@ -12,6 +12,7 @@ export function useLoad<T>(fn: () => Promise<T>) {
     try {
       data.value = await fn();
     } catch (e) {
+      console.error(e);
       error.value = e instanceof ApiError ? e.message : 'Data belum bisa dimuat. Coba lagi.';
     } finally {
       loading.value = false;

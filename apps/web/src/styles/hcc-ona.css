@@ -189,7 +189,8 @@
   --border-width-bold: 2px;                    /* belum ada aturan pakai — konfirmasi UI/UX */
 
   /* Effect (§6.7) */
-  --focus-ring: 0 0 0 3px var(--color-additional-blue-400); /* #A3B5D9 */
+  /* Cincin fokus 3 px biru tua (#2C539B, 7,9:1 di putih) dengan celah putih 2 px agar tetap terlihat di panel/tombol teal. */
+  --focus-ring: 0 0 0 2px var(--bg-light, #FFFFFF), 0 0 0 5px var(--color-additional-blue-800); /* #2C539B */
 
   /* --------------------------------------------------------------------------
      3. TIPOGRAFI (§4) — Inter, 400 & 600, letter-spacing 0

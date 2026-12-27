@@ -44,12 +44,13 @@ const tahun = new Date().getFullYear();
 .a-ff { position: relative; }
 .a-ff .field { padding-left: 40px; min-height: 44px; }
 .a-ff .a-ico { position: absolute; left: 12px; top: 22px; transform: translateY(-50%); font-size: 20px; color: var(--text-black-secondary); pointer-events: none; }
-.a-ff .a-eye { position: absolute; right: 2px; top: 2px; width: 40px; height: 40px; border: 0; background: transparent; border-radius: 8px; color: var(--text-black-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.a-ff .a-eye { position: absolute; right: 0; top: 0; width: 44px; height: 44px; border: 0; background: transparent; border-radius: 8px; color: var(--text-black-secondary); cursor: pointer; display: flex; align-items: center; justify-content: center; }
 .a-ff .a-eye i { font-size: 20px; }
-.a-ff .field.a-eyepad { padding-right: 44px; }
+.a-ff .field.a-eyepad { padding-right: 48px; }
 .a-utama { width: 100%; min-height: 48px; }
 .a-linkbtn { border: 0; background: transparent; padding: 0; min-height: 44px; font: 600 14px/20px var(--font-family); color: var(--action); cursor: pointer; border-radius: 4px; text-decoration: none; display: inline-flex; align-items: center; }
 .a-linkbtn:hover { text-decoration: underline; }
+.a-linkbtn:disabled { color: var(--text-black-secondary); cursor: default; text-decoration: none; }
 .a-cek { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; min-height: 44px; }
 .a-cek input { margin: 2px 0 0; flex: none; }
 .a-cek-err .b2s { color: var(--status-alert-text); }
@@ -67,7 +68,7 @@ const tahun = new Date().getFullYear();
   .a-wrap { flex-wrap: nowrap; }
   .a-brand { flex: 0 0 40%; padding: 40px 32px; gap: 32px; }
   .a-tagline { font-size: 24px; line-height: 32px; }
-  .a-deco { margin: 0 -16px; min-height: 200px; }
+  .a-deco { margin: 0 -32px; min-height: 200px; }
   .a-main { flex: 1 1 0; }
 }
 @media (max-width: 720px) {

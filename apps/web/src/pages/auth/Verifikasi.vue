@@ -81,7 +81,7 @@ async function verifikasi() {
     await router.push(await arahBerikut(me, lanjut.value, auth.target));
   } catch (e) {
     terkunci.value = e instanceof ApiError && e.status === 429;
-    err.value = terkunci.value ? 'Terlalu banyak percobaan. Coba lagi dalam 15 menit.' : (e as Error).message;
+    err.value = terkunci.value ? 'Kode salah 5 kali. Coba lagi 15 menit lagi.' : (e as Error).message;
     kode.value = '';
     await nextTick();
     errBox.value?.focus();
@@ -117,7 +117,8 @@ async function akunLain() {
       <i class="ri-error-warning-line" aria-hidden="true" style="font-size: 20px; color: var(--text-error); flex: none"></i>
       <p class="b2">{{ err }}</p>
     </div>
-    <form class="flex flex-col gap-5" novalidate @submit.prevent="verifikasi">
+    <!-- Terkunci (5 kode salah): isian dan tombol disembunyikan sampai jeda 15 menit selesai. -->
+    <form v-if="!terkunci" class="flex flex-col gap-5" novalidate @submit.prevent="verifikasi">
       <div>
         <label class="label" for="f-code">Kode 6 angka</label>
         <input
@@ -129,8 +130,10 @@ async function akunLain() {
           autocomplete="one-time-code"
           maxlength="12"
           :aria-invalid="!!err"
+          aria-describedby="f-code-h"
           @input="onKode"
         />
+        <div id="f-code-h" class="help">Tidak ada di kotak masuk? Periksa folder spam.</div>
       </div>
       <div>
         <label class="b2 flex items-center gap-2" style="min-height: 44px; cursor: pointer">

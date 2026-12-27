@@ -75,5 +75,7 @@
 .jg-hp .jg-l{stroke-width:1}.jg-hp .jg-terang,.jg-hp .jg-jalan2,.jg-hp .jg-jalan3{stroke-width:1.6}.jg-hp .jg-sinyal{stroke-width:2}.jg-hp .jg-dukung-cincin{stroke-width:1.4;stroke-dasharray:4 4}
 @media (max-width:720px){.jg .jg-besar{display:none}.jg .jg-hp{display:block}}
 @media (max-width:720px){.jg-teks{display:none}}
+/* Tablet (panel brand ±300px): label jadi ±6px dan tak terbaca, jadi disembunyikan seperti di HP. */
+@media (min-width:721px) and (max-width:1079px){.jg-teks{display:none}}
 @media (prefers-reduced-motion: reduce){.jg-grup,.jg-n,.jg-halo,.jg-sinyal,.jg-macet-riak,.jg-dukung-cincin,.jg-riak-besar,.jg-cincin-pinggir,.jg .sc,.jg-jalan2,.jg-jalan3,.jg-jalan2.hp,.jg-jalan3.hp{animation:none}.jg .sc{opacity:1}.jg-sinyal,.jg-macet-riak,.jg-riak-besar{display:none}.jg-jalan2,.jg-jalan3{stroke-dashoffset:0!important}.jg .jg-label.sc4,.jg .jg-label.sc5,.jg .jg-label.sc6{display:none}}
 </style>

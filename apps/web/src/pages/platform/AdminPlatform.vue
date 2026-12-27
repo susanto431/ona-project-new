@@ -29,7 +29,7 @@ const aktif = computed(() => items.value.filter((a) => a.status === 'aktif').len
 const MENUNGGU = ['terkirim', 'gagal', 'kedaluwarsa'];
 const heroStatus = computed(() => {
   const m = items.value.filter((a) => MENUNGGU.includes(a.status)).length;
-  return `${aktif.value} admin platform aktif${m ? `, ${m} undangan menunggu diterima` : ''}. Semua wajib memasukkan kode dari email saat masuk dari perangkat baru.`;
+  return `${aktif.value} admin platform aktif${m ? `, ${m} undangan menunggu dibuka` : ''}. Semua wajib memasukkan kode dari email saat masuk dari perangkat baru.`;
 });
 
 // ---------- Kirim ulang ----------
@@ -80,8 +80,8 @@ function bukaUndang(isi?: Baris) {
   udServer.value = {};
   udMsg.value = '';
 }
-function tutupUndang(tanya = true) {
-  if (tanya && udDirty.value && !window.confirm('Buang isian? Isian yang sudah diketik tidak disimpan.')) return;
+const udModal = ref<InstanceType<typeof ModalDialog> | null>(null);
+function tutupUndang() {
   ud.open = false;
 }
 async function kirimUndang() {
@@ -151,7 +151,7 @@ async function setuju() {
 
     <Pemberitahuan :value="pesan" @close="pesan = null" />
 
-    <LoadState :loading="loading" :error="error ? `Daftar admin platform belum bisa dimuat. Periksa koneksi lalu coba lagi. ${error}` : null" @retry="load()">
+    <LoadState :loading="loading" :error="error ? 'Daftar admin platform belum bisa dimuat. Periksa koneksi lalu coba lagi.' : null" @retry="load()">
       <section class="card flex flex-col gap-4" aria-labelledby="d2-daftar">
         <div>
           <h2 id="d2-daftar" class="h2">Akun tim HCC</h2>
@@ -220,7 +220,7 @@ async function setuju() {
     </section>
 
     <!-- Undang admin platform -->
-    <ModalDialog :open="ud.open" title="Undang admin platform" trap :dirty="udDirty" initial-focus="#d2-nama" @close="tutupUndang(false)">
+    <ModalDialog ref="udModal" :open="ud.open" title="Undang admin platform" trap :dirty="udDirty" initial-focus="#d2-nama" @close="tutupUndang">
       <RingkasanSalah
         v-if="udCoba && (Object.keys(udSalah).length || udMsg)"
         ref="udRingkas"
@@ -246,7 +246,7 @@ async function setuju() {
         </div>
       </form>
       <template #actions>
-        <button class="btn btn-secondary p-btn" type="button" @click="tutupUndang()">Batal</button>
+        <button class="btn btn-secondary p-btn" type="button" @click="udModal?.requestClose()">Batal</button>
         <button class="btn btn-primary p-btn" type="submit" form="d2-form" :disabled="udBusy" :aria-busy="udBusy">
           <i class="ri-send-plane-line" aria-hidden="true"></i>{{ udBusy ? 'Mengirim…' : 'Kirim undangan' }}
         </button>
@@ -276,7 +276,7 @@ async function setuju() {
       </ul>
       <div v-if="kfErr" class="error-summary b2" role="alert">{{ kfErr }}</div>
       <template #actions>
-        <button class="btn btn-secondary p-btn" type="button" data-batal @click="konfirmasi = null">Batal</button>
+        <button class="btn btn-secondary p-btn" type="button" data-batal @click="konfirmasi = null">Kembali</button>
         <button class="btn btn-danger p-btn" type="button" :disabled="kfBusy" :aria-busy="kfBusy" @click="setuju">
           {{ kfBusy ? 'Memproses…' : konfirmasi?.jenis === 'batal' ? 'Batalkan undangan' : 'Nonaktifkan' }}
         </button>

@@ -118,7 +118,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="min-h-screen flex flex-wrap" style="background: var(--bg-light-secondary)">
-    <a href="#konten" class="sr-only">Lewati ke konten</a>
+    <a href="#konten" class="sr-only skip-link">Lewati ke konten</a>
     <aside
       aria-label="Menu utama"
       class="shell-aside flex flex-col gap-1 px-3 py-5"

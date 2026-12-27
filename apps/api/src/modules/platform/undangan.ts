@@ -3,15 +3,27 @@
  * (db/daftar-perusahaan.ts, db/tambah-admin-platform.ts), sehingga aturan dan isi email selalu sama.
  */
 import * as bcrypt from 'bcryptjs';
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, ne } from 'drizzle-orm';
 import type { Db } from '../../db/client';
-import { passwordResets, platformAdmins, sessions, userRoles, users } from '../../db/schema';
+import { auditLogs, passwordResets, platformAdmins, sessions, userRoles, users } from '../../db/schema';
 import { newToken, sha256 } from '../../common/crypto';
 import { MailService, esc } from '../../common/mail.service';
 import { config } from '../../config';
 
 export const UNDANGAN_JAM = 72;
 export const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+/** Email hanya boleh berisi karakter ASCII yang tercetak (tanpa spasi lebar-nol, huruf mirip dari aksara lain, dsb.). */
+export const EMAIL_ASCII_RE = /^[\x21-\x7e]+$/;
+export const PESAN_EMAIL_ASCII = 'Periksa penulisan email: hanya huruf, angka, dan tanda baca biasa.';
+/**
+ * Pesan galat email (sesudah trim + huruf kecil), atau null bila bentuknya benar.
+ * `pesanFormat`: pesan bila bentuknya bukan email (tiap formulir punya contoh sendiri).
+ */
+export function salahEmail(email: string, pesanFormat: string) {
+  if (email && !EMAIL_ASCII_RE.test(email)) return PESAN_EMAIL_ASCII;
+  if (!EMAIL_RE.test(email) || email.length > 200) return pesanFormat;
+  return null;
+}
 /** Jeda anti-kirim-ganda: tautan yang baru dibuat < 30 detik lalu dianggap "sudah dikirim". */
 const JEDA_GANDA_MS = 30_000;
 
@@ -74,6 +86,59 @@ export async function batalkanTautan(db: Db, userId: string) {
   await db.update(passwordResets).set({ usedAt: new Date() }).where(and(eq(passwordResets.userId, userId), isNull(passwordResets.usedAt)));
 }
 
+/**
+ * Pengguna masih punya undangan lain yang belum diterima (peran perusahaan atau admin platform), selain baris yang
+ * sedang dibatalkan. Tautan buat kata sandi dipakai bersama oleh semua undangan, jadi jangan dibatalkan bila ada.
+ */
+export async function punyaUndanganLain(db: Db, userId: string, kecuali: { roleId?: string; platformId?: string }) {
+  const [r] = await db
+    .select({ id: userRoles.id })
+    .from(userRoles)
+    .where(and(eq(userRoles.userId, userId), isNull(userRoles.acceptedAt), isNull(userRoles.deactivatedAt), kecuali.roleId ? ne(userRoles.id, kecuali.roleId) : undefined))
+    .limit(1);
+  if (r) return true;
+  const [p] = await db
+    .select({ id: platformAdmins.id })
+    .from(platformAdmins)
+    .where(and(eq(platformAdmins.userId, userId), isNull(platformAdmins.acceptedAt), isNull(platformAdmins.deactivatedAt), kecuali.platformId ? ne(platformAdmins.id, kecuali.platformId) : undefined))
+    .limit(1);
+  return !!p;
+}
+
+/** Batalkan tautan undangan pengguna ini KECUALI ia masih punya undangan lain yang tertunda. */
+export async function batalkanTautanBilaTakAdaUndanganLain(db: Db, userId: string, kecuali: { roleId?: string; platformId?: string }) {
+  if (await punyaUndanganLain(db, userId, kecuali)) return false;
+  await batalkanTautan(db, userId);
+  return true;
+}
+
+export const PESAN_EMAIL_ADMIN_PLATFORM =
+  'Email ini milik admin platform HCC. Admin perusahaan harus orang dari perusahaan klien; tim HCC mendapat akses lewat Pengguna & peran dari admin perusahaan.';
+
+/** Email ini milik admin platform yang aktif ATAU masih diundang (belum dibatalkan/dinonaktifkan). */
+export async function emailMilikAdminPlatform(db: Db, email: string) {
+  const [r] = await db
+    .select({ id: platformAdmins.id })
+    .from(platformAdmins)
+    .innerJoin(users, eq(users.id, platformAdmins.userId))
+    .where(and(eq(users.email, email.trim().toLowerCase()), isNull(platformAdmins.deactivatedAt)))
+    .limit(1);
+  return !!r;
+}
+
+/**
+ * Pengguna yang sudah benar-benar membuat/mengganti kata sandi sendiri (lewat tautan atau Ganti kata sandi).
+ * Tidak diambil dari `used_at` tautan: tautan yang dibatalkan karena undangan baru juga ditandai terpakai.
+ */
+export async function penggunaBerSandi(db: Db, userIds: string[]) {
+  if (!userIds.length) return new Set<string>();
+  const rows = await db
+    .select({ id: auditLogs.objectId })
+    .from(auditLogs)
+    .where(and(eq(auditLogs.objectType, 'user'), inArray(auditLogs.action, ['atur_ulang_sandi', 'ganti_kata_sandi']), inArray(auditLogs.objectId, userIds)));
+  return new Set(rows.map((r) => r.id!));
+}
+
 /** Kirim email undangan (paragraf teks; tautan dijadikan link di versi HTML). Kembalikan true bila benar-benar terkirim. */
 export async function kirimEmail(db: Db, m: { companyId?: string | null; to: string; subject: string; paragraf: string[]; tautan: string }) {
   const text = m.paragraf.filter(Boolean).join('\n\n');
@@ -134,7 +199,7 @@ export async function cabutPeranAdmin(db: Db, roleId: string) {
   if (!lain && !(await adminPlatformAktif(db, r.userId))) {
     await db.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.userId, r.userId), isNull(sessions.revokedAt)));
   }
-  if (!r.acceptedAt) await batalkanTautan(db, r.userId);
+  if (!r.acceptedAt) await batalkanTautanBilaTakAdaUndanganLain(db, r.userId, { roleId: r.id });
   return r;
 }
 
@@ -148,7 +213,7 @@ export type InfoUndangan = {
   dikirimUlang: boolean;
   berlakuSampai: Date | null;
   berakhirPada: Date | null;
-  /** Tautan buat kata sandi sudah dipakai, tetapi syarat belum disetujui. */
+  /** Orang ini sudah membuat kata sandi sendiri, tetapi belum masuk/menyetujui syarat. */
   sandiDibuat: boolean;
 };
 type Token = { createdAt: Date; expiresAt: Date; usedAt: Date | null };
@@ -164,6 +229,8 @@ export function infoUndangan(
   row: { acceptedAt: Date | null; deactivatedAt: Date | null; inviteFailedAt: Date | null; invitedAt: Date | null; createdAt: Date },
   tokens: Token[],
   now = new Date(),
+  /** Dari penggunaBerSandi(): orangnya sudah membuat kata sandi sendiri. */
+  berSandi = false,
 ): InfoUndangan {
   const ts = tokenUndangan(tokens, row.createdAt);
   const akhir = ts[0];
@@ -174,11 +241,11 @@ export function infoUndangan(
   if (row.deactivatedAt) return { ...base, status: 'nonaktif' };
   if (row.acceptedAt) return { ...base, status: 'aktif' };
   if (row.inviteFailedAt) return { ...base, status: 'gagal' };
+  // Kata sandi sudah dibuat → tinggal masuk dan menyetujui syarat; tautan tidak diperlukan lagi.
+  if (berSandi) return { ...base, sandiDibuat: true };
   if (!akhir) return base; // akun lama: menerima tautan masuk, menunggu masuk pertama
-  if (akhir.usedAt) {
-    // Tautan terbaru sudah dipakai untuk membuat kata sandi → tinggal menyetujui syarat saat masuk pertama.
-    return { ...base, sandiDibuat: true };
-  }
+  // Tautan terbaru dibatalkan (mis. undangan lain dibatalkan) tanpa pengganti: perlu kirim ulang.
+  if (akhir.usedAt) return { ...base, status: 'kedaluwarsa', berakhirPada: akhir.usedAt };
   if (akhir.expiresAt > now) return { ...base, berlakuSampai: akhir.expiresAt };
   return { ...base, status: 'kedaluwarsa', berakhirPada: akhir.expiresAt };
 }

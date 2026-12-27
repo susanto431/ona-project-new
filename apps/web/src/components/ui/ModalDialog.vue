@@ -3,7 +3,8 @@
  * Modal yang dapat diakses: fokus masuk ke dialog, Esc menutup (kecuali `persistent`), latar menahan klik.
  * Opsi tambahan (dipakai layar admin platform D1/D2):
  * - `trap`: fokus terkunci di dalam dialog dan latar aplikasi `inert`.
- * - `dirty`: formulir sudah diketik → klik latar tidak menutup; Esc/Tutup menanyakan "Buang isian?".
+ * - `dirty`: formulir sudah diketik → klik latar tidak menutup; Esc/Tutup/Batal menanyakan "Buang isian?"
+ *   lewat dialog konfirmasi di dalam aplikasi (bukan window.confirm). Halaman memanggil `requestClose()` untuk tombol Batal.
  * - `alert` + `describedby`: dialog konfirmasi (role="alertdialog"); `initialFocus` = selektor elemen fokus awal (mis. tombol Batal).
  */
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
@@ -24,31 +25,51 @@ const props = withDefaults(
 );
 const emit = defineEmits<{ close: [] }>();
 const box = ref<HTMLElement | null>(null);
+const tanyaBox = ref<HTMLElement | null>(null);
+/** Konfirmasi "Buang isian?" sedang tampil. */
+const tanya = ref(false);
 let lastFocus: Element | null = null;
+let fokusSebelumTanya: HTMLElement | null = null;
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /** Minta tutup: formulir yang sudah diketik ditanyakan dulu. */
-function requestClose() {
+async function requestClose() {
   if (props.persistent) return;
-  if (props.dirty && !window.confirm('Buang isian? Isian yang sudah diketik tidak disimpan.')) return;
+  if (props.dirty) {
+    fokusSebelumTanya = document.activeElement as HTMLElement | null;
+    tanya.value = true;
+    await nextTick();
+    tanyaBox.value?.querySelector<HTMLElement>('[data-lanjut]')?.focus();
+    return;
+  }
+  emit('close');
+}
+function lanjutMengisi() {
+  tanya.value = false;
+  nextTick(() => (fokusSebelumTanya && box.value?.contains(fokusSebelumTanya) ? fokusSebelumTanya : box.value?.querySelector<HTMLElement>(FOCUSABLE))?.focus());
+}
+function buangIsian() {
+  tanya.value = false;
   emit('close');
 }
 function onKey(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     e.preventDefault();
-    requestClose();
+    if (tanya.value) lanjutMengisi();
+    else requestClose();
     return;
   }
-  if (props.trap && e.key === 'Tab' && box.value) {
-    const els = [...box.value.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
+  const wadah = tanya.value ? tanyaBox.value : box.value;
+  if ((props.trap || tanya.value) && e.key === 'Tab' && wadah) {
+    const els = [...wadah.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null || el === document.activeElement);
     if (!els.length) return;
     const first = els[0];
     const last = els[els.length - 1];
-    if (e.shiftKey && (document.activeElement === first || !box.value.contains(document.activeElement))) {
+    if (e.shiftKey && (document.activeElement === first || !wadah.contains(document.activeElement))) {
       e.preventDefault();
       last.focus();
-    } else if (!e.shiftKey && (document.activeElement === last || !box.value.contains(document.activeElement))) {
+    } else if (!e.shiftKey && (document.activeElement === last || !wadah.contains(document.activeElement))) {
       e.preventDefault();
       first.focus();
     }
@@ -72,6 +93,7 @@ watch(
       const awal = props.initialFocus ? box.value?.querySelector<HTMLElement>(props.initialFocus) : null;
       (awal ?? (box.value?.querySelector('[autofocus], input, select, textarea, button') as HTMLElement | null))?.focus();
     } else {
+      tanya.value = false;
       document.removeEventListener('keydown', onKey);
       setInert(false);
       await nextTick();
@@ -89,7 +111,7 @@ defineExpose({ requestClose });
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="backdrop fixed inset-0 flex items-center justify-center p-4" style="z-index: 50" @click.self="!persistent && !dirty && emit('close')">
+    <div v-if="open" class="backdrop fixed inset-0 flex items-center justify-center p-4" style="z-index: 50" @click.self="!persistent && !dirty && !tanya && emit('close')">
       <div
         ref="box"
         class="modal w-full flex flex-col"
@@ -108,6 +130,25 @@ defineExpose({ requestClose });
         <div class="px-6 pb-4 flex flex-col gap-4 overflow-y-auto"><slot /></div>
         <div v-if="$slots.actions" class="flex flex-wrap justify-end gap-3 px-6 py-4" style="border-top: 1px solid var(--line-grey)">
           <slot name="actions" />
+        </div>
+      </div>
+      <!-- Konfirmasi "Buang isian?" (formulir yang sudah diketik) -->
+      <div v-if="tanya" class="backdrop fixed inset-0 flex items-center justify-center p-4" style="z-index: 55">
+        <div
+          ref="tanyaBox"
+          class="modal w-full flex flex-col gap-4 p-6"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="buang-isian-judul"
+          aria-describedby="buang-isian-isi"
+          style="max-width: 420px"
+        >
+          <h2 id="buang-isian-judul" class="h3 m-0">Buang isian?</h2>
+          <p id="buang-isian-isi" class="b2 m-0">Isian di formulir ini belum disimpan.</p>
+          <div class="flex flex-wrap justify-end gap-3">
+            <button class="btn btn-secondary" type="button" data-lanjut style="min-height: 44px" @click="lanjutMengisi">Lanjut mengisi</button>
+            <button class="btn btn-danger" type="button" style="min-height: 44px" @click="buangIsian">Buang isian</button>
+          </div>
         </div>
       </div>
     </div>

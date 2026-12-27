@@ -10,7 +10,7 @@ import ModalDialog from '@/components/ui/ModalDialog.vue';
 import PageHero from '@/pages/admin/_komponen/PageHero.vue';
 import { useLoad } from '@/pages/admin/_komponen/useLoad';
 import { ApiError, get, post } from '@/lib/api';
-import { fmtTglJam, fmtTglJamPendek } from '@/lib/format';
+import { fmtDateShort, fmtTglJamPendek } from '@/lib/format';
 import Pemberitahuan from './_komponen/Pemberitahuan.vue';
 import TabelGulir from './_komponen/TabelGulir.vue';
 import Isian from './_komponen/Isian.vue';
@@ -23,7 +23,7 @@ import {
 type Admin = InfoUndangan & { roleId: string; nama: string; email: string; menggantikan: string | null };
 type Baris = { id: string; nama: string; kode: string; dibuatPada: string; dibuatOleh: string; survei: string | null; admin: Admin | null; adminLain: number };
 
-const { data, loading, error, load } = useLoad(() => get<{ items: Baris[] }>('/platform/perusahaan'));
+const { data, loading, error, load } = useLoad(() => get<{ items: Baris[]; namaSurveiBaru: string }>('/platform/perusahaan'));
 const pesan = ref<Pesan | null>(null);
 const items = computed(() => data.value?.items ?? []);
 
@@ -32,7 +32,7 @@ const heroStatus = computed(() => {
   const s = items.value;
   if (!s.length) return 'Belum ada perusahaan terdaftar.';
   const n = (st: string) => s.filter((p) => p.admin?.status === st).length;
-  const bagian = [n('terkirim') ? `${n('terkirim')} undangan admin menunggu diterima` : 'Tidak ada undangan menunggu diterima'];
+  const bagian = [n('terkirim') ? `${n('terkirim')} undangan admin menunggu dibuka` : 'Tidak ada undangan menunggu dibuka'];
   if (n('kedaluwarsa')) bagian.push(`${n('kedaluwarsa')} kedaluwarsa`);
   if (n('gagal')) bagian.push(`${n('gagal')} email gagal terkirim`);
   return `${s.length} perusahaan. ${bagian.join(', ')}.`;
@@ -109,8 +109,8 @@ function bukaDaftar() {
   dfServer.value = {};
   dfMsg.value = '';
 }
-function tutupDaftar(tanya = true) {
-  if (tanya && dfDirty.value && !window.confirm('Buang isian? Isian yang sudah diketik tidak disimpan.')) return;
+const dfModal = ref<InstanceType<typeof ModalDialog> | null>(null);
+function tutupDaftar() {
   df.open = false;
 }
 async function kirimDaftar() {
@@ -169,8 +169,10 @@ function bukaGanti(p: Baris) {
   gtServer.value = {};
   gtMsg.value = '';
 }
-function tutupGanti(tanya = true) {
-  if (tanya && gtDirty.value && !window.confirm('Buang isian? Isian yang sudah diketik tidak disimpan.')) return;
+const gtModal = ref<InstanceType<typeof ModalDialog> | null>(null);
+/** Admin aktif yang aksesnya bisa dicabut setelah admin baru menerima: admin sekarang, atau admin asli yang sedang digantikan. */
+const gtCabutNama = computed(() => (gtLama.value?.status === 'aktif' ? gtLama.value.nama : (gtLama.value?.menggantikan ?? null)));
+function tutupGanti() {
   gt.baris = null;
 }
 async function kirimGanti() {
@@ -187,7 +189,7 @@ async function kirimGanti() {
   const p = gt.baris;
   try {
     const r = await post<HasilKirim & { perusahaan: string; dibatalkan: string | null; akanDicabut: string | null }>(`/platform/perusahaan/${p.id}/ganti-admin`, {
-      nama: gt.nama.trim(), email: gt.email.trim(), cabutLama: gtLama.value?.status === 'aktif' ? gt.cabut : true,
+      nama: gt.nama.trim(), email: gt.email.trim(), cabutLama: gtCabutNama.value ? gt.cabut : true,
     });
     gt.baris = null;
     const ekor = `${r.akanDicabut ? ` Akses ${r.akanDicabut} dicabut setelah admin baru menerima undangan.` : ''}${r.dibatalkan ? ` Undangan untuk ${r.dibatalkan} dibatalkan.` : ''}`;
@@ -216,7 +218,7 @@ async function kirimGanti() {
 
     <Pemberitahuan :value="pesan" @close="pesan = null" />
 
-    <LoadState :loading="loading" :error="error ? `Daftar perusahaan belum bisa dimuat. Periksa koneksi lalu coba lagi. ${error}` : null" @retry="load()">
+    <LoadState :loading="loading" :error="error ? 'Daftar perusahaan belum bisa dimuat. Periksa koneksi lalu coba lagi.' : null" @retry="load()">
       <section class="card flex flex-col gap-4" aria-labelledby="d1-daftar">
         <div class="flex flex-wrap items-end justify-between gap-3">
           <div>
@@ -275,7 +277,7 @@ async function kirimGanti() {
                   <span v-else class="b2 muted">—</span>
                 </td>
                 <td class="b2" data-label="Survei">{{ p.survei ? LABEL_SURVEI[p.survei] ?? p.survei : '—' }}</td>
-                <td data-label="Didaftarkan"><div class="b2 tnum" style="white-space: nowrap">{{ fmtTglJam(p.dibuatPada) }}</div><div class="b3 muted">oleh {{ p.dibuatOleh }}</div></td>
+                <td data-label="Didaftarkan"><div class="b2 tnum" style="white-space: nowrap">{{ fmtDateShort(p.dibuatPada) }}</div><div class="b3 muted">oleh {{ p.dibuatOleh }}</div></td>
                 <td class="k-aksi">
                   <div class="p-aksi">
                     <button
@@ -312,7 +314,7 @@ async function kirimGanti() {
     </section>
 
     <!-- Daftarkan perusahaan -->
-    <ModalDialog :open="df.open" title="Daftarkan perusahaan" :width="600" trap initial-focus="#d1-nama" :dirty="dfDirty" @close="tutupDaftar(false)">
+    <ModalDialog ref="dfModal" :open="df.open" title="Daftarkan perusahaan" :width="600" trap initial-focus="#d1-nama" :dirty="dfDirty" @close="tutupDaftar">
       <p class="b2 muted m-0">Admin perusahaan menerima undangan untuk membuat kata sandi, lalu menyiapkan survei sendiri.</p>
       <RingkasanSalah
         v-if="dfCoba && (Object.keys(dfSalah).length || dfMsg)"
@@ -366,11 +368,11 @@ async function kirimGanti() {
         </fieldset>
         <div class="section flex items-start gap-3">
           <i class="ri-information-line" style="font-size: 20px; color: var(--status-info-text); flex: none" aria-hidden="true"></i>
-          <span class="b2">Survei draf dengan kuesioner bawaan dibuat otomatis. Admin perusahaan yang mengisi data pegawai dan jadwal.</span>
+          <span class="b2">Survei draf “{{ data?.namaSurveiBaru ?? 'Survei jaringan kerja' }}” dengan kuesioner bawaan dibuat otomatis. Admin perusahaan yang mengisi data pegawai dan jadwal.</span>
         </div>
       </form>
       <template #actions>
-        <button class="btn btn-secondary p-btn" type="button" @click="tutupDaftar()">Batal</button>
+        <button class="btn btn-secondary p-btn" type="button" @click="dfModal?.requestClose()">Batal</button>
         <button class="btn btn-primary p-btn" type="submit" form="d1-form" :disabled="dfBusy" :aria-busy="dfBusy">
           <i class="ri-send-plane-line" aria-hidden="true"></i>{{ dfBusy ? 'Mengirim…' : 'Daftarkan dan kirim undangan' }}
         </button>
@@ -384,7 +386,8 @@ async function kirimGanti() {
       trap
       :dirty="gtDirty"
       initial-focus="#d1-g-nama"
-      @close="tutupGanti(false)"
+      ref="gtModal"
+      @close="tutupGanti"
     >
       <div v-if="gtLama" class="section flex flex-col" style="gap: 2px">
         <span class="b3 muted">Admin sekarang</span>
@@ -403,22 +406,22 @@ async function kirimGanti() {
       <form id="d1-g-form" class="flex flex-col gap-4" novalidate @submit.prevent="kirimGanti">
         <Isian id="d1-g-nama" v-model="gt.nama" label="Nama admin baru" :error="gtSalah.nama" />
         <Isian id="d1-g-email" v-model="gt.email" label="Email kerja admin baru" type="email" :error="gtSalah.email" help="Undangan dikirim ke email ini dan berlaku 72 jam." />
-        <div v-if="gtLama && gtLama.status === 'aktif'">
-          <label class="b2 flex items-center gap-3" style="min-height: 44px; cursor: pointer">
-            <input v-model="gt.cabut" class="check" type="checkbox" style="flex: none" aria-describedby="d1-g-cabut-h" />
-            <span class="b2s">Cabut akses {{ gtLama.nama }} setelah admin baru menerima undangan</span>
-          </label>
-          <div id="d1-g-cabut-h" class="help" style="padding-left: 32px; margin-top: 0">
-            Sampai admin baru menerima undangan, {{ gtLama.nama }} tetap bisa bekerja. Setelah itu ia langsung keluar dan tidak bisa masuk lagi sebagai admin perusahaan ini. Pekerjaannya tetap tersimpan.
-          </div>
-        </div>
-        <div v-else-if="gtLama" class="section flex items-start gap-3">
+        <div v-if="gtLama && gtLama.status !== 'aktif'" class="section flex items-start gap-3">
           <i class="ri-information-line" style="font-size: 20px; color: var(--status-info-text); flex: none" aria-hidden="true"></i>
           <span class="b2">{{ gtLama.nama }} belum menerima undangan. Undangannya langsung dibatalkan saat Anda mengirim undangan ke admin baru.</span>
         </div>
+        <div v-if="gtCabutNama">
+          <label class="b2 flex items-center gap-3" style="min-height: 44px; cursor: pointer">
+            <input v-model="gt.cabut" class="check" type="checkbox" style="flex: none" aria-describedby="d1-g-cabut-h" />
+            <span class="b2s">Cabut akses {{ gtCabutNama }} setelah admin baru menerima undangan</span>
+          </label>
+          <div id="d1-g-cabut-h" class="help" style="padding-left: 32px; margin-top: 0">
+            Sampai admin baru menerima undangan, {{ gtCabutNama }} tetap bisa bekerja. Setelah itu ia langsung keluar dan tidak bisa masuk lagi sebagai admin perusahaan ini. Pekerjaannya tetap tersimpan.
+          </div>
+        </div>
       </form>
       <template #actions>
-        <button class="btn btn-secondary p-btn" type="button" @click="tutupGanti()">Batal</button>
+        <button class="btn btn-secondary p-btn" type="button" @click="gtModal?.requestClose()">Batal</button>
         <button class="btn btn-primary p-btn" type="submit" form="d1-g-form" :disabled="gtBusy" :aria-busy="gtBusy">
           <i class="ri-send-plane-line" aria-hidden="true"></i>{{ gtBusy ? 'Mengirim…' : 'Kirim undangan ke admin baru' }}
         </button>

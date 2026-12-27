@@ -80,7 +80,8 @@ async function buka() {
   <AuthLayout>
     <div class="flex flex-col gap-2">
       <h1 class="h2">{{ adaPlatform ? 'Pilih ruang kerja' : 'Pilih perusahaan' }}</h1>
-      <p class="b2 muted">Halo, {{ firstName }}. Data tiap perusahaan terpisah. Anda bisa berpindah lewat menu di bagian atas.</p>
+      <p v-if="adaPlatform && !choices.length" class="b2 muted">Halo, {{ firstName }}. Buka ruang kerja admin platform.</p>
+      <p v-else class="b2 muted">Halo, {{ firstName }}. Data tiap perusahaan terpisah. Anda bisa berpindah lewat menu di bagian atas.</p>
     </div>
     <div v-if="err" role="alert" class="error-summary flex gap-2 items-start">
       <i class="ri-error-warning-line" aria-hidden="true" style="font-size: 20px; color: var(--text-error); flex: none"></i>

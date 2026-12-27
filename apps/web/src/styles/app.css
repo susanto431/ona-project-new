@@ -10,6 +10,8 @@
 body { margin: 0; background: var(--bg-light-secondary); }
 .tnum { font-variant-numeric: tabular-nums; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+/* Tautan lewati: tersembunyi sampai difokus papan ketik, lalu tampil sebagai pil di kiri atas (WCAG 2.4.1/2.4.7). */
+.skip-link:focus, .skip-link:focus-visible { position: fixed; top: 8px; left: 8px; z-index: 100; width: auto; height: auto; margin: 0; padding: 10px 16px; overflow: visible; clip: auto; white-space: nowrap; background: var(--bg-light); color: var(--action); font: 600 14px/20px var(--font-family); text-decoration: none; border-radius: 999px; box-shadow: var(--focus-ring), var(--shadow-pop); }
 .nav-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 8px; color: var(--text-black); text-decoration: none; font-size: 14px; line-height: 20px; min-height: 44px; }
 .nav-item:hover { background: var(--bg-light-secondary); }
 .nav-item.active { background: var(--action-soft); color: var(--action); font-weight: 600; }

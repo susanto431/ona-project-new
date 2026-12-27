@@ -7,8 +7,11 @@ import { and, desc, eq, isNull, like } from 'drizzle-orm';
 import request from 'supertest';
 import { testApp, type TestApp } from './helpers';
 import { DEMO_PASSWORD } from '../src/db/seed';
-import { auditLogs, outbox, passwordResets, platformAdmins, rateLimits, sessions, userRoles, users } from '../src/db/schema';
+import { auditLogs, companies, outbox, passwordResets, platformAdmins, rateLimits, sessions, userRoles, users } from '../src/db/schema';
 import { tambahAdminPlatform } from '../src/db/tambah-admin-platform';
+import { buatSlug, daftarPerusahaan, slugBentrok } from '../src/db/daftar-perusahaan';
+import type { Db } from '../src/db/client';
+import { PESAN_EMAIL_ADMIN_PLATFORM, PESAN_EMAIL_ASCII } from '../src/modules/platform/undangan';
 import { config } from '../src/config';
 
 type Agent = ReturnType<typeof request.agent>;
@@ -169,6 +172,8 @@ describe('MVP-D1 perusahaan: daftarkan, kirim ulang, ganti admin', () => {
 
   it('kirim ulang: tautan lama langsung tidak berlaku; klik ganda dalam 30 detik tidak membuat tautan kedua', async () => {
     const r = await a.post('/api/platform/perusahaan').send({ nama: 'PT Ulang Kirim', adminNama: 'Lina Marlina', adminEmail: 'lina@ulang.co.id' }).expect(201);
+    // Kiriman pertama BERHASIL (anti-kirim-ganda hanya berlaku setelah kiriman yang berhasil)
+    await t.db.update(userRoles).set({ inviteFailedAt: null }).where(eq(userRoles.companyId, r.body.id));
     const lama = tokenDari(r.body.tautan);
     // Tautan baru dibuat < 30 detik lalu → dianggap sudah terkirim
     const ganda = await a.post(`/api/platform/perusahaan/${r.body.id}/kirim-ulang`).expect(200);
@@ -355,5 +360,189 @@ describe('perintah operator platform:admin (fungsi tambahAdminPlatform)', () => 
     expect(s.body.home).toBe('/platform');
     const [after] = await t.db.select().from(platformAdmins).where(eq(platformAdmins.id, r.id));
     expect(after.acceptedAt).not.toBeNull();
+  });
+});
+
+/** Regresi dari penguji QA independen (item MAJOR/MINOR/HARDENING). */
+describe('regresi penguji: aturan undangan admin', () => {
+  let t: TestApp;
+  let a: Agent;
+  const resetRl = () => t.db.delete(rateLimits).where(like(rateLimits.key, 'platform-undang:%'));
+  const cek = async (tautan: string) => (await t.agent().post('/api/auth/reset/cek').send({ token: tokenDari(tautan) }).expect(200)).body.valid as boolean;
+  const baris = async (id: string) => (await a.get('/api/platform/perusahaan').expect(200)).body.items.find((i: { id: string }) => i.id === id);
+  beforeAll(async () => {
+    t = await testApp();
+    a = (await masukPlatform(t)).a;
+  });
+  afterAll(async () => t?.close());
+
+  it('MAJOR 1: email admin platform (aktif, masih diundang, atau diri sendiri) ditolak sebagai admin perusahaan', async () => {
+    await resetRl();
+    // Diri sendiri lewat Ganti admin
+    const g = await a.post(`/api/platform/perusahaan/${t.ids.nusaId}/ganti-admin`).send({ nama: 'Admin Platform', email: ADMIN_P.toUpperCase(), cabutLama: false }).expect(400);
+    expect(g.body.fields).toEqual({ email: PESAN_EMAIL_ADMIN_PLATFORM });
+    // Admin platform aktif lewat Daftarkan
+    const d = await a.post('/api/platform/perusahaan').send({ nama: 'PT Uji Privasi', adminNama: 'Admin Platform', adminEmail: ADMIN_P }).expect(400);
+    expect(d.body.fields).toEqual({ adminEmail: PESAN_EMAIL_ADMIN_PLATFORM });
+    // Admin platform yang masih diundang
+    await a.post('/api/platform/admin').send({ nama: 'Calon Admin', email: 'calon@hcc.co.id' }).expect(201);
+    const g2 = await a.post(`/api/platform/perusahaan/${t.ids.nusaId}/ganti-admin`).send({ nama: 'Calon Admin', email: 'calon@hcc.co.id' }).expect(400);
+    expect(g2.body.fields.email).toBe(PESAN_EMAIL_ADMIN_PLATFORM);
+    // Perintah operator memakai pemeriksaan yang sama
+    await expect(
+      daftarPerusahaan(t.db, { perusahaan: 'PT Lewat Perintah', adminNama: 'Calon Admin', adminEmail: 'calon@hcc.co.id', alamat: 'https://a.b' }),
+    ).rejects.toThrow(/milik admin platform HCC/);
+    // Tidak ada peran perusahaan yang dibuat untuk admin platform
+    const [me] = await t.db.select().from(users).where(eq(users.email, ADMIN_P));
+    expect(await t.db.select().from(userRoles).where(eq(userRoles.userId, me.id))).toHaveLength(0);
+  });
+
+  it('MAJOR 2: ganti admin dua kali sebelum diterima → pencabutan admin asli pindah ke admin terbaru', async () => {
+    await resetRl();
+    const g1 = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/ganti-admin`).send({ nama: 'Agus Baru', email: 'agus@sinarcontoh.example', cabutLama: true }).expect(200);
+    expect(g1.body).toMatchObject({ akanDicabut: 'Rina Wulandari', dibatalkan: null });
+    const g2 = await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/ganti-admin`).send({ nama: 'Citra Baru', email: 'citra@sinarcontoh.example', cabutLama: true }).expect(200);
+    expect(g2.body).toMatchObject({ akanDicabut: 'Rina Wulandari', dibatalkan: 'Agus Baru' });
+    expect((await baris(t.ids.sinarId)).admin).toMatchObject({ nama: 'Citra Baru', menggantikan: 'Rina Wulandari' });
+    // Citra menerima → peran Rina dicabut
+    const b = t.agent();
+    await b.post('/api/auth/reset').send({ token: tokenDari(g2.body.tautan), password: 'SandiKuat#2026x' }).expect(200);
+    await t.db.delete(rateLimits).where(like(rateLimits.key, 'login:%'));
+    await b.post('/api/auth/login').send({ email: 'citra@sinarcontoh.example', password: 'SandiKuat#2026x' }).expect(200);
+    await b.post('/api/auth/terms').send({ terms: true, dataProcessing: true }).expect(200);
+    const [rr] = await t.db.select().from(userRoles).innerJoin(users, eq(users.id, userRoles.userId)).where(and(eq(users.email, RINA), eq(userRoles.companyId, t.ids.sinarId), eq(userRoles.role, 'company_admin')));
+    expect(rr.user_roles.deactivatedAt).not.toBeNull();
+  });
+
+  it('MAJOR 2: tanpa centang cabut, pencabutan yang tertunda ikut dibatalkan', async () => {
+    await resetRl();
+    // Nusa: admin aktif seed → Tari (pending, cabut) → Umar (tidak cabut)
+    const awal = (await baris(t.ids.nusaId)).admin.nama;
+    await a.post(`/api/platform/perusahaan/${t.ids.nusaId}/ganti-admin`).send({ nama: 'Tari Baru', email: 'tari@nusa.example', cabutLama: true }).expect(200);
+    const g = await a.post(`/api/platform/perusahaan/${t.ids.nusaId}/ganti-admin`).send({ nama: 'Umar Baru', email: 'umar@nusa.example', cabutLama: false }).expect(200);
+    expect(g.body).toMatchObject({ akanDicabut: null, dibatalkan: 'Tari Baru' });
+    const row = await baris(t.ids.nusaId);
+    expect(row.admin).toMatchObject({ nama: 'Umar Baru', menggantikan: null });
+    const [r] = await t.db.select().from(userRoles).where(eq(userRoles.id, row.admin.roleId));
+    expect(r.replacesRoleId).toBeNull();
+    expect(awal).not.toBe('Umar Baru');
+  });
+
+  it('MINOR 3: setelah email GAGAL, kirim ulang dalam 30 detik benar-benar mencoba lagi', async () => {
+    await resetRl();
+    const r = await a.post('/api/platform/perusahaan').send({ nama: 'PT Gagal Kirim', adminNama: 'Lala Gagal', adminEmail: 'lala@gagal.co.id' }).expect(201);
+    expect(r.body.emailTerkirim).toBe(false);
+    const k = await a.post(`/api/platform/perusahaan/${r.body.id}/kirim-ulang`).expect(200);
+    expect(k.body).toMatchObject({ sudahDikirim: false, emailTerkirim: false });
+    expect(tokenDari(k.body.tautan)).not.toBe(tokenDari(r.body.tautan));
+    expect(await cek(k.body.tautan)).toBe(true);
+    // Sama untuk admin platform
+    const u = await a.post('/api/platform/admin').send({ nama: 'Gagal Kirim', email: 'gagal.kirim@hcc.co.id' }).expect(201);
+    const k2 = await a.post(`/api/platform/admin/${u.body.id}/kirim-ulang`).expect(200);
+    expect(k2.body).toMatchObject({ sudahDikirim: false, emailTerkirim: false });
+    expect(k2.body.tautan).toContain('atur-ulang-sandi');
+  });
+
+  it('MINOR 4: batalkan undangan admin platform tidak membatalkan undangan admin perusahaan orang yang sama; "sandi dibuat" dari sandi sungguhan', async () => {
+    await resetRl();
+    const d = await a.post('/api/platform/perusahaan').send({ nama: 'PT Dua Peran', adminNama: 'Dua Peran', adminEmail: 'dua.peran@hcc.co.id' }).expect(201);
+    await t.db.update(passwordResets).set({ createdAt: new Date(Date.now() - 60_000) });
+    const u = await a.post('/api/platform/admin').send({ nama: 'Dua Peran', email: 'dua.peran@hcc.co.id' }).expect(201);
+    await a.post(`/api/platform/admin/${u.body.id}/batalkan`).expect(200);
+    // Tautan terbaru (dipakai bersama) tetap berlaku untuk undangan admin perusahaan
+    expect(await cek(u.body.tautan)).toBe(true);
+    let row = await baris(d.body.id);
+    expect(row.admin).toMatchObject({ sandiDibuat: false });
+    expect(['gagal', 'terkirim']).toContain(row.admin.status);
+    // Benar-benar membuat kata sandi (tanpa masuk) → baru "kata sandi sudah dibuat"
+    await t.db.update(userRoles).set({ inviteFailedAt: null }).where(eq(userRoles.companyId, d.body.id));
+    await t.agent().post('/api/auth/reset').send({ token: tokenDari(u.body.tautan), password: 'SandiKuat#2026x' }).expect(200);
+    row = await baris(d.body.id);
+    expect(row.admin).toMatchObject({ status: 'terkirim', sandiDibuat: true });
+
+    // Kebalikannya: undangan admin perusahaan dibatalkan (ganti admin) → undangan admin platform tetap berlaku
+    const p = await a.post('/api/platform/admin').send({ nama: 'Eka Ganda', email: 'eka.ganda@hcc.co.id' }).expect(201);
+    await t.db.update(platformAdmins).set({ deactivatedAt: new Date() }).where(eq(platformAdmins.id, p.body.id)); // sementara, agar boleh didaftarkan
+    const d2 = await a.post('/api/platform/perusahaan').send({ nama: 'PT Eka Ganda', adminNama: 'Eka Ganda', adminEmail: 'eka.ganda@hcc.co.id' }).expect(201);
+    await t.db.update(platformAdmins).set({ deactivatedAt: null }).where(eq(platformAdmins.id, p.body.id));
+    await a.post(`/api/platform/perusahaan/${d2.body.id}/ganti-admin`).send({ nama: 'Fani Baru', email: 'fani@ekaganda.co.id' }).expect(200);
+    expect(await cek(d2.body.tautan)).toBe(true);
+    const ekaRow = (await a.get('/api/platform/admin').expect(200)).body.items.find((i: { email: string }) => i.email === 'eka.ganda@hcc.co.id');
+    expect(ekaRow).toMatchObject({ sandiDibuat: false });
+    expect(ekaRow.status).not.toBe('kedaluwarsa');
+  });
+
+  it('MINOR 5: kode dari nama panjang dipotong dulu, baru tanda hubung di ujung dibuang', async () => {
+    await resetRl();
+    const nama = 'PT ' + 'a'.repeat(39) + ' Bbbb';
+    expect(buatSlug(nama)).toBe('a'.repeat(39));
+    expect(buatSlug('PT  Maju--Jaya ')).toBe('maju-jaya');
+    const r = await a.post('/api/platform/perusahaan').send({ nama, adminNama: 'Abc Def', adminEmail: 'abc@panjang.co.id' }).expect(201);
+    expect(r.body.kode).toBe('a'.repeat(39));
+  });
+
+  it('MINOR 6: email dengan karakter tak tercetak/non-ASCII ditolak (admin platform, daftarkan, ganti admin)', async () => {
+    await resetRl();
+    for (const email of ['admin.platform\u200b@hcc.co.id', 'q@hcc.co.\u0456d', 'v@hcc.co.id\u200b']) {
+      const r = await a.post('/api/platform/admin').send({ nama: 'Uji Email', email }).expect(400);
+      expect(r.body.fields).toEqual({ email: PESAN_EMAIL_ASCII });
+    }
+    const d = await a.post('/api/platform/perusahaan').send({ nama: 'PT Email Aneh', adminNama: 'Abc Def', adminEmail: 'abc\u200b@aneh.co.id' }).expect(400);
+    expect(d.body.fields).toEqual({ adminEmail: PESAN_EMAIL_ASCII });
+    const g = await a.post(`/api/platform/perusahaan/${t.ids.nusaId}/ganti-admin`).send({ nama: 'Abc Def', email: 'ab\u00e7@aneh.co.id' }).expect(400);
+    expect(g.body.fields).toEqual({ email: PESAN_EMAIL_ASCII });
+    await expect(tambahAdminPlatform(t.db, { nama: 'Uji Email', email: 'x\u200b@hcc.co.id', alamat: 'https://a.b' })).rejects.toThrow(/hanya huruf, angka, dan tanda baca biasa/);
+    // Spasi di ujung tetap dirapikan, bukan ditolak
+    await a.post('/api/platform/admin').send({ nama: 'Uji Spasi', email: '  spasi@hcc.co.id ' }).expect(201);
+  });
+
+  it('MINOR 7: nama admin baru di Ganti admin maksimal 120 karakter', async () => {
+    await resetRl();
+    const r = await a.post(`/api/platform/perusahaan/${t.ids.nusaId}/ganti-admin`).send({ nama: 'x'.repeat(121), email: 'panjang@nusa.example' }).expect(400);
+    expect(r.body.fields).toEqual({ nama: 'Nama admin maksimal 120 karakter.' });
+  });
+
+  it('HARDENING 8: bentrok indeks unik kode (balapan) → galat isian yang sama, bukan 500', async () => {
+    // Pemeriksaan kode awal "terlewat" (seolah pendaftaran lain menyimpan kode yang sama di antaranya)
+    let lewati = true;
+    const db = Object.create(t.db) as Db & { select: (...x: unknown[]) => unknown };
+    db.select = (...x: unknown[]) => {
+      const q = (t.db.select as (...y: unknown[]) => { from: (tbl: unknown) => unknown })(...x);
+      const from = q.from.bind(q);
+      q.from = (tbl: unknown) => {
+        if (tbl === companies && lewati) {
+          lewati = false;
+          return { where: () => ({ limit: async () => [] }) };
+        }
+        return from(tbl);
+      };
+      return q;
+    };
+    const e = await daftarPerusahaan(db, { perusahaan: 'PT Balapan', slug: 'sinar-contoh', adminNama: 'Abc Def', adminEmail: 'balap@balapan.co.id', alamat: 'https://a.b' }).catch((x) => x);
+    expect(e.fields).toEqual({ kode: 'Kode ini sudah dipakai PT Sinar Contoh. Pakai kode lain, misalnya sinar-contoh-2.' });
+    expect(lewati).toBe(false);
+    expect(await t.db.select().from(users).where(eq(users.email, 'balap@balapan.co.id'))).toHaveLength(0);
+    expect(slugBentrok({ cause: { code: '23505', constraint: 'companies_slug_unique' } })).toBe(true);
+    expect(slugBentrok({ code: '23505', constraint: 'users_email_unique' })).toBe(false);
+  });
+
+  it('HARDENING 9: dua admin saling menonaktifkan bersamaan → tetap tersisa minimal 1 admin aktif', async () => {
+    await resetRl();
+    const u = await a.post('/api/platform/admin').send({ nama: 'Kedua Admin', email: 'kedua@hcc.co.id' }).expect(201);
+    const b = t.agent();
+    await b.post('/api/auth/reset').send({ token: tokenDari(u.body.tautan), password: 'SandiKuat#2026x' }).expect(200);
+    await t.db.delete(rateLimits).where(like(rateLimits.key, 'login:%'));
+    await b.post('/api/auth/login').send({ email: 'kedua@hcc.co.id', password: 'SandiKuat#2026x' }).expect(200);
+    await lolosKode(b);
+    await b.post('/api/auth/terms').send({ terms: true, dataProcessing: true }).expect(200);
+    // Admin lain yang aktif dinonaktifkan dulu, agar tinggal dua
+    const semua = await t.db.select().from(platformAdmins).innerJoin(users, eq(users.id, platformAdmins.userId)).where(isNull(platformAdmins.deactivatedAt));
+    for (const r of semua) if (![ADMIN_P, 'kedua@hcc.co.id'].includes(r.users.email)) await t.db.update(platformAdmins).set({ deactivatedAt: new Date() }).where(eq(platformAdmins.id, r.platform_admins.id));
+    const pertama = semua.find((r) => r.users.email === ADMIN_P)!.platform_admins.id;
+    const kedua = semua.find((r) => r.users.email === 'kedua@hcc.co.id')!.platform_admins.id;
+    const rs = await Promise.all([a.post(`/api/platform/admin/${kedua}/nonaktif`), b.post(`/api/platform/admin/${pertama}/nonaktif`)]);
+    expect(rs.filter((r) => r.status === 200)).toHaveLength(1);
+    const aktif = await t.db.select().from(platformAdmins).where(isNull(platformAdmins.deactivatedAt));
+    expect(aktif.filter((x) => x.acceptedAt).length).toBeGreaterThanOrEqual(1);
   });
 });
