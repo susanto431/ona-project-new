@@ -10,8 +10,8 @@ import { AuditService } from '../../common/audit.service';
 import { badRequest } from '../../common/errors';
 
 const LoginDto = z.object({
-  email: z.string().trim().min(1, 'Isi email atau username.'),
-  password: z.string().min(1, 'Isi kata sandi.'),
+  email: z.string().trim().min(1, 'Isi email atau username.').max(200, 'Maksimal 200 karakter.'),
+  password: z.string().min(1, 'Isi kata sandi.').max(200, 'Maksimal 200 karakter.'),
 });
 const CodeDto = z.object({ code: z.string().trim().min(6, 'Isi 6 angka dari aplikasi pembuat kode.') });
 const SelectDto = z.object({
@@ -25,11 +25,12 @@ const TermsDto = z.object({
 const strongPassword = z
   .string()
   .min(10, 'Minimal 10 karakter.')
+  .max(200, 'Maksimal 200 karakter.')
   .regex(/[A-Za-z]/, 'Gunakan huruf.')
   .regex(/\d/, 'Gunakan minimal satu angka.');
-const ChangeDto = z.object({ current: z.string().min(1, 'Isi kata sandi saat ini.'), password: strongPassword });
-const ForgotDto = z.object({ email: z.string().trim().min(1, 'Isi email Anda.') });
-const ResetDto = z.object({ token: z.string().min(10), password: strongPassword });
+const ChangeDto = z.object({ current: z.string().min(1, 'Isi kata sandi saat ini.').max(200, 'Maksimal 200 karakter.'), password: strongPassword });
+const ForgotDto = z.object({ email: z.string().trim().min(1, 'Isi email Anda.').max(200, 'Maksimal 200 karakter.') });
+const ResetDto = z.object({ token: z.string().min(10).max(200), password: strongPassword });
 
 @Controller('auth')
 export class AuthController {

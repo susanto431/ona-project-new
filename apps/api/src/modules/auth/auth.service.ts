@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
+import { randomInt } from 'node:crypto';
 import { authenticator } from 'otplib';
 import * as QRCode from 'qrcode';
 import { DB, type Db } from '../../common/db.module';
@@ -165,7 +166,7 @@ export class AuthService {
     await this.rl.reset(`mfa:${ctx.userId}`);
     let backupCodes: string[] | undefined;
     if (!u.totpEnabledAt) {
-      backupCodes = Array.from({ length: 8 }, () => String(Math.floor(10_000_000 + Math.random() * 89_999_999)));
+      backupCodes = Array.from({ length: 8 }, () => String(randomInt(10_000_000, 100_000_000)));
       await this.db
         .update(users)
         .set({ totpEnabledAt: new Date(), backupCodeHashes: backupCodes.map(sha256) })
@@ -191,6 +192,8 @@ export class AuthService {
   async changePassword(ctx: UserCtx, current: string, next: string) {
     await this.verifyPasswordOf(ctx.userId, current);
     await this.db.update(users).set({ passwordHash: await bcrypt.hash(next, 12), mustChangePassword: false }).where(eq(users.id, ctx.userId));
+    // Cabut semua sesi lain milik pengguna ini (mis. perangkat yang dicuri); sesi saat ini tetap.
+    await this.sessions.revokeUserExcept(ctx.userId, ctx.sessionId);
     await this.audit.log(ctx, 'ganti_kata_sandi', { type: 'user', id: ctx.userId });
   }
 

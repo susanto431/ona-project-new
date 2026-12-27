@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, gt, isNull } from 'drizzle-orm';
+import { and, eq, gt, isNull, ne } from 'drizzle-orm';
 import type { Request, Response } from 'express';
 import { DB, type Db } from '../db.module';
 import { sessions } from '../../db/schema';
@@ -86,6 +86,13 @@ export class SessionService {
 
   async revokeRespondent(respondentId: string) {
     await this.db.update(sessions).set({ revokedAt: new Date() }).where(and(eq(sessions.respondentId, respondentId), isNull(sessions.revokedAt)));
+  }
+
+  async revokeUserExcept(userId: string, keepSessionId: string) {
+    await this.db
+      .update(sessions)
+      .set({ revokedAt: new Date() })
+      .where(and(eq(sessions.userId, userId), ne(sessions.id, keepSessionId), isNull(sessions.revokedAt)));
   }
 
   async revokeUser(userId: string) {
