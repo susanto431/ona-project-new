@@ -452,7 +452,7 @@ describe('F. admin/analis/kepala unit tidak menerima isi jawaban atau siapa yang
     await h.a.put('/api/r/jawaban/KOL-2').send({ mode: 'none' }).expect(200);
     const ti = await openAs(t, 'SC-0603');
     tini = ti.respondentId;
-    await ti.a.post('/api/r/persetujuan').send({ agree: false, alasan: 'Sedang cuti panjang' }).expect(200);
+    await ti.a.post('/api/r/persetujuan').send({ agree: false, alasan: { kategori: 'cuti_panjang' } }).expect(200);
   });
   afterAll(async () => t?.close());
 

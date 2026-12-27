@@ -25,15 +25,27 @@ const PasswordDto = z.object({
     .regex(/[A-Za-z]/, 'Gunakan huruf dan angka.')
     .regex(/\d/, 'Gunakan huruf dan angka.'),
 });
+/** US-62: alasan tidak ikut wajib dipilih; dua pilihan butuh isian. */
+const AlasanDto = z.discriminatedUnion(
+  'kategori',
+  [
+    z.object({
+      kategori: z.literal('masa_kerja_singkat'),
+      detail: z.string({ required_error: 'Tulis berapa lama Anda sudah bekerja.' }).trim().min(1, 'Tulis berapa lama Anda sudah bekerja.').max(60, 'Maksimal 60 karakter.'),
+    }),
+    z.object({ kategori: z.literal('cuti_panjang') }),
+    z.object({
+      kategori: z.literal('lainnya'),
+      detail: z.string({ required_error: 'Tulis alasan Anda.' }).trim().min(1, 'Tulis alasan Anda.').max(300, 'Maksimal 300 karakter.'),
+    }),
+  ],
+  { errorMap: () => ({ message: 'Pilih alasan Anda tidak ikut.' }) },
+);
 const ConsentDto = z.union([
   z.object({ agree: z.literal(true), researchOptIn: z.boolean().default(false) }),
   z.object({
     agree: z.literal(false),
-    alasan: z
-      .string({ required_error: 'Tulis alasan singkat Anda tidak ikut.' })
-      .trim()
-      .min(3, 'Tulis alasan singkat Anda tidak ikut.')
-      .max(300, 'Maksimal 300 karakter.'),
+    alasan: AlasanDto,
   }),
 ]);
 const AnswerDto = z.discriminatedUnion('mode', [

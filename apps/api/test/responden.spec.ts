@@ -244,7 +244,7 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
 
   it('menolak → declined, jawaban dihapus; berubah pikiran → bisa setuju lagi', async () => {
     const { a, respondentId } = await openAs('SC-0306');
-    const r = await a.post('/api/r/persetujuan').send({ agree: false, alasan: 'Sedang cuti panjang' }).expect(200);
+    const r = await a.post('/api/r/persetujuan').send({ agree: false, alasan: { kategori: 'cuti_panjang' } }).expect(200);
     expect(r.body.status).toBe('declined');
     expect(r.body.consent).toBe('declined');
     const [c] = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
@@ -255,7 +255,7 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(back.body.status).toBe('not_started');
   });
 
-  it('menolak wajib dengan alasan (3–300 karakter), tersimpan di catatan persetujuan', async () => {
+  it('menolak wajib memilih alasan (US-62); isian wajib untuk masa kerja singkat dan lainnya; tersimpan tanpa nama', async () => {
     // Pegawai mana pun yang belum mulai dan tidak dipakai tes lain
     const dipakai = new Set(['SC-0105', 'SC-0217', 'SC-0218', 'SC-0219', 'SC-0220', 'SC-0231', 'SC-0242', 'SC-0305', 'SC-0306', 'SC-0307', 'SC-0318', 'SC-0511', 'SC-0603']);
     const calon = await t.db
@@ -265,16 +265,20 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
       .where(and(eq(respondents.status, 'not_started'), eq(respondents.channel, 'email')));
     const code = calon.map((x) => x.code).find((c) => !dipakai.has(c))!;
     const { a, respondentId } = await openAs(code);
-    await a.post('/api/r/persetujuan').send({ agree: false, alasan: 'x'.repeat(301) }).expect(400);
+    const tolak = (alasan: unknown) => a.post('/api/r/persetujuan').send({ agree: false, alasan });
     await a.post('/api/r/persetujuan').send({ agree: false }).expect(400);
-    await a.post('/api/r/persetujuan').send({ agree: false, alasan: '   ' }).expect(400);
-    await a.post('/api/r/persetujuan').send({ agree: false, alasan: '  Baru bekerja 1 minggu  ' }).expect(200);
+    await tolak({ kategori: 'tidak-dikenal' }).expect(400);
+    await tolak({ kategori: 'masa_kerja_singkat' }).expect(400);
+    await tolak({ kategori: 'masa_kerja_singkat', detail: '   ' }).expect(400);
+    await tolak({ kategori: 'lainnya' }).expect(400);
+    await tolak({ kategori: 'lainnya', detail: 'x'.repeat(301) }).expect(400);
+    await tolak({ kategori: 'masa_kerja_singkat', detail: '  1 minggu  ' }).expect(200);
     // Tersimpan tanpa tautan ke responden: tabel tidak punya kolom responden/pegawai/waktu
     const rows = await t.db.select().from(declineReasons);
-    expect(rows.map((x) => x.reason)).toContain('Baru bekerja 1 minggu');
-    expect(Object.keys(rows[0]).sort()).toEqual(['companyId', 'id', 'reason', 'waveId']);
+    expect(rows.map((x) => [x.category, x.reason])).toContainEqual(['masa_kerja_singkat', '1 minggu']);
+    expect(Object.keys(rows[0]).sort()).toEqual(['category', 'companyId', 'id', 'reason', 'waveId']);
     const [c] = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
-    expect(JSON.stringify(c)).not.toContain('Baru bekerja');
+    expect(JSON.stringify(c)).not.toContain('1 minggu');
   });
 
   it('tarik persetujuan menghapus jawaban, status declined', async () => {

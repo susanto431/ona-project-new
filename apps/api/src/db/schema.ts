@@ -346,7 +346,10 @@ export const declineReasons = pgTable(
     id: id(),
     companyId: uuid('company_id').notNull().references(() => companies.id),
     waveId: uuid('wave_id').notNull().references(() => waves.id),
-    reason: text('reason').notNull(),
+    /** 'masa_kerja_singkat' | 'cuti_panjang' | 'lainnya' */
+    category: text('category').notNull().default('lainnya'),
+    /** Isian bebas: lama masa kerja (masa_kerja_singkat) atau alasan (lainnya); kosong untuk cuti_panjang. */
+    reason: text('reason'),
   },
   (t) => [index('decline_reasons_wave_idx').on(t.waveId)],
 );

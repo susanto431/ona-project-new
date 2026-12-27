@@ -450,7 +450,11 @@ export class RespondenService {
 
   // ---------------------------------------------------------------- 5. persetujuan
 
-  async consent(ctx: RespondentCtx, dto: { agree: boolean; researchOptIn?: boolean; alasan?: string }, req: Request) {
+  async consent(
+    ctx: RespondentCtx,
+    dto: { agree: boolean; researchOptIn?: boolean; alasan?: { kategori: 'masa_kerja_singkat' | 'cuti_panjang' | 'lainnya'; detail?: string } },
+    req: Request,
+  ) {
     const r = await this.respondent(ctx);
     this.assertRunning(await this.waves.byId(ctx.companyId, r.waveId));
     await this.db.insert(consents).values({
@@ -476,7 +480,10 @@ export class RespondenService {
       await this.db.update(respondents).set({ status: 'declined', stepsDone: 0, submittedAt: null }).where(eq(respondents.id, r.id));
       await this.audit.log(ctx, 'tidak_ikut', { type: 'respondent', id: r.id, actorLabel: 'Responden' });
       // Alasan disimpan terpisah, tanpa id responden dan tanpa waktu (US-62: tidak dikaitkan dengan nama).
-      if (dto.alasan) await this.db.insert(declineReasons).values({ companyId: ctx.companyId, waveId: r.waveId, reason: dto.alasan });
+      if (dto.alasan)
+        await this.db
+          .insert(declineReasons)
+          .values({ companyId: ctx.companyId, waveId: r.waveId, category: dto.alasan.kategori, reason: dto.alasan.detail ?? null });
     }
     return this.me(ctx);
   }
