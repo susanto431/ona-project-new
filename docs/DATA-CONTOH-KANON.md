@@ -87,6 +87,9 @@ Jaringan dan kode item:
 - Dedi: WA terdaftar 0812-3456-4471 (salah, gagal 6× sejak 5 Jan) → nomor benar 0812-3456-4417.
 - Masalah unggahan A2 (30 Des): (1) Yusuf Ramadhan email sama dengan pegawai lain, (2) Lina Marlina divisi tertulis "Produksi Timur" (tidak dikenal), (3) Keuangan belum punya kepala unit (ditetapkan: Hendra Gunawan).
 - Tim analis: Fajar Nugroho (mitra analis), memegang PT Sinar Contoh dan PT Contoh Nusantara.
+- Tokoh tambahan Gelombang 2 (disetujui Kartika 28 Des 2026, MVP-E0 G2-6):
+  - Irawan Setiadi · SC-0002 · Direktur Utama · peran platform Manajemen perusahaan (pembaca hasil, MVP-E7).
+  - Yuni Astuti · SC-0108 · Manajer Pengembangan SDM · SDM / SDM · Jakarta · HR manager pertama PT Sinar Contoh, ditambahkan admin (Rina Wulandari) Jumat 22 Jan 2027 pukul 11.15, setelah pengumpulan ditutup. Selama pengumpulan PT Sinar Contoh tetap belum punya HR manager (lihat §5 dan butir A6 di §8).
 
 ## 7. Aturan peran yang ditegaskan peninjau
 
