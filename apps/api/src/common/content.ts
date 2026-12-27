@@ -35,14 +35,18 @@ export function privacySentence(viewers: string[]) {
 /** Kalimat ringkas untuk undangan dan pengingat (tidak menyebut peran, karena bergantung pengaturan perusahaan). */
 export const INVITE_PRIVACY_LINE = 'Ini bukan penilaian kinerja. Atasan, kepala unit, dan admin tidak melihat jawaban Anda.';
 
-/** Teks lembar persetujuan peserta (satu sumber untuk A3 pratinjau dan B2). Hash-nya dicatat di tabel consents. */
+/**
+ * Teks pemberitahuan peserta (satu sumber untuk A3 pratinjau dan B2). Hash-nya dicatat di tabel consents.
+ * Sejak 27 Des 2026 berupa pemberitahuan (survei wajib); hak tarik, salinan, dan hapus diatur di perjanjian kerja sama
+ * dengan perusahaan, bukan di bagian responden.
+ */
 export const CONSENT_TEXT = [
   'Survei ini memetakan alur komunikasi dan kerja sama dalam organisasi: siapa berbagi informasi, saran, dan dukungan dengan siapa. Hasilnya berupa peta jaringan, dan nama tidak tampil di laporan untuk manajemen.',
   'Ini bukan penilaian kinerja. Rekan yang Anda sebut tidak diberi tahu siapa yang menyebutnya.',
   'Siapa yang bisa membuka nama dan pilihan Anda mengikuti pengaturan akses perusahaan untuk survei ini, dan disebutkan di lembar ini. Atasan, kepala unit, dan admin tidak melihat jawaban Anda.',
   'Data diolah oleh tim analis (HCC dan mitra analis yang ditunjuk perusahaan) dan disimpan di penyedia hosting platform. Laporan hanya menampilkan angka gabungan; kelompok kurang dari 5 orang digabung.',
   'Jawaban disimpan sesuai perjanjian kerja sama antara perusahaan dan penyedia platform. Setelah masa itu berakhir, jawaban bernama dihapus.',
-  'Bila nanti ada peran lain yang perlu melihat data bernama, Anda akan menerima email pemberitahuan berisi peran tersebut dan alasannya, dan diminta persetujuan. Bila keberatan, hubungi PIC perusahaan.',
+  'Bila nanti ada peran lain yang perlu melihat data bernama, Anda akan menerima email pemberitahuan berisi peran tersebut dan alasannya, dan diminta persetujuan. Bila Anda tidak menyetujui, peran tersebut tidak mendapat akses ke data Anda. Bila keberatan, hubungi PIC perusahaan.',
   'Izin memakai jawaban untuk riset gabungan tanpa nama diminta terpisah dan boleh ditolak. Dasar hukum: UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi.',
 ];
 

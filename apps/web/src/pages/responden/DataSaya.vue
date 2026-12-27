@@ -35,8 +35,8 @@ const pic = computed(() => {
     <div class="flex flex-col gap-2">
       <h1 class="h1">Data saya</h1>
       <p class="r-b1 muted">
-        <template v-if="saya.consent === 'agreed' && saya.consentAt">Anda menyetujui lembar {{ saya.consentVersion.split(' · ')[0] }} pada {{ tanggalPendek(saya.consentAt) }}.</template>
-        <template v-else-if="saya.consent === 'none'">Anda belum menyetujui lembar persetujuan.</template>
+        <template v-if="saya.consent === 'agreed' && saya.consentAt">Anda membaca pemberitahuan {{ saya.consentVersion.split(' · ')[0] }} pada {{ tanggalPendek(saya.consentAt) }}.</template>
+        <template v-else-if="saya.consent === 'none'">Anda belum membaca pemberitahuan survei ini.</template>
         <template v-else-if="saya.consent === 'declined'">Anda memilih tidak ikut survei ini.</template>
         <template v-else>Persetujuan Anda sudah ditarik.</template>
       </p>

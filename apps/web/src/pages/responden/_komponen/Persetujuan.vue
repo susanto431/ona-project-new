@@ -95,7 +95,7 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
   <RespFrame :company="props.saya.companyName">
     <div class="flex flex-col gap-2">
       <h1 class="h1">Sebelum mulai</h1>
-      <p class="r-b1 muted">Baca penjelasan singkat ini sebelum mulai mengisi.</p>
+      <p class="r-b1 muted">Baca pemberitahuan singkat ini sebelum mulai mengisi.</p>
     </div>
     <div class="flex flex-col gap-4">
       <div class="r-butir">
@@ -160,7 +160,7 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
           <h3 class="b2s">Bila pengaturan akses berubah</h3>
           <p class="b2">
             Bila nanti ada peran lain yang perlu melihat data bernama, Anda akan menerima email pemberitahuan berisi peran tersebut dan alasannya, dan diminta
-            persetujuan. Bila keberatan, hubungi PIC perusahaan{{ pic ? `: ${pic}` : '' }}.
+            persetujuan. Bila Anda tidak menyetujui, peran tersebut tidak mendapat akses ke data Anda. Bila keberatan, hubungi PIC perusahaan{{ pic ? `: ${pic}` : '' }}.
           </p>
           <p class="b3 muted">Dasar hukum: UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi.</p>
         </div>
@@ -168,14 +168,14 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
     </div>
 
     <fieldset class="flex flex-col gap-2" style="border: 0; margin: 0; padding: 0">
-      <legend class="r-b1s" style="margin-bottom: 8px">Persetujuan Anda</legend>
+      <legend class="r-b1s" style="margin-bottom: 8px">Konfirmasi Anda</legend>
       <div v-if="coba && !(c1 && c2)" role="alert" class="r-err">
         <i class="ri-error-warning-line" aria-hidden="true"></i>
-        <p class="b2">Centang dua persetujuan wajib untuk mulai, atau pilih Tidak ikut.</p>
+        <p class="b2">Centang dua konfirmasi wajib untuk mulai, atau pilih Tidak ikut.</p>
       </div>
       <label :class="cls(c1)">
         <input v-model="c1" type="checkbox" />
-        <span class="flex flex-col"><span class="b2s">Saya memahami penjelasan ini dan setuju nama serta pilihan saya diproses untuk analisis ini</span><span class="b3 muted">Wajib</span></span>
+        <span class="flex flex-col"><span class="b2s">Saya sudah membaca dan memahami pemberitahuan ini</span><span class="b3 muted">Wajib</span></span>
       </label>
       <label :class="cls(c2)">
         <input v-model="c2" type="checkbox" />
@@ -195,7 +195,7 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
     <div v-if="err" role="alert" class="r-err"><i class="ri-error-warning-line" aria-hidden="true"></i><p class="b2">{{ err }}</p></div>
 
     <template #kaki>
-      <button type="button" class="btn btn-primary r-big r-full" :aria-busy="busy" @click="kirim(true)">{{ busy ? 'Menyimpan…' : 'Setuju dan mulai' }}</button>
+      <button type="button" class="btn btn-primary r-big r-full" :aria-busy="busy" @click="kirim(true)">{{ busy ? 'Menyimpan…' : 'Mulai mengisi' }}</button>
       <button type="button" class="btn btn-ghost r-tap" @click="tolakOpen = true">Tidak ikut</button>
     </template>
   </RespFrame>

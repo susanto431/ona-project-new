@@ -215,15 +215,15 @@ async function confirm() {
             </section>
 
             <section class="card flex flex-col gap-3" aria-labelledby="a3-setuju">
-              <h2 id="a3-setuju" class="h2">Lembar persetujuan</h2>
-              <span class="b3s muted">Pratinjau tampilan responden · teks sama dengan layar persetujuan responden</span>
+              <h2 id="a3-setuju" class="h2">Pemberitahuan untuk peserta</h2>
+              <span class="b3s muted">Pratinjau tampilan responden · teks sama dengan layar pemberitahuan responden</span>
               <div class="section flex flex-col gap-3" style="background: var(--bg-light)">
                 <span class="h3">Survei jaringan kerja {{ data.companyName }}</span>
                 <span class="b2">{{ data.questions }} pertanyaan, sekitar {{ data.minutes }} menit.</span>
                 <p v-for="(p, i) in data.consentText" :key="i" class="b2 m-0">{{ p }}</p>
                 <span class="b3 muted">Kebijakan privasi · Syarat &amp; ketentuan · {{ data.consentVersion }}</span>
                 <div class="flex flex-wrap gap-2" aria-hidden="true">
-                  <span class="b2s" style="padding: 8px 16px; border-radius: 8px; background: var(--bg-disabled); color: var(--text-black-secondary)">Setuju dan mulai</span>
+                  <span class="b2s" style="padding: 8px 16px; border-radius: 8px; background: var(--bg-disabled); color: var(--text-black-secondary)">Mulai mengisi</span>
                   <span class="b2s" style="padding: 8px 16px; border-radius: 8px; border: 1px solid var(--field-stroke); color: var(--text-black-secondary)">Tidak ikut</span>
                 </div>
               </div>
