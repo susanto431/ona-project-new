@@ -14,7 +14,6 @@ const lanjut = computed(() => lanjutAman(route.query.lanjut));
 const email = ref('');
 const sandi = ref('');
 const lihat = ref(false);
-const ingat = ref(false);
 const coba = ref(false);
 const busy = ref(false);
 const err = ref('');
@@ -108,8 +107,7 @@ onMounted(async () => {
         </div>
         <p v-if="pK" id="e-password" class="error-text">Isi kata sandi Anda.</p>
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <label class="a-cek b2" style="align-items: center"><input v-model="ingat" type="checkbox" class="check" style="margin: 0" />Ingat saya di perangkat ini</label>
+      <div class="flex flex-wrap items-center justify-end gap-3">
         <RouterLink to="/lupa-sandi" class="a-linkbtn">Lupa kata sandi?</RouterLink>
       </div>
       <button type="submit" class="btn btn-primary a-utama" :aria-busy="busy">{{ busy ? 'Memproses…' : 'Masuk' }}</button>
