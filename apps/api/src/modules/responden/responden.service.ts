@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, inArray, isNull, or, gt } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, ne, or, gt } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
 import type { Request, Response } from 'express';
 import { DB, type Db } from '../../common/db.module';
@@ -14,6 +14,7 @@ import {
   picks,
   respondentAccounts,
   respondents,
+  sessions,
   units,
   userRoles,
   users,
@@ -363,6 +364,18 @@ export class RespondenService {
       .update(respondentAccounts)
       .set({ passwordHash: await bcrypt.hash(password, 12), mustChangePassword: false, initialPasswordExpiresAt: null })
       .where(eq(respondentAccounts.respondentId, acc.respondentId));
+    // Cabut semua sesi responden lain milik orang ini (mis. perangkat yang dicuri); sesi saat ini tetap.
+    await this.db
+      .update(sessions)
+      .set({ revokedAt: new Date() })
+      .where(
+        and(
+          eq(sessions.kind, 'respondent'),
+          eq(sessions.respondentId, ctx.respondentId),
+          ne(sessions.id, ctx.sessionId),
+          isNull(sessions.revokedAt),
+        ),
+      );
     await this.audit.log(ctx, 'ganti_kata_sandi_responden', { type: 'respondent', id: ctx.respondentId, actorLabel: 'Responden' });
     return { ok: true };
   }
@@ -700,14 +713,22 @@ export class RespondenService {
         status: ans.find((a) => a.itemCode === it.code)?.status ?? 'unanswered',
         count: mine.length,
         hidden,
-        names: mine.map((p) => byId.get(p.peer)?.name ?? '(pegawai tidak aktif)'),
+        names: hidden ? [] : mine.map((p) => byId.get(p.peer)?.name ?? '(pegawai tidak aktif)'),
       };
     });
     const now = new Date();
     await this.db.insert(dataRequests).values({ companyId: ctx.companyId, respondentId: r.id, kind: 'copy', fulfilledAt: now });
     await this.audit.log(ctx, 'minta_salinan_data', { type: 'respondent', id: r.id, actorLabel: 'Responden' });
+    // Setelah akses diterbitkan ulang, nama rekan pilihan lama TIDAK dikirim lewat saluran apa pun
+    // (layar maupun email; alamat email bisa sudah diganti) — hanya jumlah (kanon §9.2).
     const statusText = (s: (typeof summary)[number]) =>
-      s.status === 'none' ? 'Tidak ada yang sesuai' : s.status === 'picked' ? s.names.join(', ') : 'Belum dijawab';
+      s.status === 'none'
+        ? 'Tidak ada yang sesuai'
+        : s.status === 'picked'
+          ? s.hidden
+            ? `${s.count} rekan dipilih (nama tidak ditampilkan karena akses Anda diterbitkan ulang)`
+            : s.names.join(', ')
+          : 'Belum dijawab';
     if (emp?.email) {
       const consentLine = consent ? `Persetujuan: ${this.consentState(consent) === 'agreed' ? 'setuju' : this.consentState(consent) === 'withdrawn' ? 'ditarik' : 'tidak ikut'} (${CONSENT_VERSION}) pada ${fmtWib(consent.createdAt)}` : 'Persetujuan: belum ada';
       const lines = summary.map((s) => `${s.no}. ${s.text}\n   ${statusText(s)}`);
@@ -726,7 +747,7 @@ export class RespondenService {
     // Tanpa email: tampilkan di layar. Setelah akses diterbitkan ulang, nama tidak ditampilkan (kanon §9.2).
     return {
       sent: false,
-      summary: summary.map((s) => ({ no: s.no, code: s.code, text: s.text, status: s.status, count: s.count, names: s.hidden ? [] : s.names, hidden: s.hidden })),
+      summary: summary.map((s) => ({ no: s.no, code: s.code, text: s.text, status: s.status, count: s.count, names: s.names, hidden: s.hidden })),
     };
   }
 

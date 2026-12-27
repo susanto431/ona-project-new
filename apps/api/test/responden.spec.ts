@@ -283,10 +283,15 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     const ok = await a.post('/api/r/masuk-akun').send({ p: 'sinar-contoh', username: 'Rudi.Hartono', password: 'k7Rm-q2Vx-9pT' }).expect(200);
     expect(ok.body.mustChangePassword).toBe(true);
     expect((await a.get('/api/r/saya').expect(200)).body.account.mustChangePassword).toBe(true);
+    // Sesi lain (perangkat lain) milik orang yang sama
+    const lain = t.agent();
+    await lain.post('/api/r/masuk-akun').send({ p: 'sinar-contoh', username: 'rudi.hartono', password: 'k7Rm-q2Vx-9pT' }).expect(200);
+    await lain.get('/api/r/saya').expect(200);
     const weak = await a.post('/api/r/ganti-sandi').send({ password: 'pendek1' }).expect(400);
     expect(weak.body.fields.password).toBeTruthy();
     await a.post('/api/r/ganti-sandi').send({ password: 'SandiBaruRudi2027' }).expect(200);
     expect((await a.get('/api/r/saya').expect(200)).body.account.mustChangePassword).toBe(false);
+    await lain.get('/api/r/saya').expect(401); // ganti sandi mencabut sesi lain, sesi ini tetap
     await a.post('/api/r/keluar').expect(200);
     await a.get('/api/r/saya').expect(401);
     await t.agent().post('/api/r/masuk-akun').send({ p: 'sinar-contoh', username: 'rudi.hartono', password: 'SandiBaruRudi2027' }).expect(200);
