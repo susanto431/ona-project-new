@@ -297,7 +297,7 @@ export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: bool
       const initial = `${p.code.slice(3)}-Awal-${ri(9000) + 1000}x`;
       await db.insert(s.respondentAccounts).values({
         respondentId: r.id, companyId: sinar.id, username, passwordHash: await bcrypt.hash(initial, 10),
-        mustChangePassword: true, initialPasswordExpiresAt: wibAt(addDays(today, 1), '23:59') /* demo: masih berlaku agar B1c bisa dicoba */,
+        mustChangePassword: true, initialPasswordExpiresAt: wibAt(addDays(today, 7), '23:59') /* demo: masih berlaku 7 hari agar B1c bisa dicoba */,
       });
       accounts.push(`${p.name}: username ${username} · kata sandi awal ${initial}`);
     }
