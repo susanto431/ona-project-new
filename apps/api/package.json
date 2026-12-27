@@ -12,7 +12,9 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:seed": "tsx src/db/seed.ts",
-    "db:reset": "tsx src/db/reset.ts"
+    "db:reset": "tsx src/db/reset.ts",
+    "platform:daftar": "tsx --env-file=../../.env.produksi src/db/daftar-perusahaan.ts",
+    "platform:kosongkan": "tsx --env-file=../../.env.produksi src/db/reset.ts --ya-kosongkan-produksi"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

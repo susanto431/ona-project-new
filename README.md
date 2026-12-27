@@ -41,9 +41,24 @@ npm run typecheck
 npm run cek-rahasia                   # wajib sebelum commit: repo ini PUBLIK
 ```
 
-### Memakai NeonDB saat lokal
-Isi `DATABASE_URL` di `.env.local` dengan connection string Neon, lalu `npm run db:migrate && npm run db:seed`.
+### Database lokal vs produksi
+- `.env.local` **tanpa** `DATABASE_URL` → PGlite lokal (`.data/pglite`). Data contoh hanya untuk di sini.
+- `db:reset` dan `db:seed` menolak jalan ke PostgreSQL/Neon, supaya data contoh tidak masuk ke produksi.
+- Perintah operator produksi membaca `.env.produksi` (tidak di-commit): `DATABASE_URL` Neon, `APP_URL`, `RESEND_API_KEY`, `MAIL_FROM`.
+
 Jangan pernah menulis connection string di berkas yang di-commit.
+
+### Perintah operator produksi (pemilik platform)
+```bash
+# Daftarkan perusahaan baru + admin perusahaannya. Admin menerima email undangan
+# (berlaku 72 jam) untuk membuat kata sandi; tautannya juga dicetak di terminal.
+npm run platform:daftar -w apps/api -- --perusahaan "PT Contoh Jaya" \
+  --admin-nama "Nama Admin" --admin-email admin@contoh.co.id \
+  [--slug contoh-jaya] [--sebutan-kepala-unit "Kepala Bagian"]
+
+# Kosongkan SELURUH database produksi (semua perusahaan & jawaban). Tidak bisa dibatalkan.
+npm run platform:kosongkan -w apps/api
+```
 
 ## Deploy ke Vercel (dikerjakan pemilik)
 1. Impor repo ini di Vercel. Pengaturan build sudah ada di `vercel.json` (build web + API, migrasi database, cron).
@@ -51,7 +66,7 @@ Jangan pernah menulis connection string di berkas yang di-commit.
 3. Cron: pengingat email Senin–Jumat 09.00 WIB (`/api/cron/pengingat`) dan gambar keadaan unit 18.00 WIB (`/api/cron/gambar-harian`). Keduanya sekali sehari, jadi cukup untuk paket Vercel Hobby.
    Undangan pertama tidak menunggu cron: dikirim saat survei dibuka begitu admin/analis membuka aplikasi atau responden membuka tautan (aman dari kiriman ganda).
 4. **Rotasi kata sandi Neon** sebelum produksi (string lama pernah dibagikan di chat).
-5. Data contoh tidak diisi di produksi. Perusahaan pertama dibuat lewat skrip operator (lihat `apps/api/src/db/`).
+5. Data contoh tidak diisi di produksi. Perusahaan dibuat dengan `npm run platform:daftar` (lihat di atas).
 
 ## Struktur
 ```

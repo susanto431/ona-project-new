@@ -417,6 +417,11 @@ export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: bool
 async function main() {
   if (config.isProd && process.env.ONA_ALLOW_SEED !== '1') throw new Error('Seed data contoh tidak dijalankan di produksi.');
   const h = await createDb();
+  // Data contoh (kata sandi publik) tidak boleh masuk ke PostgreSQL produksi tanpa sengaja.
+  if (h.kind === 'pg' && !process.argv.includes('--data-contoh-ke-postgres')) {
+    await h.close();
+    throw new Error('DATABASE_URL menunjuk PostgreSQL. Data contoh hanya untuk PGlite lokal (kosongkan DATABASE_URL di .env.local).');
+  }
   await runMigrations(h);
   const [{ n }] = (await h.db.execute(sql`select count(*)::int as n from companies`)).rows as { n: number }[];
   if (n > 0 && !process.argv.includes('--force')) {
