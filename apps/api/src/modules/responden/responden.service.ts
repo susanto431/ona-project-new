@@ -23,6 +23,7 @@ import {
 } from '../../db/schema';
 import type { RespondentCtx } from '../../common/auth/context';
 import { SessionService } from '../../common/auth/session.service';
+import { paragrafPengantar } from '../../common/pengantar';
 import { WaveService, type Wave } from '../../common/wave.service';
 import { AuditService } from '../../common/audit.service';
 import { MailService, esc } from '../../common/mail.service';
@@ -440,6 +441,8 @@ export class RespondenService {
       companyName: company.name,
       wave: { name: w.name, status: w.status, startsAt: w.startsAt, endsAt: w.endsAt, closedAt: closedAtOf(w) },
       estimatedMinutes: q?.estimatedMinutes ?? 12,
+      /** Kata pengantar di halaman sambutan (A4 langkah 3). Kosong = kalimat bawaan di layar. */
+      pengantar: { paragraf: paragrafPengantar(w.surveyIntro), nama: w.signerName ?? null, jabatan: w.signerTitle ?? null },
       itemCount: items.length,
       pickLimit: w.pickLimit,
       consent: this.consentState(consent),

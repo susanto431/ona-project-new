@@ -277,7 +277,13 @@ const layarKecil = typeof window !== 'undefined' ? window.matchMedia('(max-width
   <RespFrame v-else-if="view === 'sambutan'" :company="s.companyName">
     <div class="flex flex-col gap-2">
       <h1 class="h1">Halo, {{ s.firstName }}</h1>
-      <p class="r-b1">{{ s.companyName }} mengajak Anda mengisi survei singkat tentang siapa rekan kerja Anda sehari-hari.</p>
+      <template v-if="s.pengantar?.paragraf.length">
+        <p v-for="(par, i) in s.pengantar.paragraf" :key="i" class="r-b1" style="white-space: pre-line">{{ par }}</p>
+      </template>
+      <p v-else class="r-b1">{{ s.companyName }} mengajak Anda mengisi survei singkat tentang siapa rekan kerja Anda sehari-hari.</p>
+      <p v-if="s.pengantar?.nama" class="r-b1">
+        <span class="r-b1s">{{ s.pengantar.nama }}</span><br /><span class="b2 muted">{{ s.pengantar.jabatan ? `${s.pengantar.jabatan}, ${s.companyName}` : s.companyName }}</span>
+      </p>
     </div>
     <div class="flex flex-col gap-3">
       <div class="r-fakta"><i class="ri-survey-line" aria-hidden="true"></i><span class="r-b1">{{ s.itemCount }} pertanyaan, sekitar {{ s.estimatedMinutes }} menit</span></div>

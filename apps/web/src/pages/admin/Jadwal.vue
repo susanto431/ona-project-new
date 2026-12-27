@@ -10,6 +10,7 @@ import { fmtDateTime, fmtNum } from '@/lib/format';
 import PageHero from './_komponen/PageHero.vue';
 import Notice from './_komponen/Notice.vue';
 import Dikeluarkan from './_komponen/Dikeluarkan.vue';
+import KalimatPengantar from './_komponen/KalimatPengantar.vue';
 import { daysLabel, errFields, errMsg, fmtYmd, hm, useLoad } from './_komponen/useLoad';
 
 type J = {
@@ -33,7 +34,6 @@ const justSaved = ref(false);
 const saving = ref(false);
 const serverFields = ref<Record<string, string>>({});
 const serverMsg = ref('');
-const ch = ref<'email' | 'wa'>('email');
 const ambInfo = ref(false);
 
 watch(
@@ -193,16 +193,6 @@ const lockedText = computed(() =>
     ? 'Survei sudah dijadwalkan. Jadwal terkunci untuk diubah di sini; batalkan jadwal dulu di Tinjau & jadwalkan bila perlu mengubah.'
     : 'Survei sudah berjalan. Jadwal terkunci untuk diubah di sini; perpanjang dari Pemantauan.',
 );
-const preview = computed(() => {
-  const d = data.value;
-  const until = okDates.value ? `${fmtYmd(f.endDate)}, ${hm(f.endTime)} WIB` : '—';
-  return {
-    subject: `Pengingat: survei jaringan kerja ${d?.companyName ?? ''}`,
-    body: `Halo [nama pegawai], survei jaringan kerja ${d?.companyName ?? ''} belum selesai Anda isi. Jawaban yang sudah tersimpan tidak hilang.`,
-    until,
-    link: ch.value === 'email' ? 'Tautan pribadi Anda (jangan diteruskan ke orang lain)' : 'Tautan pribadi Anda (jangan dibagikan): …/r/•••••• (khusus untuk orang ini)',
-  };
-});
 </script>
 
 <template>
@@ -353,27 +343,8 @@ const preview = computed(() => {
                     </select>
                   </div>
                 </div>
-                <div class="flex flex-col gap-3">
-                  <div class="flex flex-wrap items-center justify-between gap-3">
-                    <span class="h3">Pratinjau pesan</span>
-                    <div role="tablist" aria-label="Kanal" class="flex gap-2">
-                      <button type="button" role="tab" :aria-selected="ch === 'email'" class="btn btn-sm" :class="ch === 'email' ? 'btn-secondary' : 'btn-ghost'" @click="ch = 'email'">
-                        <i class="ri-mail-line" aria-hidden="true"></i>Email
-                      </button>
-                      <button type="button" role="tab" :aria-selected="ch === 'wa'" class="btn btn-sm" :class="ch === 'wa' ? 'btn-secondary' : 'btn-ghost'" @click="ch = 'wa'">
-                        <i class="ri-whatsapp-line" aria-hidden="true"></i>WhatsApp
-                      </button>
-                    </div>
-                  </div>
-                  <div role="tabpanel" class="b2 flex flex-col gap-2" style="padding: 16px; border: 1px solid var(--line-grey); border-radius: 8px; background: var(--bg-light)">
-                    <span v-if="ch === 'email'" class="b3 muted">Subjek: {{ preview.subject }}</span>
-                    <span>{{ preview.body }}</span>
-                    <span class="tnum">Bisa diisi sampai {{ preview.until }}.</span>
-                    <span class="b2s">{{ preview.link }}</span>
-                    <span class="b3 muted">Ini bukan penilaian kinerja. Atasan, kepala unit, dan admin tidak melihat jawaban Anda.</span>
-                  </div>
-                </div>
               </div>
+              <KalimatPengantar />
             </section>
 
             <!-- 4 Ambang -->

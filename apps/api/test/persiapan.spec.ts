@@ -282,8 +282,11 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     const acc2 = await t.db.select().from(respondentAccounts).where(eq(respondentAccounts.companyId, t.ids.nusaId));
     expect(acc2.every((a) => a.passwordHash && a.mustChangePassword && a.initialPasswordExpiresAt)).toBe(true);
 
-    // Batalkan
+    // Batalkan: kalimat pengantar ikut ke gelombang draf yang baru
+    const pg = { undangan: 'Pesan undangan Nusa.', pengingat: '', halaman: 'Kata pengantar Nusa.', nama: 'Sari', jabatan: 'Direktur SDM' };
+    await sari.put('/api/admin/pengantar').send(pg).expect(200);
     const c = await sari.post('/api/admin/tinjau/batalkan').expect(200);
+    expect((await sari.get('/api/admin/pengantar').expect(200)).body).toMatchObject({ ...pg, kunci: { undangan: false, pengingat: false } });
     const tok2 = await t.db.select().from(accessTokens).where(inArray(accessTokens.respondentId, rs.map((r) => r.id)));
     expect(tok2.every((x) => !x.isActive)).toBe(true);
     expect((await t.db.select().from(respondentAccounts).where(eq(respondentAccounts.companyId, t.ids.nusaId))).length).toBe(0);

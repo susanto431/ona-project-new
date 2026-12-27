@@ -368,8 +368,9 @@ export class PemantauanService {
     }
     const link = 'https://…/r/••••';
     const note = q.catatan?.trim() || null;
-    const e = this.notify.emailText(q.jenis, nama, company.name, link, w.endsAt, note);
-    return { email: { subjek: e.subject, teks: e.text }, whatsapp: { teks: this.notify.waText(q.jenis, nama, company.name, link, w.endsAt, note) } };
+    const p = { ...w, menit: (await this.waves.questionnaire(w.id))?.estimatedMinutes ?? null };
+    const e = this.notify.emailText(q.jenis, nama, company.name, link, p, note);
+    return { email: { subjek: e.subject, teks: e.text }, whatsapp: { teks: this.notify.waText(q.jenis, nama, company.name, link, p, note) } };
   }
 
   pesanUmum(company: { name: string; slug: string }, endsAt: Date | null, adminName: string) {

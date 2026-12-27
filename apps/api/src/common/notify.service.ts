@@ -1,10 +1,11 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { and, eq } from 'drizzle-orm';
 import { DB, type Db } from './db.module';
-import { companies, dispatches, employees, respondentAccounts, respondents, waves } from '../db/schema';
+import { companies, dispatches, employees, questionnaires, respondentAccounts, respondents, waves } from '../db/schema';
 import { MailService, esc } from './mail.service';
 import { AccessService, waLink } from './access.service';
 import { INVITE_PRIVACY_LINE } from './content';
+import { paragrafPengantar, pembukaPengingatBawaan, pembukaUndanganBawaan, salamEmail, salamWa, type Pengantar } from './pengantar';
 import { config } from '../config';
 
 const fmtWib = (d: Date | null) =>
@@ -34,57 +35,68 @@ export class NotifyService {
 
   private async load(respondentId: string) {
     const [r] = await this.db
-      .select({ r: respondents, e: employees, w: waves, c: companies })
+      .select({ r: respondents, e: employees, w: waves, c: companies, menit: questionnaires.estimatedMinutes })
       .from(respondents)
       .innerJoin(employees, eq(employees.id, respondents.employeeId))
       .innerJoin(waves, eq(waves.id, respondents.waveId))
       .innerJoin(companies, eq(companies.id, respondents.companyId))
+      .leftJoin(questionnaires, eq(questionnaires.waveId, respondents.waveId))
       .where(eq(respondents.id, respondentId))
       .limit(1);
     return r;
   }
 
-  /** Pesan WhatsApp siap kirim (teks polos). */
-  waText(kind: DispatchKind, name: string, company: string, link: string, endsAt: Date | null, note?: string | null) {
+  /** Pesan WhatsApp siap kirim (teks polos). Pembuka dan penanda tangan dari kalimat pengantar gelombang (A4). */
+  waText(kind: DispatchKind, name: string, company: string, link: string, p: Pengantar, note?: string | null) {
     const first = name.split(' ')[0];
-    const opener =
-      kind === 'invitation'
-        ? `Halo ${first}, ${company} mengajak Anda mengisi survei singkat tentang rekan kerja sehari-hari (sekitar 12 menit).`
-        : kind === 'reissue'
-          ? `Halo ${first}, ini tautan baru survei jaringan kerja ${company}. Tautan lama sudah tidak berlaku.`
-          : `Halo ${first}, pengingat: survei jaringan kerja ${company} belum selesai Anda isi.`;
+    const sendiri = kind === 'invitation' ? p.inviteIntro : kind === 'reminder' ? p.reminderIntro : null;
+    const pembuka = sendiri?.trim()
+      ? [`Halo ${first},`, ...paragrafPengantar(sendiri)]
+      : [
+          kind === 'invitation'
+            ? `Halo ${first}, ${company} mengajak Anda mengisi survei singkat tentang rekan kerja sehari-hari (sekitar ${p.menit ?? 12} menit).`
+            : kind === 'reissue'
+              ? `Halo ${first}, ini tautan baru survei jaringan kerja ${company}. Tautan lama sudah tidak berlaku.`
+              : `Halo ${first}, pengingat: survei jaringan kerja ${company} belum selesai Anda isi.`,
+        ];
+    const menit = kind === 'invitation' && sendiri?.trim() && p.menit ? ` Perkiraan waktu ±${p.menit} menit.` : '';
     return [
-      opener,
+      ...pembuka,
       note ? `Catatan dari admin: ${note}` : null,
       `Tautan pribadi Anda (jangan dibagikan): ${link}`,
-      endsAt ? `Bisa diisi sampai ${fmtWib(endsAt)}.` : null,
+      p.endsAt ? `Bisa diisi sampai ${fmtWib(p.endsAt)}.${menit}` : menit.trim() || null,
       INVITE_PRIVACY_LINE,
+      kind === 'reissue' ? null : salamWa(p),
     ]
       .filter(Boolean)
       .join('\n\n');
   }
 
   /** Teks email undangan/pengingat/akses baru (satu sumber untuk pengiriman dan pratinjau C2). */
-  emailText(kind: DispatchKind, name: string, company: string, link: string, endsAt: Date | null, note?: string | null) {
+  emailText(kind: DispatchKind, name: string, company: string, link: string, p: Pengantar, note?: string | null) {
     const subject =
       kind === 'invitation' ? `Undangan survei jaringan kerja ${company}` : kind === 'reissue' ? `Tautan baru survei jaringan kerja ${company}` : `Pengingat: survei jaringan kerja ${company}`;
+    const pembuka =
+      kind === 'invitation'
+        ? p.inviteIntro?.trim() ? paragrafPengantar(p.inviteIntro) : [pembukaUndanganBawaan(company)]
+        : kind === 'reissue'
+          ? ['Berikut tautan baru Anda. Tautan lama sudah tidak berlaku. Jawaban yang sudah tersimpan tidak hilang.']
+          : [...(p.reminderIntro?.trim() ? paragrafPengantar(p.reminderIntro) : [pembukaPengingatBawaan(company)]), 'Jawaban yang sudah tersimpan tidak hilang.'];
+    const menit = kind === 'invitation' && p.menit ? ` Perkiraan waktu ±${p.menit} menit.` : '';
     const text = [
       `Halo ${name},`,
-      kind === 'invitation'
-        ? `${company} mengajak Anda mengisi survei singkat tentang dengan siapa Anda bekerja sama, berbagi informasi, dan meminta saran. Perkiraan waktu 12 menit. Ini bukan penilaian kinerja.`
-        : kind === 'reissue'
-          ? 'Berikut tautan baru Anda. Tautan lama sudah tidak berlaku. Jawaban yang sudah tersimpan tidak hilang.'
-          : 'Survei jaringan kerja belum selesai Anda isi. Jawaban yang sudah tersimpan tidak hilang.',
+      ...pembuka,
       note ? `Catatan dari admin: ${note}` : '',
       `Tautan pribadi Anda (jangan diteruskan ke orang lain):\n${link}`,
-      endsAt ? `Bisa diisi sampai ${fmtWib(endsAt)}.` : '',
+      p.endsAt ? `Bisa diisi sampai ${fmtWib(p.endsAt)}.${menit}` : menit.trim(),
       INVITE_PRIVACY_LINE,
+      kind === 'reissue' ? '' : (salamEmail(p, company) ?? ''),
     ]
       .filter(Boolean)
       .join('\n\n');
     const html = text
       .split('\n\n')
-      .map((p) => `<p>${esc(p).replace(/\n/g, '<br>').replace(esc(link), `<a href="${esc(link)}">${esc(link)}</a>`)}</p>`)
+      .map((par) => `<p>${esc(par).replace(/\n/g, '<br>').replace(esc(link), `<a href="${esc(link)}">${esc(link)}</a>`)}</p>`)
       .join('');
     return { subject, text, html };
   }
@@ -93,6 +105,7 @@ export class NotifyService {
     const x = await this.load(respondentId);
     if (!x) throw new Error('responden tidak ditemukan');
     const { r, e, w, c } = x;
+    const p: Pengantar = { ...w, menit: x.menit };
     if (r.channel === 'account') {
       return { respondentId, channel: 'account', status: 'manual' };
     }
@@ -100,7 +113,7 @@ export class NotifyService {
     if (!link) link = `${config.appUrl}/r/${await this.access.issue(r.companyId, r.id, actorUserId)}`;
     const url: string = link;
     if (r.channel === 'email' && e.email) {
-      const { subject, text, html } = this.emailText(kind, e.name, c.name, url, w.endsAt, note);
+      const { subject, text, html } = this.emailText(kind, e.name, c.name, url, p, note);
       await this.mail.send({ companyId: r.companyId, to: e.email, subject, text, html });
       await this.db.insert(dispatches).values({
         companyId: r.companyId, waveId: r.waveId, respondentId: r.id, kind, channel: 'email', mode: actorUserId ? 'manual' : 'auto',
@@ -110,7 +123,7 @@ export class NotifyService {
     }
     // WhatsApp (atau email tanpa alamat → diperlakukan sebagai WhatsApp bila nomor ada)
     const phone = e.whatsapp;
-    const waUrl = phone ? waLink(phone, this.waText(kind, e.name, c.name, url, w.endsAt, note)) : undefined;
+    const waUrl = phone ? waLink(phone, this.waText(kind, e.name, c.name, url, p, note)) : undefined;
     // Satu antrean per orang per hari: jangan menggandakan bila sudah ada yang 'queued'.
     const existing = await this.db
       .select({ id: dispatches.id })
@@ -132,7 +145,7 @@ export class NotifyService {
     if (!x || !x.e.whatsapp) return null;
     const link = await this.access.currentLink(x.r.id);
     if (!link) return null;
-    return waLink(x.e.whatsapp, this.waText(kind, x.e.name, x.c.name, link, x.w.endsAt, note));
+    return waLink(x.e.whatsapp, this.waText(kind, x.e.name, x.c.name, link, { ...x.w, menit: x.menit }, note));
   }
 
   /** Username akun responden (untuk daftar yang dibagikan admin). */

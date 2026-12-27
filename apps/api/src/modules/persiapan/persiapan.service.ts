@@ -11,6 +11,7 @@ import { WaveService, type Wave } from '../../common/wave.service';
 import { badRequest, conflict, notFound } from '../../common/errors';
 import { sha256 } from '../../common/crypto';
 import { CONSENT_TEXT, CONSENT_VERSION, LIBRARY_ITEMS, LIBRARY_NETWORKS, LIBRARY_VERSION } from '../../common/content';
+import { BATAS_PENGANTAR, pembukaPengingatBawaan, pembukaUndanganBawaan, pengantarHalamanBawaan, rapikanPengantar, salahPengantar } from '../../common/pengantar';
 import type { QuestionItem } from '../../db/schema';
 import { addDays, daysBetween, wibAt, wibDate, wibWeekday } from '../../common/time';
 import { config } from '../../config';
@@ -360,6 +361,90 @@ export class PersiapanService {
         text: `Halo ${a.name},\n\nKuesioner dibuka kembali oleh ${ctx.userName} (tim analis); penjadwalan tertahan sampai dikunci lagi. Anda akan menerima email lagi setelah kuesioner dikunci.\n\nLihat status: ${config.appUrl}/admin/kuesioner`,
       });
     }
+  }
+
+  // ---------- A4 langkah 3 · Kalimat pengantar (disetujui 28 Des 2026) ----------
+  /** Kunci: pesan undangan, kata pengantar, penanda tangan terkunci setelah undangan pertama terkirim; pengingat sampai survei ditutup. */
+  private async kunciPengantar(w: Wave) {
+    const [d] = await this.db
+      .select({ at: sql<Date | null>`min(coalesce(${dispatches.sentAt}, ${dispatches.createdAt}))` })
+      .from(dispatches)
+      .where(and(eq(dispatches.waveId, w.id), eq(dispatches.kind, 'invitation'), or(eq(dispatches.status, 'sent'), eq(dispatches.status, 'marked_sent'))));
+    const selesai = w.status === 'closed' || w.status === 'cancelled';
+    const terkirim = d?.at ? new Date(d.at) : null;
+    return { undangan: selesai || !!terkirim, pengingat: selesai, terkirimPertama: terkirim };
+  }
+
+  async pengantar(ctx: UserCtx) {
+    const companyId = ctx.companyId!;
+    const w = await this.waves.current(companyId);
+    const company = await this.waves.company(companyId);
+    const q = await this.waves.questionnaire(w.id);
+    const k = await this.kunciPengantar(w);
+    return {
+      perusahaan: company.name,
+      undangan: w.inviteIntro ?? '',
+      pengingat: w.reminderIntro ?? '',
+      halaman: w.surveyIntro ?? '',
+      nama: w.signerName ?? '',
+      jabatan: w.signerTitle ?? '',
+      bawaan: { undangan: pembukaUndanganBawaan(company.name), pengingat: pembukaPengingatBawaan(company.name), halaman: pengantarHalamanBawaan(company.name) },
+      batas: BATAS_PENGANTAR,
+      menit: q?.estimatedMinutes ?? null,
+      endsAt: w.endsAt,
+      kunci: { undangan: k.undangan, pengingat: k.pengingat },
+      terkirimPertama: k.terkirimPertama,
+    };
+  }
+
+  async simpanPengantar(ctx: UserCtx, dto: { undangan?: string | null; pengingat?: string | null; halaman?: string | null; nama?: string | null; jabatan?: string | null }) {
+    const companyId = ctx.companyId!;
+    const w = await this.waves.current(companyId);
+    const baru = {
+      inviteIntro: rapikanPengantar(dto.undangan),
+      reminderIntro: rapikanPengantar(dto.pengingat),
+      surveyIntro: rapikanPengantar(dto.halaman),
+      signerName: rapikanPengantar(dto.nama)?.replace(/\n/g, ' ') ?? null,
+      signerTitle: rapikanPengantar(dto.jabatan)?.replace(/\n/g, ' ') ?? null,
+    };
+    const f: Record<string, string> = {};
+    const cek = (k: string, v: string | null, max: number) => {
+      if (v && v.length > max) f[k] = `Maksimal ${max} karakter.`;
+      else {
+        const e = salahPengantar(v);
+        if (e) f[k] = e;
+      }
+    };
+    cek('undangan', baru.inviteIntro, BATAS_PENGANTAR.undangan);
+    cek('pengingat', baru.reminderIntro, BATAS_PENGANTAR.pengingat);
+    cek('halaman', baru.surveyIntro, BATAS_PENGANTAR.halaman);
+    cek('nama', baru.signerName, BATAS_PENGANTAR.nama);
+    cek('jabatan', baru.signerTitle, BATAS_PENGANTAR.jabatan);
+    if (baru.signerTitle && !baru.signerName && !f.nama) f.nama = 'Isi nama penanda tangan, atau kosongkan jabatan.';
+    if (Object.keys(f).length) throw badRequest('validation', 'Periksa isian yang ditandai.', { fields: f });
+
+    const lama = { inviteIntro: w.inviteIntro, reminderIntro: w.reminderIntro, surveyIntro: w.surveyIntro, signerName: w.signerName, signerTitle: w.signerTitle };
+    const LABEL: Record<keyof typeof baru, string> = {
+      inviteIntro: 'Pesan undangan', reminderIntro: 'Pesan pengingat', surveyIntro: 'Kata pengantar halaman survei', signerName: 'Nama penanda tangan', signerTitle: 'Jabatan penanda tangan',
+    };
+    const berubah = (Object.keys(baru) as (keyof typeof baru)[]).filter((k) => (lama[k] ?? null) !== baru[k]);
+    if (!berubah.length) return this.pengantar(ctx);
+    const k = await this.kunciPengantar(w);
+    const terkunci = berubah.filter((x) => (x === 'reminderIntro' ? k.pengingat : k.undangan));
+    if (terkunci.length) {
+      throw conflict(
+        'locked',
+        k.pengingat
+          ? 'Survei sudah ditutup. Kalimat pengantar tidak bisa diubah lagi.'
+          : `${terkunci.map((x) => LABEL[x]).join(', ')} terkunci karena undangan pertama sudah terkirim. Pesan pengingat masih bisa diubah.`,
+      );
+    }
+    await this.db.update(waves).set(baru).where(eq(waves.id, w.id));
+    await this.audit.log(ctx, 'ubah_kalimat_pengantar', {
+      type: 'wave', id: w.id,
+      new: { diubah: berubah.map((x) => LABEL[x]).join(', ') },
+    });
+    return this.pengantar(ctx);
   }
 
   // ---------- A4 Jadwal & akses ----------

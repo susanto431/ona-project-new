@@ -232,6 +232,7 @@ export class InvitationService {
           companyId, name: w.name, status: 'draft', startsAt: w.startsAt, endsAt: w.endsAt, reminderDays: w.reminderDays, reminderTime: w.reminderTime,
           remindersEnabled: w.remindersEnabled, thresholdTotal: w.thresholdTotal, thresholdUnit: w.thresholdUnit, networkLimit: w.networkLimit,
           pickLimit: w.pickLimit, defaultChannel: w.defaultChannel, scheduleSavedAt: w.scheduleSavedAt,
+          inviteIntro: w.inviteIntro, reminderIntro: w.reminderIntro, surveyIntro: w.surveyIntro, signerName: w.signerName, signerTitle: w.signerTitle,
         })
         .returning({ id: waves.id });
       newWaveId = nw.id;

@@ -109,6 +109,13 @@ const InviteSchema = z.object({
   confirmDual: z.boolean().optional(),
   alasan: z.string().max(300, 'Alasan paling banyak 300 karakter.').nullable().optional(),
 });
+const PengantarSchema = z.object({
+  undangan: z.string().max(5000).nullable().optional(),
+  pengingat: z.string().max(5000).nullable().optional(),
+  halaman: z.string().max(5000).nullable().optional(),
+  nama: z.string().max(1000).nullable().optional(),
+  jabatan: z.string().max(1000).nullable().optional(),
+});
 const PageSchema = z.object({ page: z.coerce.number().int().min(1).max(100000).default(1) });
 
 @Controller()
@@ -230,6 +237,18 @@ export class PersiapanController {
   async simpanJadwal(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(ScheduleSchema)) b: z.infer<typeof ScheduleSchema>) {
     await this.svc.saveJadwal(ctx, b);
     return this.svc.jadwal(ctx);
+  }
+
+  @Get('admin/pengantar')
+  @Roles('company_admin')
+  pengantar(@CurrentCtx() ctx: UserCtx) {
+    return this.svc.pengantar(ctx);
+  }
+
+  @Put('admin/pengantar')
+  @Roles('company_admin')
+  simpanPengantar(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(PengantarSchema)) dto: z.infer<typeof PengantarSchema>) {
+    return this.svc.simpanPengantar(ctx, dto);
   }
 
   @Get('admin/jadwal/dikeluarkan')
