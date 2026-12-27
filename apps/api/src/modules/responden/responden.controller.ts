@@ -13,6 +13,10 @@ const AccountDto = z.object({
   username: z.string().trim().min(1, 'Isi username Anda.').max(100),
   password: z.string().min(1, 'Isi kata sandi Anda.').max(200),
 });
+const ForgotDto = z.object({
+  p: z.string().trim().min(1).max(100),
+  kontak: z.string().trim().min(1, 'Isi email atau nomor WhatsApp Anda.').max(200),
+});
 const PasswordDto = z.object({
   password: z
     .string()
@@ -73,6 +77,14 @@ export class RespondenController {
   @HttpCode(200)
   login(@Body(new ZodPipe(AccountDto)) dto: z.infer<typeof AccountDto>, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     return this.svc.loginAccount(dto, req, res);
+  }
+
+  @Public()
+  @Post('akun/lupa')
+  @HttpCode(200)
+  async forgot(@Body(new ZodPipe(ForgotDto)) dto: z.infer<typeof ForgotDto>, @Req() req: Request) {
+    await this.svc.forgotAccount(dto, req.ip ?? null);
+    return { ok: true };
   }
 
   @RespondentOnly()

@@ -192,7 +192,8 @@ export class RespondenService {
   // ---------------------------------------------------------------- 1. buka tautan
 
   async open(token: string, req: Request, res: Response) {
-    const ok = await this.rl.hit(`buka:ip:${req.ip ?? '-'}`, 60, 15 * 60);
+    // Batas longgar per IP: satu kantor bisa membuka banyak tautan dari satu IP (NAT); token 256 bit tidak bisa ditebak.
+    const ok = await this.rl.hit(`buka:ip:${req.ip ?? '-'}`, 300, 15 * 60);
     if (!ok) throw tooMany();
     const [t] = await this.db.select().from(accessTokens).where(eq(accessTokens.tokenHash, sha256(token))).limit(1);
     if (!t) return { state: 'replaced' as const };
@@ -312,6 +313,45 @@ export class RespondenService {
     return { state: 'ok' as const, mustChangePassword: acc.mustChangePassword };
   }
 
+  /** Lupa username/kata sandi akun responden: respons identik; username ke email terdaftar, permintaan atur ulang ke admin. */
+  async forgotAccount(dto: { p: string; kontak: string }, ip: string | null) {
+    const slug = dto.p.trim().toLowerCase();
+    const kontak = dto.kontak.trim().toLowerCase();
+    const okIp = await this.rl.hit(`rlupa:ip:${ip ?? '-'}`, 20, 3600);
+    const okK = await this.rl.hit(`rlupa:k:${slug}:${kontak}`, 5, 3600);
+    if (!okIp || !okK) return;
+    const [c] = await this.db.select().from(companies).where(eq(companies.slug, slug)).limit(1);
+    if (!c) return;
+    const digits = kontak.replace(/\D/g, '').replace(/^62/, '0');
+    const rows = await this.db
+      .select({ name: employees.name, code: employees.code, email: employees.email, whatsapp: employees.whatsapp, username: respondentAccounts.username, respondentId: respondents.id })
+      .from(respondentAccounts)
+      .innerJoin(respondents, eq(respondents.id, respondentAccounts.respondentId))
+      .innerJoin(employees, eq(employees.id, respondents.employeeId))
+      .where(eq(respondentAccounts.companyId, c.id));
+    const hit = rows.find(
+      (r) => (r.email && r.email.toLowerCase() === kontak) || (digits.length >= 8 && r.whatsapp && r.whatsapp.replace(/\D/g, '').replace(/^62/, '0') === digits),
+    );
+    if (!hit) return;
+    if (hit.email) {
+      await this.mail.send({
+        companyId: c.id,
+        to: hit.email,
+        subject: 'Username survei jaringan kerja Anda',
+        text: `Halo ${hit.name},\n\nUsername Anda: ${hit.username}\nMasuk di: ${config.appUrl}/isi/masuk?p=${c.slug}\n\nKata sandi tidak bisa dikirim lewat email. Admin perusahaan sudah diberi tahu untuk membuatkan kata sandi baru dan akan memberikannya langsung kepada Anda.\n\nBila Anda tidak memintanya, abaikan email ini.`,
+      });
+    }
+    for (const a of await this.adminsOf(c.id)) {
+      await this.mail.send({
+        companyId: c.id,
+        to: a.email,
+        subject: `${hit.name} (${hit.code}) meminta bantuan masuk akun`,
+        text: `Halo ${a.name},\n\n${hit.name} (${hit.code}) lupa username atau kata sandi akun survei. Buat kata sandi awal baru di ONA > Jadwal & akses (daftar akun), lalu berikan langsung ke orangnya.\n\n${config.appUrl}/admin/jadwal`,
+      });
+    }
+    await this.audit.log({ companyId: c.id, ip }, 'minta_bantuan_akun_responden', { type: 'respondent', id: hit.respondentId, actorLabel: 'Responden' });
+  }
+
   async changePassword(ctx: RespondentCtx, password: string) {
     const [acc] = await this.db
       .select()
@@ -342,6 +382,11 @@ export class RespondenService {
     const ps = await this.db.select({ itemCode: picks.itemCode }).from(picks).where(eq(picks.respondentId, r.id));
     const [acc] = await this.db.select().from(respondentAccounts).where(eq(respondentAccounts.respondentId, r.id)).limit(1);
     const name = e?.name ?? '';
+    const partners = await this.db
+      .select({ name: users.name })
+      .from(userRoles)
+      .innerJoin(users, eq(users.id, userRoles.userId))
+      .where(and(eq(userRoles.companyId, ctx.companyId), eq(userRoles.role, 'analyst'), eq(userRoles.isPartner, true), isNull(userRoles.deactivatedAt)));
     return {
       firstName: name.split(/\s+/)[0] ?? name,
       fullName: name,
@@ -350,7 +395,7 @@ export class RespondenService {
       department: e?.department ?? null,
       branch: e?.branch ?? null,
       companyName: company.name,
-      wave: { status: w.status, startsAt: w.startsAt, endsAt: w.endsAt },
+      wave: { name: w.name, status: w.status, startsAt: w.startsAt, endsAt: w.endsAt },
       estimatedMinutes: q?.estimatedMinutes ?? 12,
       itemCount: items.length,
       pickLimit: w.pickLimit,
@@ -376,6 +421,7 @@ export class RespondenService {
       reissued: r.accessReissuedAt != null,
       privacy: PRIVACY_SENTENCE,
       admin: await this.adminContact(ctx.companyId),
+      partnerAnalysts: partners.map((p) => p.name),
       channel: r.channel,
       hasEmail: !!emp?.email,
       account: acc ? { mustChangePassword: acc.mustChangePassword } : null,

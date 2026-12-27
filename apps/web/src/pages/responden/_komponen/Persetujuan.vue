@@ -1,0 +1,163 @@
+<script setup lang="ts">
+/** B2 · lembar persetujuan peserta (3 butir + detail dilipat + centang terpisah) dan B2b · konfirmasi tidak ikut. */
+import { ref } from 'vue';
+import { post } from '@/lib/api';
+import RespFrame from './RespFrame.vue';
+import Lembar from './Lembar.vue';
+import { tanggalPanjang } from './fmt';
+import type { Saya } from './saya';
+
+const props = defineProps<{ saya: Saya }>();
+const emit = defineEmits<{ done: [s: Saya] }>();
+
+const buka = ref(false);
+const c1 = ref(false);
+const c2 = ref(false);
+const c3 = ref(false);
+const coba = ref(false);
+const tolakOpen = ref(false);
+const busy = ref(false);
+const err = ref('');
+const dok = ref<'privasi' | 'syarat' | null>(null);
+
+async function kirim(agree: boolean) {
+  if (busy.value) return;
+  if (agree && !(c1.value && c2.value)) {
+    coba.value = true;
+    err.value = '';
+    return;
+  }
+  busy.value = true;
+  err.value = '';
+  try {
+    const s = await post<Saya>('/r/persetujuan', agree ? { agree: true, researchOptIn: c3.value } : { agree: false });
+    tolakOpen.value = false;
+    emit('done', s);
+  } catch (e) {
+    err.value = (e as Error).message;
+    tolakOpen.value = false;
+  } finally {
+    busy.value = false;
+  }
+}
+const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err' : ''];
+</script>
+
+<template>
+  <RespFrame :company="props.saya.companyName">
+    <div class="flex flex-col gap-2">
+      <h1 class="h1">Sebelum mulai</h1>
+      <p class="r-b1 muted">Baca tiga hal ini, lalu pilih ikut atau tidak.</p>
+    </div>
+    <div class="flex flex-col gap-4">
+      <div class="r-butir">
+        <i class="ri-team-line" aria-hidden="true"></i>
+        <div class="r-det"><h2 class="r-b1s r-p0">Bukan penilaian kinerja</h2><p class="b2">Anda cukup memilih nama rekan yang sering bekerja dengan Anda.</p></div>
+      </div>
+      <div class="r-butir">
+        <i class="ri-eye-line" aria-hidden="true"></i>
+        <div class="r-det"><h2 class="r-b1s r-p0">Siapa yang melihat jawaban Anda</h2><p class="b2">{{ props.saya.privacy }}</p></div>
+      </div>
+      <div class="r-butir">
+        <i class="ri-hand-heart-line" aria-hidden="true"></i>
+        <div class="r-det">
+          <h2 class="r-b1s r-p0">Ikut atau tidak, Anda bebas</h2>
+          <p class="b2">Bila Anda memilih tidak ikut, admin tidak melihat nama Anda dan Anda tidak menerima pengingat lagi.</p>
+        </div>
+      </div>
+    </div>
+
+    <div style="border-top: 1px solid var(--line-grey); border-bottom: 1px solid var(--line-grey)">
+      <button
+        type="button"
+        class="btn btn-ghost r-tap"
+        style="width: 100%; justify-content: space-between; padding-left: 0; padding-right: 0"
+        :aria-expanded="buka"
+        aria-controls="b2-detail"
+        @click="buka = !buka"
+      >
+        Detail lengkap<i :class="buka ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'" aria-hidden="true"></i>
+      </button>
+      <div v-if="buka" id="b2-detail" class="flex flex-col gap-4" style="padding: 4px 0 16px">
+        <div class="r-det"><h3 class="b2s">Untuk apa</h3><p class="b2">Memahami bagaimana pegawai bekerja sama dan berbagi informasi, agar kerja antartim makin lancar.</p></div>
+        <div class="r-det">
+          <h3 class="b2s">Cara hasil dilaporkan</h3>
+          <p class="b2">Manajemen hanya menerima angka gabungan tanpa nama. Unit berisi kurang dari 5 orang digabung dengan unit lain.</p>
+        </div>
+        <div class="r-det">
+          <h3 class="b2s">Siapa yang memproses data</h3>
+          <ul class="r-daftar b2">
+            <li>Tim analis: HCC{{ props.saya.partnerAnalysts.length ? ` dan mitra analis ${props.saya.partnerAnalysts.join(', ')}` : '' }}</li>
+            <li>Penyedia hosting, server di Singapura</li>
+          </ul>
+          <p class="b2">Survei ini tidak diolah dengan AI. Bila nanti ada, persetujuan Anda diminta lagi.</p>
+        </div>
+        <div class="r-det"><h3 class="b2s">Berapa lama disimpan</h3><p class="b2">Jawaban bernama disimpan paling lama 24 bulan setelah pengisian ditutup, lalu dihapus.</p></div>
+        <div class="r-det">
+          <h3 class="b2s">Hak Anda</h3>
+          <ul class="r-daftar b2">
+            <li>Tarik persetujuan sendiri kapan saja lewat tautan pribadi ini</li>
+            <li>Minta salinan jawaban, dikirim langsung ke Anda</li>
+            <li>Minta jawaban Anda dihapus</li>
+          </ul>
+          <p class="b3 muted">Dasar hukum: UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi.</p>
+        </div>
+        <div class="r-det">
+          <h3 class="b2s">Teks persetujuan {{ props.saya.consentVersion }}</h3>
+          <p v-for="(t, i) in props.saya.consentText" :key="i" class="b2">{{ t }}</p>
+        </div>
+      </div>
+    </div>
+
+    <fieldset class="flex flex-col gap-2" style="border: 0; margin: 0; padding: 0">
+      <legend class="r-b1s" style="margin-bottom: 8px">Persetujuan Anda</legend>
+      <div v-if="coba && !(c1 && c2)" role="alert" class="r-err">
+        <i class="ri-error-warning-line" aria-hidden="true"></i>
+        <p class="b2">Centang dua persetujuan wajib untuk mulai, atau pilih Tidak ikut.</p>
+      </div>
+      <label :class="cls(c1)">
+        <input v-model="c1" type="checkbox" />
+        <span class="flex flex-col"><span class="b2s">Saya setuju ikut dan nama serta pilihan saya diproses untuk analisis ini</span><span class="b3 muted">Wajib</span></span>
+      </label>
+      <label :class="cls(c2)">
+        <input v-model="c2" type="checkbox" />
+        <span class="flex flex-col"><span class="b2s">Saya menyetujui Syarat &amp; ketentuan</span><span class="b3 muted">Wajib</span></span>
+      </label>
+      <label :class="['r-cek', c3 ? 'r-cek-on' : '']">
+        <input v-model="c3" type="checkbox" />
+        <span class="flex flex-col"><span class="b2">Izinkan jawaban saya dipakai untuk riset gabungan tanpa nama</span><span class="b3 muted">Pilihan, boleh tidak dicentang</span></span>
+      </label>
+    </fieldset>
+    <div class="flex flex-wrap" style="gap: 4px 16px">
+      <button type="button" class="link b2 r-tap" style="background: none; border: 0; padding: 0; cursor: pointer" @click="dok = 'privasi'">Kebijakan privasi</button>
+      <span class="b3 muted" style="align-self: center">{{ props.saya.consentVersion }}</span>
+      <button type="button" class="link b2 r-tap" style="background: none; border: 0; padding: 0; cursor: pointer" @click="dok = 'syarat'">Syarat &amp; ketentuan</button>
+      <span class="b3 muted" style="align-self: center">{{ props.saya.consentVersion }}</span>
+    </div>
+    <div v-if="err" role="alert" class="r-err"><i class="ri-error-warning-line" aria-hidden="true"></i><p class="b2">{{ err }}</p></div>
+
+    <template #kaki>
+      <button type="button" class="btn btn-primary r-big r-full" :aria-busy="busy" @click="kirim(true)">{{ busy ? 'Menyimpan…' : 'Setuju dan mulai' }}</button>
+      <button type="button" class="btn btn-ghost r-tap" @click="tolakOpen = true">Tidak ikut</button>
+    </template>
+  </RespFrame>
+
+  <Lembar :open="tolakOpen" title="Yakin tidak ikut?" plain @close="tolakOpen = false">
+    <p class="r-b1 r-p0">
+      Admin tidak melihat nama Anda, dan Anda tidak menerima pengingat lagi. Anda bisa berubah pikiran lewat tautan yang sama
+      {{ props.saya.wave.endsAt ? `sampai ${tanggalPanjang(props.saya.wave.endsAt).replace(/^[^,]+, /, '')}` : 'selama pengisian dibuka' }}.
+    </p>
+    <div class="flex flex-col gap-2">
+      <button type="button" class="btn btn-primary r-big" @click="kirim(false)">{{ busy ? 'Menyimpan…' : 'Ya, saya tidak ikut' }}</button>
+      <button type="button" class="btn btn-secondary r-big" @click="tolakOpen = false">Kembali</button>
+    </div>
+  </Lembar>
+
+  <Lembar :open="dok !== null" :title="dok === 'privasi' ? 'Kebijakan privasi' : 'Syarat & ketentuan'" @close="dok = null">
+    <p class="b3 muted r-p0">Versi {{ props.saya.consentVersion }}</p>
+    <p v-for="(t, i) in props.saya.consentText" :key="i" class="b2 r-p0">{{ t }}</p>
+    <template #kaki>
+      <button type="button" class="btn btn-primary r-big r-full" @click="dok = null">Tutup</button>
+    </template>
+  </Lembar>
+</template>
