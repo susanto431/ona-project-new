@@ -127,17 +127,35 @@ const akunTeks = computed(() => {
 });
 
 const catatanTautan = computed(() => LINK_RE.test(catatan.value));
-const pratinjau = computed(() =>
-  [
-    'Halo (nama diganti otomatis),',
-    `Survei jaringan kerja ${props.rk.perusahaan} masih terbuka sampai ${tglPanjang(props.rk.gelombang.tutup)} pukul ${jam(props.rk.gelombang.tutup)} WIB. Ikut survei ini sukarela.`,
-    'Nama dan pilihan Anda hanya dibuka oleh tim analis dan HR manager untuk keperluan analisis. Atasan, kepala unit, dan admin tidak melihat jawaban Anda.',
-    catatan.value.trim() && !catatanTautan.value ? catatan.value.trim() : null,
-    'Tautan pribadi Anda: (ditambahkan otomatis)',
-  ]
-    .filter(Boolean)
-    .join('\n'),
-);
+// Pratinjau = teks yang benar-benar terkirim (dari server, tautan disamarkan). Diperbarui saat catatan diubah.
+type Pratinjau = { email: { subjek: string; teks: string }; whatsapp: { teks: string } };
+const pratinjau = ref<Pratinjau | null>(null);
+const pratinjauKanal = ref<'email' | 'whatsapp'>('email');
+const pratinjauGagal = ref(false);
+let tPratinjau: number | undefined;
+let nPratinjau = 0;
+async function muatPratinjau() {
+  if (catatanTautan.value) return; // pertahankan pratinjau terakhir; error tampil di isian
+  const n = ++nPratinjau;
+  const p = new URLSearchParams({ jenis: 'reminder' });
+  if (catatan.value.trim()) p.set('catatan', catatan.value.trim());
+  const contoh = sasaran.value === 'terpilih' ? terpilihBelum.value[0]?.id : undefined;
+  if (contoh) p.set('contoh', contoh);
+  try {
+    const r = await get<Pratinjau>(`/admin/pemantauan/pratinjau-pesan?${p.toString()}`);
+    if (n === nPratinjau) {
+      pratinjau.value = r;
+      pratinjauGagal.value = false;
+    }
+  } catch {
+    if (n === nPratinjau) pratinjauGagal.value = true;
+  }
+}
+watch([catatan, sasaran, () => props.open], () => {
+  if (!props.open) return;
+  window.clearTimeout(tPratinjau);
+  tPratinjau = window.setTimeout(muatPratinjau, 400);
+});
 
 async function kirim() {
   fields.value = {};
@@ -356,8 +374,32 @@ const jamLabel = (j: string) => `${j.replace(':', '.')} WIB`;
       <section class="flex flex-col gap-3" aria-labelledby="judul-pesan">
         <h3 id="judul-pesan" class="h3">Isi pesan</h3>
         <div class="section flex flex-col gap-1">
-          <span class="b3s muted">Templat tetap · sama untuk email dan WhatsApp</span>
-          <p class="b2 m-0" style="white-space: pre-line">{{ pratinjau }}</p>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="b3s muted">Templat tetap · {{ pratinjauKanal === 'email' ? 'email' : 'WhatsApp' }}</span>
+            <div role="group" aria-label="Pilih versi pratinjau" class="flex gap-1">
+              <button
+                v-for="k in (['email', 'whatsapp'] as const)"
+                :key="k"
+                type="button"
+                class="btn btn-sm"
+                :class="pratinjauKanal === k ? 'btn-secondary' : 'btn-ghost'"
+                style="min-height: 44px"
+                :aria-pressed="pratinjauKanal === k"
+                @click="pratinjauKanal = k"
+              >
+                {{ k === 'email' ? 'Email' : 'WhatsApp' }}
+              </button>
+            </div>
+          </div>
+          <template v-if="pratinjau">
+            <p v-if="pratinjauKanal === 'email'" class="b2s m-0">Subjek: {{ pratinjau.email.subjek }}</p>
+            <p class="b2 m-0" style="white-space: pre-line; overflow-wrap: anywhere">{{ pratinjauKanal === 'email' ? pratinjau.email.teks : pratinjau.whatsapp.teks }}</p>
+            <p class="b3 muted m-0">Nama diganti otomatis per orang. Tautan pribadi tiap orang ditambahkan otomatis.</p>
+          </template>
+          <p v-else-if="pratinjauGagal" class="b2 muted m-0">
+            Pratinjau belum bisa dimuat. <button type="button" class="link b2" style="background: none; border: 0; cursor: pointer; padding: 0" @click="muatPratinjau">Coba lagi</button>
+          </p>
+          <div v-else class="skeleton" style="height: 120px" aria-busy="true"><span class="sr-only">Memuat pratinjau…</span></div>
         </div>
         <div>
           <label class="label" for="f-catatan">Catatan admin <span class="b3 muted">(opsional)</span></label>
@@ -365,15 +407,15 @@ const jamLabel = (j: string) => `${j.replace(':', '.')} WIB`;
             id="f-catatan"
             v-model="catatan"
             class="field"
-            :class="{ 'field-error': fields.catatan }"
+            :class="{ 'field-error': fields.catatan || catatanTautan }"
             rows="3"
             maxlength="300"
             placeholder="Contoh: Terima kasih untuk yang sudah mengisi."
-            :aria-invalid="!!fields.catatan"
+            :aria-invalid="!!fields.catatan || catatanTautan"
             aria-describedby="bantu-catatan"
             @input="fields.catatan && !catatanTautan && (fields = {}, pesanError = '')"
           ></textarea>
-          <p v-if="fields.catatan" class="error-text">{{ fields.catatan }}</p>
+          <p v-if="fields.catatan || catatanTautan" class="error-text">{{ fields.catatan || 'Catatan tidak boleh berisi tautan. Tautan pribadi sudah ditambahkan otomatis.' }}</p>
           <p id="bantu-catatan" class="help tnum">{{ catatan.length }}/300 karakter · teks biasa, tanpa tautan. Muncul sebelum tautan pribadi.</p>
         </div>
       </section>

@@ -32,6 +32,12 @@ const PengingatDto = z.object({
   kirimEmail: z.boolean().optional(),
 });
 
+const PratinjauQuery = z.object({
+  jenis: z.enum(['invitation', 'reminder', 'reissue']).default('reminder'),
+  catatan: Catatan.optional(),
+  contoh: z.string().uuid().optional().or(z.literal('').transform(() => undefined)),
+});
+
 const OtomatisDto = z.object({
   aktif: z.boolean(),
   jam: z
@@ -123,6 +129,12 @@ export class PemantauanController {
   @HttpCode(200)
   pengingat(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(PengingatDto)) dto: z.infer<typeof PengingatDto>) {
     return this.svc.kirimPengingat(ctx, dto);
+  }
+
+  @Roles('company_admin')
+  @Get('pratinjau-pesan')
+  pratinjau(@CurrentCtx() ctx: UserCtx, @Query(new ZodPipe(PratinjauQuery)) q: z.infer<typeof PratinjauQuery>) {
+    return this.svc.pratinjau(ctx, q);
   }
 
   @Roles('company_admin')
