@@ -3,7 +3,7 @@
  * App shell bersama (BRIEF-BERSAMA §6): menu samping per peran, header dengan perusahaan aktif,
  * dan menu profil berisi pengalih peran ("Masuk sebagai"). Menu yang bukan hak peran tidak ditampilkan.
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useAuth, type Choice } from '@/stores/auth';
 import { ROLE_LABEL, initials } from '@/lib/format';
@@ -14,6 +14,9 @@ const route = useRoute();
 const router = useRouter();
 const profileOpen = ref(false);
 const profileRef = ref<HTMLElement | null>(null);
+// Layar kecil (< 1024 px): menu samping dilipat di balik tombol "Menu".
+const navOpen = ref(false);
+watch(() => route.fullPath, () => (navOpen.value = false));
 
 type Item = { label: string; to?: string; icon: string; note?: string };
 const menu = computed<{ main: Item[]; settings: Item[] }>(() => {
@@ -97,16 +100,27 @@ onBeforeUnmount(() => {
     <a href="#konten" class="sr-only">Lewati ke konten</a>
     <aside
       aria-label="Menu utama"
-      class="flex flex-col gap-1 px-3 py-5"
+      class="shell-aside flex flex-col gap-1 px-3 py-5"
+      :class="{ open: navOpen }"
       style="flex: 1 1 248px; max-width: 100%; background: var(--bg-light); border-right: 1px solid var(--line-grey)"
     >
-      <div class="flex items-center gap-3 px-2 pt-1 pb-5">
+      <div class="shell-brand flex items-center gap-3 px-2 pt-1 pb-5">
         <div aria-hidden="true" class="flex items-center justify-center" style="width: 32px; height: 32px; border-radius: 8px; background: var(--bg-primary)">
           <i class="ri-git-merge-line" style="font-size: 20px; color: var(--text-black)"></i>
         </div>
         <div><div class="b2s">ONA</div><div class="b3 muted">Analisis jaringan organisasi</div></div>
+        <button
+          type="button"
+          class="shell-toggle btn btn-secondary btn-sm"
+          style="margin-left: auto; min-height: 44px"
+          :aria-expanded="navOpen"
+          aria-controls="navigasi-utama"
+          @click="navOpen = !navOpen"
+        >
+          <i :class="navOpen ? 'ri-close-line' : 'ri-menu-line'" aria-hidden="true"></i>{{ navOpen ? 'Tutup' : 'Menu' }}
+        </button>
       </div>
-      <nav class="flex flex-col gap-1" aria-label="Navigasi">
+      <nav id="navigasi-utama" class="shell-nav flex flex-col gap-1" aria-label="Navigasi">
         <template v-for="it in menu.main" :key="it.label">
           <RouterLink v-if="it.to" :to="it.to" class="nav-item" :class="{ active: isActive(it.to) }" :aria-current="isActive(it.to) ? 'page' : undefined">
             <i :class="`ri-${it.icon}-${isActive(it.to) ? 'fill' : 'line'}`" aria-hidden="true"></i>{{ it.label }}
@@ -185,7 +199,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </header>
-      <main id="konten" class="w-full mx-auto flex flex-col gap-6 p-6" style="max-width: 1360px">
+      <main id="konten" class="shell-main w-full mx-auto flex flex-col gap-6 p-6" style="max-width: 1360px">
         <nav v-if="props.breadcrumb?.length" aria-label="Breadcrumb" class="b3 muted">
           <template v-for="(b, i) in props.breadcrumb" :key="i">
             <RouterLink v-if="b.to" :to="b.to" class="muted" style="text-decoration: none">{{ b.label }}</RouterLink>
@@ -198,3 +212,34 @@ onBeforeUnmount(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+@media (min-width: 1024px) {
+  .shell-toggle {
+    display: none !important;
+  }
+}
+@media (max-width: 1023.98px) {
+  .shell-aside {
+    flex-basis: 100% !important;
+    padding-top: 8px !important;
+    padding-bottom: 8px !important;
+    border-right: 0 !important;
+    border-bottom: 1px solid var(--line-grey);
+  }
+  .shell-brand {
+    padding-bottom: 0 !important;
+  }
+  .shell-nav {
+    display: none !important;
+  }
+  .shell-aside.open .shell-nav {
+    display: flex !important;
+    padding-top: 12px;
+    padding-bottom: 8px;
+  }
+  .shell-main {
+    padding: 16px !important;
+  }
+}
+</style>

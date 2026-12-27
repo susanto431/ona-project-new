@@ -54,6 +54,7 @@ for (const p of plans) {
   }
   for (const u of p.pages) await visit(ctx, p.name, u, 1440);
   await visit(ctx, p.name, p.pages[0], 1280);
+  for (const u of p.pages) await visit(ctx, p.name, u, 390);
   await ctx.close();
 }
 
