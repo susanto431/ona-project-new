@@ -5,12 +5,12 @@
  * A3b: jenis jawaban (pilih rekan, Ya atau Tidak, pilih divisi, jawaban teks), pertanyaan lanjutan ("muncul bila … dijawab Ya"),
  * paket pustaka "Hambatan koordinasi", urutan, dan koreksi teks (salah ketik) oleh admin perusahaan atau tim analis.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import AppShell from '@/components/shell/AppShell.vue';
 import LoadState from '@/components/ui/LoadState.vue';
 import ModalDialog from '@/components/ui/ModalDialog.vue';
 import { ApiError, get, post, put } from '@/lib/api';
-import { fmtDate } from '@/lib/format';
+import { fmtDate, fmtTglJamPendek } from '@/lib/format';
 import { JENIS_IKON, JENIS_LABEL, batasKoreksi, jarakKata, type JenisJawaban, type Syarat } from '@/lib/jenis';
 import { useAuth } from '@/stores/auth';
 import { useToast } from '@/stores/toast';
@@ -34,6 +34,8 @@ type Q = {
   companyName: string; waveStatus: string; locked: boolean; lockedAt: string | null; lockedBy: string | null; version: string; contentHash: string | null;
   pickLimit: number; networkLimit: number; networks: Net[]; pakets: Paket[]; items: Item[]; questions: number; networksUsed: number; minutes: number; minutesMin: number;
   consentText: string[]; consentVersion: string; analysts: string[]; canEdit: boolean; canUnlock: boolean; canCorrect: boolean; corrections: Koreksi[];
+  /** Jumlah responden yang sudah menjawab per pertanyaan (sesudah survei dibuka). */
+  jawaban: Record<string, number>;
   bank: Bank[]; networkChoices: Pilihan[]; aspects: string[];
 };
 
@@ -58,6 +60,8 @@ const menitTeks = computed(() => {
   if (!d) return '';
   return d.minutesMin < d.minutes ? `±${d.minutesMin}–${d.minutes} menit` : `±${d.minutes} menit`;
 });
+/** "9 pertanyaan (bisa bertambah 3 sesuai jawaban)": sama dengan kalimat di layar sambutan responden. */
+const jumlahTeks = computed(() => `${nDasar.value} pertanyaan${adaLanjutan.value ? ` (bisa bertambah ${nQ.value - nDasar.value} sesuai jawaban)` : ''}`);
 const beban = computed(() => {
   const n = nNet.value;
   const lim = data.value?.networkLimit ?? 8;
@@ -109,7 +113,7 @@ const heroStatus = computed(() => {
   if (isAdmin.value && d.locked) return `${by} · versi pustaka ${d.version}. Anda tidak perlu mengubah apa pun di sini.`;
   if (isAdmin.value) return `Tim analis (${analystName.value}) sedang menyusun kuesioner. Anda diberi tahu lewat email setelah dikunci.`;
   if (d.locked) return d.canUnlock ? `${by} · versi pustaka ${d.version}. Buka kunci hanya bisa sebelum survei dijadwalkan.` : `${by} · versi pustaka ${d.version}. Survei sudah dijadwalkan, kunci tidak bisa dibuka.`;
-  return `Draf: ${nNet.value} jaringan, ${nQ.value} pertanyaan, ${menitTeks.value}. Kunci agar admin bisa menjadwalkan survei.`;
+  return `Draf: ${nNet.value} jaringan, ${jumlahTeks.value}, ${menitTeks.value}. Kunci agar admin bisa menjadwalkan survei.`;
 });
 
 /** Aksi yang mengganti seluruh data kuesioner; galat ditampilkan, pilihan jaringan dikembalikan ke yang tersimpan. */
@@ -143,15 +147,42 @@ function ubahJaringan() {
 async function saveDraft() {
   if (await jalankan('draf', () => put<Q>('/admin/kuesioner/jaringan', { networks: sel.value }))) notice.value = 'Draf tersimpan.';
 }
-function pakaiPaket(p: Paket, on: boolean) {
-  void jalankan(`paket-${p.key}`, () => put<Q>(`/admin/kuesioner/paket/${p.key}`, { pakai: on }), on ? `Paket "${p.label}" dipakai: ${p.items.length} pertanyaan ditambahkan di akhir kuesioner.` : `Paket "${p.label}" dilepas.`);
+async function pakaiPaket(p: Paket, on: boolean, lanjutan?: 'hapus' | 'selalu') {
+  if (busyKey.value) return;
+  busyKey.value = `paket-${p.key}`;
+  actErr.value = '';
+  try {
+    data.value = await put<Q>(`/admin/kuesioner/paket/${p.key}`, lanjutan ? { pakai: on, lanjutan } : { pakai: on });
+    lockErr.value = false;
+    lepas.value = null;
+    notice.value = on ? `Paket "${p.label}" dipakai: ${p.items.length} pertanyaan ditambahkan di akhir kuesioner.` : `Paket "${p.label}" dilepas.${pesanLanjutan(lanjutan)}`;
+  } catch (e) {
+    if (e instanceof ApiError && e.code === 'has_followups') lepas.value = { kode: `Paket "${p.label}"`, p, lanjutan: (e.data.lanjutan as string[]) ?? [] };
+    else actErr.value = errMsg(e);
+  } finally {
+    busyKey.value = '';
+  }
 }
-function pindah(i: Item, arah: 'naik' | 'turun') {
-  void jalankan(`pindah-${i.code}`, () => post<Q>('/admin/kuesioner/urutan', { code: i.code, arah }));
+/** Naik/turun; fokus tetap di tombol yang sama (atau tombol arah sebaliknya bila sudah di ujung). */
+async function pindah(i: Item, arah: 'naik' | 'turun') {
+  if (busyKey.value) return;
+  await jalankan(`pindah-${i.code}`, () => post<Q>('/admin/kuesioner/urutan', { code: i.code, arah }));
+  await nextTick();
+  const sama = document.getElementById(`a3-${arah}-${i.code}`) as HTMLButtonElement | null;
+  const lain = document.getElementById(`a3-${arah === 'naik' ? 'turun' : 'naik'}-${i.code}`) as HTMLButtonElement | null;
+  (sama && !sama.disabled ? sama : lain)?.focus();
 }
+const pesanLanjutan = (l?: 'hapus' | 'selalu') => (l === 'hapus' ? ' Pertanyaan lanjutannya ikut dilepas.' : l === 'selalu' ? ' Pertanyaan lanjutannya sekarang selalu muncul.' : '');
 
 // ---------- Bank soal (US-66) ----------
-const lepas = ref<{ b: Bank; lanjutan: string[] } | null>(null);
+/** Melepas pertanyaan bank soal atau paket yang menjadi syarat pertanyaan lain: tanya dulu. */
+const lepas = ref<{ kode: string; b?: Bank; p?: Paket; lanjutan: string[] } | null>(null);
+function putuskanLepas(l: 'hapus' | 'selalu') {
+  const x = lepas.value;
+  if (!x) return;
+  if (x.b) void pakaiBank(x.b, false, l);
+  else if (x.p) void pakaiPaket(x.p, false, l);
+}
 async function pakaiBank(b: Bank, on: boolean, lanjutan?: 'hapus' | 'selalu') {
   if (busyKey.value) return;
   busyKey.value = `bank-${b.code}`;
@@ -160,8 +191,9 @@ async function pakaiBank(b: Bank, on: boolean, lanjutan?: 'hapus' | 'selalu') {
     data.value = await put<Q>(`/admin/kuesioner/bank/${b.code}`, lanjutan ? { pakai: on, lanjutan } : { pakai: on });
     lockErr.value = false;
     lepas.value = null;
+    notice.value = on ? `${b.code} dipakai di kuesioner.` : `${b.code} dilepas dari kuesioner.${pesanLanjutan(lanjutan)}`;
   } catch (e) {
-    if (e instanceof ApiError && e.code === 'has_followups') lepas.value = { b, lanjutan: (e.data.lanjutan as string[]) ?? [] };
+    if (e instanceof ApiError && e.code === 'has_followups') lepas.value = { kode: b.code, b, lanjutan: (e.data.lanjutan as string[]) ?? [] };
     else actErr.value = errMsg(e);
   } finally {
     busyKey.value = '';
@@ -170,9 +202,15 @@ async function pakaiBank(b: Bank, on: boolean, lanjutan?: 'hapus' | 'selalu') {
 
 const BARU = '__baru';
 const JENIS: JenisJawaban[] = ['rekan', 'ya_tidak', 'divisi', 'teks'];
+const JENIS_SINGKAT: Record<JenisJawaban, string> = {
+  rekan: 'Memilih nama rekan kerja',
+  ya_tidak: 'Menjawab Ya atau Tidak',
+  divisi: 'Memilih divisi lain',
+  teks: 'Menulis jawaban singkat',
+};
 const JENIS_BANTU: Record<JenisJawaban, string> = {
   rekan: `Responden memilih nama rekan. Awali dengan "Siapa", "Kepada siapa", atau "Dengan siapa".`,
-  ya_tidak: 'Responden menjawab Ya atau Tidak. Awali dengan "Apakah". Bisa dipakai sebagai pintu pertanyaan lanjutan.',
+  ya_tidak: 'Responden menjawab Ya atau Tidak. Awali dengan "Apakah". Bisa menjadi pertanyaan syarat untuk pertanyaan lanjutan.',
   divisi: 'Responden memilih divisi lain, bukan nama orang. Sebut "divisi" atau "departemen" di pertanyaan.',
   teks: 'Responden menulis jawaban singkat (paling banyak 500 karakter). Boleh dikosongkan. Hanya tim analis yang membaca jawaban aslinya.',
 };
@@ -180,8 +218,14 @@ const formOpen = ref(false);
 const f = ref({ jenis: 'rekan' as JenisJawaban, jaringan: '', label: '', keterangan: '', aspek: '', teks: '', dariPustaka: '', maks: 3 as 3 | 5, muncul: '' });
 const fErr = ref<Record<string, string>>({});
 const fBusy = ref(false);
-/** Pilihan "kapan muncul": pertanyaan Ya/Tidak yang bukan lanjutan. */
+/** Pilihan "kapan muncul": pertanyaan Ya/Tidak yang bukan lanjutan (pertanyaan syarat). */
 const pintu = computed(() => items.value.filter((i) => kindOf(i) === 'ya_tidak' && !i.showIf));
+const potong = (t: string, n = 70) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+const opsiSyarat = (p: Item, jawab: 'ya' | 'tidak') => `Bila ${p.code} dijawab ${jawab === 'ya' ? 'Ya' : 'Tidak'}: ${potong(p.text)}`;
+const formDirty = computed(() => {
+  const v = f.value;
+  return !!(v.label || v.keterangan || v.aspek || v.muncul || (v.teks && !v.dariPustaka) || (v.jaringan && !v.dariPustaka) || v.jenis !== 'rekan');
+});
 function bukaForm(dari?: Item) {
   f.value = dari
     ? { jenis: 'rekan', jaringan: dari.network, label: '', keterangan: '', aspek: dari.aspect ?? '', teks: dari.text, dariPustaka: dari.code, maks: 3, muncul: '' }
@@ -220,7 +264,11 @@ watch(
     if (!lama) return;
     for (const k of Object.keys(baru) as (keyof typeof baru)[]) if (baru[k] !== lama[k] && fErr.value[k]) delete fErr.value[k];
     if (baru.jaringan !== lama.jaringan) delete fErr.value.label;
-    if (baru.jenis !== lama.jenis) delete fErr.value.teks;
+    if (baru.jenis !== lama.jenis) {
+      delete fErr.value.teks;
+      // Pertanyaan Ya/Tidak tidak bisa menjadi lanjutan (jalur hanya satu tingkat).
+      if (baru.jenis === 'ya_tidak') f.value.muncul = '';
+    }
   },
 );
 const keSyarat = (s: string): Syarat | null => {
@@ -278,7 +326,8 @@ async function simpanJalur() {
   busyKey.value = 'jalur';
   try {
     data.value = await put<Q>(`/admin/kuesioner/syarat/${j.i.code}`, { syarat: keSyarat(j.nilai) });
-    notice.value = j.nilai ? `${j.i.code} sekarang ${syaratTeks(keSyarat(j.nilai)!).toLowerCase()}.` : `${j.i.code} sekarang selalu muncul.`;
+    const sy = keSyarat(j.nilai);
+    notice.value = sy ? `${j.i.code} sekarang muncul bila ${sy.code} dijawab ${sy.jawab === 'ya' ? 'Ya' : 'Tidak'}.` : `${j.i.code} sekarang selalu muncul.`;
     jalur.value = null;
   } catch (e) {
     j.err = e instanceof ApiError && e.code === 'validation' ? Object.values(e.fields)[0] ?? e.message : errMsg(e);
@@ -293,11 +342,19 @@ function bukaKoreksi(i: Item) {
   actErr.value = '';
   kor.value = { i, teks: i.text, alasan: '', err: {}, general: '' };
 }
+const korDirty = computed(() => !!kor.value && (kor.value.teks.trim() !== kor.value.i.text || !!kor.value.alasan.trim()));
+const jalurDirty = computed(() => !!jalur.value && jalur.value.nilai !== (jalur.value.i.showIf ? `${jalur.value.i.showIf.code}|${jalur.value.i.showIf.jawab}` : ''));
+const korModal = ref<InstanceType<typeof ModalDialog> | null>(null);
+const jalurModal = ref<InstanceType<typeof ModalDialog> | null>(null);
+const formModal = ref<InstanceType<typeof ModalDialog> | null>(null);
+const kunciModal = ref<InstanceType<typeof ModalDialog> | null>(null);
 const korUkur = computed(() => {
   const k = kor.value;
   if (!k) return null;
-  const j = jarakKata(k.i.text, k.teks.trim());
-  return { ...j, batas: batasKoreksi(j.total) };
+  // Diukur dari teks saat dikunci (sama dengan server), agar koreksi berulang tidak melampaui batas diam-diam.
+  const asli = data.value?.corrections.find((x) => x.code === k.i.code)?.lama ?? k.i.text;
+  const j = jarakKata(asli, k.teks.trim());
+  return { ...j, batas: batasKoreksi(j.total), dariAsli: asli !== k.i.text };
 });
 async function simpanKoreksi() {
   const k = kor.value;
@@ -468,8 +525,8 @@ const kartu = (on: boolean) => ({
                       <span v-if="i.lanjutan?.length" class="b3 muted">Punya {{ i.lanjutan.length }} pertanyaan lanjutan.</span>
                       <span v-if="data.canEdit || (data.canCorrect && data.locked)" class="flex flex-wrap gap-1" style="margin-left: -8px">
                         <template v-if="data.canEdit">
-                          <button class="btn btn-ghost btn-sm" type="button" :disabled="!!busyKey || !bisaPindah(i, 'naik')" :aria-label="`Naikkan ${i.code}`" @click="pindah(i, 'naik')"><i class="ri-arrow-up-line" aria-hidden="true"></i></button>
-                          <button class="btn btn-ghost btn-sm" type="button" :disabled="!!busyKey || !bisaPindah(i, 'turun')" :aria-label="`Turunkan ${i.code}`" @click="pindah(i, 'turun')"><i class="ri-arrow-down-line" aria-hidden="true"></i></button>
+                          <button :id="`a3-naik-${i.code}`" class="btn btn-ghost btn-sm a3-panah" type="button" :disabled="!bisaPindah(i, 'naik')" :aria-label="`Naikkan ${i.code}`" @click="pindah(i, 'naik')"><i class="ri-arrow-up-line" aria-hidden="true"></i></button>
+                          <button :id="`a3-turun-${i.code}`" class="btn btn-ghost btn-sm a3-panah" type="button" :disabled="!bisaPindah(i, 'turun')" :aria-label="`Turunkan ${i.code}`" @click="pindah(i, 'turun')"><i class="ri-arrow-down-line" aria-hidden="true"></i></button>
                           <button v-if="!i.paket && !i.lanjutan?.length" class="btn btn-ghost btn-sm" type="button" :aria-label="`Atur kapan ${i.code} muncul`" @click="bukaJalur(i)">
                             <i class="ri-git-branch-line" aria-hidden="true"></i>Kapan muncul
                           </button>
@@ -506,7 +563,7 @@ const kartu = (on: boolean) => ({
               </div>
               <div class="flex flex-wrap items-baseline gap-3">
                 <span class="h2">{{ beban.label }}</span>
-                <span class="b2 tnum">{{ nQ }} pertanyaan · {{ menitTeks }}</span>
+                <span class="b2 tnum">{{ jumlahTeks }} · {{ menitTeks }}</span>
               </div>
               <div class="flex gap-1" aria-hidden="true">
                 <span
@@ -530,7 +587,7 @@ const kartu = (on: boolean) => ({
             <section v-if="koreksiTampil.length" class="card flex flex-col gap-3" aria-labelledby="a3-kor">
               <h2 id="a3-kor" class="h2">Riwayat koreksi teks</h2>
               <div v-for="(k, n) in koreksiTampil" :key="n" class="section flex flex-col gap-1">
-                <span class="b3s muted">{{ k.code }} · {{ fmtDate(k.at) }} · {{ k.oleh }} ({{ k.peran }})</span>
+                <span class="b3s muted tnum">{{ k.code }} · {{ fmtTglJamPendek(k.at) }} · {{ k.oleh }} ({{ k.peran }})</span>
                 <span class="b2"><s class="muted">{{ k.lama }}</s></span>
                 <span class="b2">{{ k.baru }}</span>
                 <span class="b3 muted">Alasan: {{ k.alasan }} · {{ k.jawabanSebelum }} responden sudah menjawab sebelum koreksi.</span>
@@ -542,7 +599,7 @@ const kartu = (on: boolean) => ({
               <span class="b3s muted">Pratinjau tampilan responden · teks sama dengan layar pemberitahuan responden</span>
               <div class="section flex flex-col gap-3" style="background: var(--bg-light)">
                 <span class="h3">Survei jaringan kerja {{ data.companyName }}</span>
-                <span class="b2">{{ nDasar }} pertanyaan, sekitar {{ data.minutes }} menit.</span>
+                <span class="b2 tnum">{{ jumlahTeks }}, {{ menitTeks }}.</span>
                 <p v-for="(p, i) in data.consentText" :key="i" class="b2 m-0">{{ p }}</p>
                 <span class="b3 muted">Kebijakan privasi · Syarat &amp; ketentuan · {{ data.consentVersion }}</span>
                 <div class="flex flex-wrap gap-2" aria-hidden="true">
@@ -556,7 +613,7 @@ const kartu = (on: boolean) => ({
       </template>
     </LoadState>
 
-    <ModalDialog :open="!!modal" :title="modal === 'lock' ? 'Kunci kuesioner?' : 'Buka kunci kuesioner?'" @close="modal = null">
+    <ModalDialog ref="kunciModal" :open="!!modal" :title="modal === 'lock' ? 'Kunci kuesioner?' : 'Buka kunci kuesioner?'" trap :dirty="confirmChk" initial-focus="#a3-kunci-cek" @close="modal = null">
       <p class="b2 m-0">
         {{
           modal === 'lock'
@@ -564,110 +621,119 @@ const kartu = (on: boolean) => ({
             : 'Kuesioner kembali menjadi draf dan admin tidak bisa menjadwalkan survei sampai Anda menguncinya lagi. Pembukaan kunci tercatat di riwayat perubahan.'
         }}
       </p>
-      <div class="section b2s tnum">{{ nNet }} jaringan · {{ nQ }} pertanyaan · {{ menitTeks }} · pustaka v{{ data?.version }}</div>
+      <div class="section b2s tnum">{{ nNet }} jaringan · {{ jumlahTeks }} · {{ menitTeks }} · pustaka v{{ data?.version }}</div>
       <div>
         <label class="b2 flex items-center gap-2" style="min-height: 44px">
-          <input v-model="confirmChk" class="check" type="checkbox" @change="confirmErr = false" />
+          <input id="a3-kunci-cek" v-model="confirmChk" class="check" type="checkbox" :aria-invalid="confirmErr" :aria-describedby="confirmErr ? 'a3-kunci-err' : undefined" @change="confirmErr = false" />
           {{ modal === 'lock' ? 'Saya sudah memeriksa pertanyaan dan lembar persetujuan.' : 'Saya paham jadwal yang sudah disusun admin ikut tertahan.' }}
         </label>
-        <div v-if="confirmErr" class="error-text">Centang dulu untuk melanjutkan.</div>
+        <div v-if="confirmErr" id="a3-kunci-err" class="error-text">Centang dulu untuk melanjutkan.</div>
       </div>
       <div v-if="actErr" class="error-summary b2" role="alert">{{ actErr }}</div>
       <template #actions>
-        <button class="btn btn-secondary" type="button" @click="modal = null">Batal</button>
+        <button class="btn btn-secondary" type="button" @click="kunciModal?.requestClose()">Batal</button>
         <button class="btn btn-primary" type="button" @click="confirm">
           <i :class="modal === 'lock' ? 'ri-lock-line' : 'ri-lock-unlock-line'" aria-hidden="true"></i>{{ busy ? 'Menyimpan…' : modal === 'lock' ? 'Kunci kuesioner' : 'Buka kunci' }}
         </button>
       </template>
     </ModalDialog>
 
-    <ModalDialog :open="!!lepas" title="Lepas pertanyaan yang punya lanjutan?" @close="lepas = null">
+    <ModalDialog :open="!!lepas" title="Lepas pertanyaan yang punya lanjutan?" trap initial-focus="[data-batal]" @close="lepas = null">
       <template v-if="lepas">
         <p class="b2 m-0">
-          <span class="b2s">{{ lepas.b.code }}</span> menjadi pintu untuk {{ lepas.lanjutan.length }} pertanyaan lanjutan:
-          <span class="b2s">{{ lepas.lanjutan.join(', ') }}</span>. Tanpa {{ lepas.b.code }}, lanjutannya tidak punya syarat lagi.
+          <span class="b2s">{{ lepas.kode }}</span> menjadi pertanyaan syarat untuk {{ lepas.lanjutan.length }} pertanyaan lanjutan:
+          <span class="b2s">{{ lepas.lanjutan.join(', ') }}</span>. Tanpa {{ lepas.p ? 'paket ini' : lepas.kode }}, lanjutannya tidak punya syarat lagi. Pilih yang dilakukan pada lanjutannya.
         </p>
         <ul class="b2 m-0" style="padding-left: 20px">
           <li v-for="c in lepas.lanjutan" :key="c">{{ c }} · {{ byCode.get(c)?.text }}</li>
         </ul>
       </template>
       <template #actions>
-        <button class="btn btn-secondary" type="button" @click="lepas = null">Batal</button>
-        <button class="btn btn-secondary" type="button" :disabled="!!busyKey" @click="lepas && pakaiBank(lepas.b, false, 'selalu')">Lanjutannya selalu muncul</button>
-        <button class="btn btn-primary" type="button" :disabled="!!busyKey" @click="lepas && pakaiBank(lepas.b, false, 'hapus')">Lepas juga lanjutannya</button>
+        <button class="btn btn-secondary" type="button" data-batal @click="lepas = null">Batal</button>
+        <button class="btn btn-secondary" type="button" :disabled="!!busyKey" @click="putuskanLepas('selalu')">Lanjutannya selalu muncul</button>
+        <button class="btn btn-primary" type="button" :disabled="!!busyKey" @click="putuskanLepas('hapus')">Lepas juga lanjutannya</button>
       </template>
     </ModalDialog>
 
-    <ModalDialog :open="!!jalur" title="Kapan pertanyaan ini muncul?" @close="jalur = null">
+    <ModalDialog ref="jalurModal" :open="!!jalur" title="Kapan pertanyaan ini muncul?" trap :dirty="jalurDirty" initial-focus="#a3-jalur" @close="jalur = null">
       <template v-if="jalur">
         <p class="b2 m-0"><span class="b2s">{{ jalur.i.code }}</span> · {{ jalur.i.text }}</p>
         <div class="flex flex-col gap-1">
           <label class="label" for="a3-jalur">Muncul</label>
-          <select id="a3-jalur" v-model="jalur.nilai" class="field" :aria-invalid="!!jalur.err" @change="jalur.err = ''">
+          <select id="a3-jalur" v-model="jalur.nilai" class="field" :aria-invalid="!!jalur.err" :aria-describedby="jalur.err ? 'a3-jalur-err' : 'a3-jalur-help'" @change="jalur.err = ''">
             <option value="">Selalu muncul</option>
             <template v-for="p in pintu.filter((x) => x.code !== jalur!.i.code)" :key="p.code">
-              <option :value="`${p.code}|ya`">Bila {{ p.code }} dijawab Ya</option>
-              <option :value="`${p.code}|tidak`">Bila {{ p.code }} dijawab Tidak</option>
+              <option :value="`${p.code}|ya`">{{ opsiSyarat(p, 'ya') }}</option>
+              <option :value="`${p.code}|tidak`">{{ opsiSyarat(p, 'tidak') }}</option>
             </template>
           </select>
-          <p v-if="jalur.err" class="error-text m-0">{{ jalur.err }}</p>
-          <p v-else class="help m-0">
-            {{ pintu.length ? 'Hanya pertanyaan Ya atau Tidak yang bisa menjadi pintu. Pertanyaan lanjutan dipindah tepat di bawah pintunya.' : 'Belum ada pertanyaan Ya atau Tidak. Tambahkan dulu, lalu jadikan pintu.' }}
+          <p v-if="jalur.err" id="a3-jalur-err" class="error-text m-0">{{ jalur.err }}</p>
+          <p v-else id="a3-jalur-help" class="help m-0">
+            {{ pintu.length ? 'Hanya pertanyaan Ya atau Tidak yang bisa menjadi pertanyaan syarat. Pertanyaan lanjutan dipindah tepat di bawah pertanyaan syaratnya.' : 'Belum ada pertanyaan Ya atau Tidak. Tambahkan dulu, lalu jadikan pertanyaan syarat.' }}
           </p>
         </div>
-        <p v-if="jalur.nilai" class="b3 muted m-0">Bila jawaban pintunya diubah, jawaban lanjutan yang tidak berlaku lagi ikut terhapus.</p>
+        <p v-if="jalur.nilai" class="b3 muted m-0">Bila responden mengubah jawaban pertanyaan syaratnya, jawaban lanjutan yang tidak berlaku lagi ikut terhapus.</p>
       </template>
       <template #actions>
-        <button class="btn btn-secondary" type="button" @click="jalur = null">Batal</button>
+        <button class="btn btn-secondary" type="button" @click="jalurModal?.requestClose()">Batal</button>
         <button class="btn btn-primary" type="button" :aria-busy="busyKey === 'jalur'" @click="simpanJalur">{{ busyKey === 'jalur' ? 'Menyimpan…' : 'Simpan' }}</button>
       </template>
     </ModalDialog>
 
-    <ModalDialog :open="!!kor" title="Koreksi teks pertanyaan" :width="640" @close="kor = null">
+    <ModalDialog ref="korModal" :open="!!kor" :title="kor ? `Koreksi teks ${kor.i.code}` : 'Koreksi teks'" :width="640" trap :dirty="korDirty" initial-focus="#a3-k-teks" @close="kor = null">
       <template v-if="kor">
-        <p class="b2 m-0">Untuk salah ketik atau ejaan saja. Makna, jenis jawaban, dan pilihan tetap. Koreksi tercatat di riwayat perubahan dan di panduan data mentah.</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <span v-if="data && data.waveStatus === 'running'" class="pill pill-info tnum">Survei berjalan · {{ data.jawaban?.[kor.i.code] ?? 0 }} jawaban masuk</span>
+          <span v-else class="pill pill-neutral">Kuesioner terkunci</span>
+        </div>
+        <p class="b2 m-0">Untuk salah ketik atau ejaan saja. Koreksi tercatat di riwayat perubahan dan di panduan data mentah.</p>
         <div class="section flex flex-col gap-1" style="background: var(--bg-light)">
-          <span class="b3s muted">Teks sekarang · {{ kor.i.code }}</span>
+          <span class="b3s muted">Yang tetap terkunci</span>
+          <span class="b2">Jenis jawaban ({{ JENIS_LABEL[kindOf(kor.i)] }}), pilihan jawaban, kapan pertanyaan muncul, urutan, serta tambah atau hapus pertanyaan.</span>
+        </div>
+        <div class="section flex flex-col gap-1" style="background: var(--bg-light)">
+          <span class="b3s muted">Teks sekarang</span>
           <span class="b2">{{ kor.i.text }}</span>
         </div>
         <div class="flex flex-col gap-1">
-          <label class="label" for="a3-k-teks">Teks yang benar <span aria-hidden="true">*</span></label>
-          <textarea id="a3-k-teks" v-model="kor.teks" :class="['field', kor.err.teks ? 'field-error' : '']" rows="3" maxlength="250" :aria-invalid="!!kor.err.teks" @input="kor.err.teks = ''"></textarea>
-          <p v-if="kor.err.teks" class="error-text m-0">{{ kor.err.teks }}</p>
-          <p v-else-if="korUkur" class="help m-0 tnum" :style="korUkur.berubah > korUkur.batas ? { color: 'var(--status-warn-text)' } : {}">
-            {{ korUkur.berubah }} kata berubah dari {{ korUkur.total }} · batas {{ korUkur.batas }} kata.
+          <label class="label" for="a3-k-teks">Teks baru <span aria-hidden="true">*</span></label>
+          <textarea id="a3-k-teks" v-model="kor.teks" :class="['field', kor.err.teks ? 'field-error' : '']" rows="3" maxlength="250" :aria-invalid="!!kor.err.teks" aria-required="true" aria-describedby="a3-k-teks-info" @input="kor.err.teks = ''"></textarea>
+          <p v-if="kor.err.teks" id="a3-k-teks-info" class="error-text m-0">{{ kor.err.teks }}</p>
+          <p v-else-if="korUkur" id="a3-k-teks-info" class="help m-0 tnum" :style="korUkur.berubah > korUkur.batas ? { color: 'var(--status-warn-text)' } : {}">
+            {{ korUkur.berubah }} kata berubah dari {{ korUkur.total }}{{ korUkur.dariAsli ? ' (dihitung dari teks saat dikunci)' : '' }} · batas {{ korUkur.batas }} kata.
             {{ korUkur.berubah > korUkur.batas ? 'Ini sudah lebih dari salah ketik. Hubungi tim HCC bila perlu mengubah makna.' : '' }}
           </p>
         </div>
         <div class="flex flex-col gap-1">
           <label class="label" for="a3-k-alasan">Alasan koreksi <span aria-hidden="true">*</span></label>
-          <input id="a3-k-alasan" v-model="kor.alasan" :class="['field', kor.err.alasan ? 'field-error' : '']" maxlength="200" placeholder="Contoh: Salah ketik: kordinasi → koordinasi" :aria-invalid="!!kor.err.alasan" @input="kor.err.alasan = ''" />
-          <p v-if="kor.err.alasan" class="error-text m-0">{{ kor.err.alasan }}</p>
+          <input id="a3-k-alasan" v-model="kor.alasan" :class="['field', kor.err.alasan ? 'field-error' : '']" maxlength="200" placeholder="Contoh: Salah ketik: kordinasi → koordinasi" :aria-invalid="!!kor.err.alasan" aria-required="true" :aria-describedby="kor.err.alasan ? 'a3-k-alasan-err' : undefined" @input="kor.err.alasan = ''" />
+          <p v-if="kor.err.alasan" id="a3-k-alasan-err" class="error-text m-0">{{ kor.err.alasan }}</p>
         </div>
-        <p v-if="data && data.waveStatus === 'running'" class="b3 muted m-0">Survei sedang berjalan. Responden yang sudah menjawab tetap tercatat; jumlahnya disimpan bersama koreksi ini.</p>
+        <p v-if="data && data.waveStatus === 'running'" class="b3 muted m-0">Jawaban yang sudah masuk tetap tercatat; jumlahnya disimpan bersama koreksi ini.</p>
         <div v-if="kor.general" class="error-summary b2" role="alert">{{ kor.general }}</div>
       </template>
       <template #actions>
-        <button class="btn btn-secondary" type="button" @click="kor = null">Batal</button>
+        <button class="btn btn-secondary" type="button" @click="korModal?.requestClose()">Batal</button>
         <button class="btn btn-primary" type="button" :aria-busy="busyKey === 'koreksi'" @click="simpanKoreksi">{{ busyKey === 'koreksi' ? 'Menyimpan…' : 'Simpan koreksi' }}</button>
       </template>
     </ModalDialog>
 
-    <ModalDialog :open="formOpen" title="Tambah pertanyaan baru" :width="640" @close="formOpen = false">
+    <ModalDialog ref="formModal" :open="formOpen" title="Tambah pertanyaan baru" :width="640" trap :dirty="formDirty" :initial-focus="f.dariPustaka ? '#a3-f-teks' : `#a3-f-j-${f.jenis}`" @close="formOpen = false">
       <p class="b2 m-0">
-        Pertanyaan disimpan di bank soal {{ data?.companyName }} dan langsung dipakai di kuesioner ini. Salinannya tercatat di database global pemilik platform untuk arsip.
-        Perusahaan lain tidak bisa melihatnya.
+        Pertanyaan disimpan di bank soal {{ data?.companyName }} dan langsung dipakai di kuesioner ini. Tim HCC menyimpan salinannya sebagai arsip. Perusahaan lain tidak bisa melihatnya.
       </p>
       <p v-if="f.dariPustaka" class="b2 m-0 section">Disalin dari <span class="b2s">{{ f.dariPustaka }}</span>. Pustaka baku tidak berubah.</p>
-      <fieldset v-if="!f.dariPustaka" class="flex flex-col gap-2 m-0 p-0" style="border: 0" aria-describedby="a3-f-jenis-help">
+      <fieldset v-if="!f.dariPustaka" class="flex flex-col gap-2 m-0 p-0" style="border: 0">
         <legend class="label" style="margin-bottom: 4px">Jenis jawaban <span aria-hidden="true">*</span></legend>
         <div class="grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr))">
-          <label v-for="j in JENIS" :key="j" :for="`a3-f-j-${j}`" class="flex items-center gap-2" :style="kartu(f.jenis === j)">
-            <input :id="`a3-f-j-${j}`" v-model="f.jenis" type="radio" name="a3-jenis" :value="j" />
-            <i :class="JENIS_IKON[j]" aria-hidden="true"></i><span class="b2s">{{ JENIS_LABEL[j] }}</span>
+          <label v-for="j in JENIS" :key="j" :for="`a3-f-j-${j}`" class="flex items-start gap-2" :style="kartu(f.jenis === j)">
+            <input :id="`a3-f-j-${j}`" v-model="f.jenis" class="check" type="radio" name="a3-jenis" :value="j" :aria-describedby="`a3-f-j-${j}-d`" style="margin-top: 2px" />
+            <span class="flex flex-col gap-1">
+              <span class="b2s"><i :class="JENIS_IKON[j]" aria-hidden="true"></i> {{ JENIS_LABEL[j] }}</span>
+              <span :id="`a3-f-j-${j}-d`" class="b3 muted">{{ JENIS_SINGKAT[j] }}</span>
+            </span>
           </label>
         </div>
-        <p id="a3-f-jenis-help" class="help m-0">{{ JENIS_BANTU[f.jenis] }}</p>
         <p v-if="f.jenis !== 'rekan'" class="b3 muted m-0">Jenis ini tidak dipetakan sebagai jaringan dan tidak dihitung dalam batas jaringan.</p>
       </fieldset>
       <template v-if="f.jenis === 'rekan'">
@@ -701,9 +767,9 @@ const kartu = (on: boolean) => ({
       </div>
       <div class="flex flex-col gap-1">
         <label class="label" for="a3-f-teks">Pertanyaan <span aria-hidden="true">*</span></label>
-        <textarea id="a3-f-teks" v-model="f.teks" :class="['field', fErr.teks ? 'field-error' : '']" rows="3" maxlength="250" :aria-invalid="!!fErr.teks"></textarea>
-        <p v-if="fErr.teks" class="error-text m-0">{{ fErr.teks }}</p>
-        <p class="help m-0">{{ JENIS_BANTU[f.jenis] }} Akhiri dengan tanda tanya.</p>
+        <textarea id="a3-f-teks" v-model="f.teks" :class="['field', fErr.teks ? 'field-error' : '']" rows="3" maxlength="250" :aria-invalid="!!fErr.teks" aria-required="true" :aria-describedby="fErr.teks ? 'a3-f-teks-err a3-f-teks-help' : 'a3-f-teks-help'"></textarea>
+        <p v-if="fErr.teks" id="a3-f-teks-err" class="error-text m-0">{{ fErr.teks }}</p>
+        <p id="a3-f-teks-help" class="help m-0">{{ JENIS_BANTU[f.jenis] }} Akhiri dengan tanda tanya.</p>
       </div>
       <div v-if="f.jenis === 'divisi'" class="flex flex-col gap-1">
         <label class="label" for="a3-f-maks">Paling banyak dipilih</label>
@@ -713,23 +779,36 @@ const kartu = (on: boolean) => ({
         </select>
         <p class="help m-0">Pilihannya divisi lain di perusahaan ini; divisi responden sendiri tidak ditawarkan.</p>
       </div>
-      <div class="flex flex-col gap-1">
+      <div v-if="f.jenis === 'ya_tidak'" class="section flex items-start gap-2 b2" style="background: var(--bg-light)">
+        <i class="ri-information-line" aria-hidden="true"></i>
+        <span>Pertanyaan Ya atau Tidak selalu muncul dan bisa menjadi pertanyaan syarat. Sesudah disimpan, atur pertanyaan lain lewat tombol "Kapan muncul" agar hanya muncul bila pertanyaan ini dijawab Ya atau Tidak.</span>
+      </div>
+      <div v-else class="flex flex-col gap-1">
         <label class="label" for="a3-f-muncul">Kapan pertanyaan ini muncul?</label>
-        <select id="a3-f-muncul" v-model="f.muncul" :class="['field', fErr.muncul ? 'field-error' : '']" :aria-invalid="!!fErr.muncul">
+        <select id="a3-f-muncul" v-model="f.muncul" :class="['field', fErr.muncul ? 'field-error' : '']" :aria-invalid="!!fErr.muncul" :aria-describedby="fErr.muncul ? 'a3-f-muncul-err' : 'a3-f-muncul-help'">
           <option value="">Selalu muncul</option>
           <template v-for="p in pintu" :key="p.code">
-            <option :value="`${p.code}|ya`">Bila {{ p.code }} dijawab Ya</option>
-            <option :value="`${p.code}|tidak`">Bila {{ p.code }} dijawab Tidak</option>
+            <option :value="`${p.code}|ya`">{{ opsiSyarat(p, 'ya') }}</option>
+            <option :value="`${p.code}|tidak`">{{ opsiSyarat(p, 'tidak') }}</option>
           </template>
         </select>
-        <p v-if="fErr.muncul" class="error-text m-0">{{ fErr.muncul }}</p>
-        <p v-else class="help m-0">{{ pintu.length ? 'Pertanyaan lanjutan ditaruh tepat di bawah pertanyaan Ya atau Tidak yang menjadi pintunya.' : 'Belum ada pertanyaan Ya atau Tidak di kuesioner ini untuk dijadikan pintu.' }}</p>
+        <p v-if="fErr.muncul" id="a3-f-muncul-err" class="error-text m-0">{{ fErr.muncul }}</p>
+        <p v-else id="a3-f-muncul-help" class="help m-0">{{ pintu.length ? 'Pertanyaan lanjutan ditaruh tepat di bawah pertanyaan syaratnya (pertanyaan Ya atau Tidak).' : 'Belum ada pertanyaan Ya atau Tidak di kuesioner ini untuk dijadikan pertanyaan syarat.' }}</p>
       </div>
       <div v-if="actErr" class="error-summary b2" role="alert">{{ actErr }}</div>
       <template #actions>
-        <button class="btn btn-secondary" type="button" @click="formOpen = false">Batal</button>
+        <button class="btn btn-secondary" type="button" @click="formModal?.requestClose()">Batal</button>
         <button class="btn btn-primary" type="button" :aria-busy="fBusy" @click="simpanBank">{{ fBusy ? 'Menyimpan…' : 'Simpan ke bank soal' }}</button>
       </template>
     </ModalDialog>
   </AppShell>
 </template>
+
+<style scoped>
+/* Panah urutan yang tidak bisa dipakai: tetap terlihat tetapi pudar, tanpa kotak abu-abu. */
+.a3-panah:disabled {
+  background: transparent;
+  border-color: transparent;
+  opacity: 0.35;
+}
+</style>

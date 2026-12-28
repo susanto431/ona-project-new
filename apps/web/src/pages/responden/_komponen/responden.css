@@ -100,3 +100,6 @@
 .r-desk .r-cari .field { min-height: 40px; font-size: 14px; line-height: 20px; padding-left: 40px; padding-right: 40px; }
 .r-desk .r-cari .r-ico { left: 12px; }
 .r-desk .r-cari .r-hapus { width: 36px; height: 36px; }
+/* Pemberitahuan peringatan (mis. jawaban lanjutan dihapus). */
+.r-warn { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 12px; border-radius: 8px; background: var(--status-warn-bg); color: var(--status-warn-text); }
+.r-warn > i { font-size: 20px; flex: none; }

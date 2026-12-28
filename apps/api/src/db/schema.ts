@@ -214,6 +214,8 @@ export type QuestionItem = {
   showIf?: Syarat;
   maxUnits?: number;
   paket?: string;
+  /** Tidak disimpan: penanda sementara per responden, mis. "pilih divisi" tanpa pilihan untuk responden ini (tidak wajib). */
+  opsional?: boolean;
 };
 /** Catatan koreksi teks setelah kuesioner dikunci (A3b 4b). */
 export type KoreksiTeks = {

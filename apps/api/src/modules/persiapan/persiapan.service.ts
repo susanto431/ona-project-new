@@ -224,8 +224,10 @@ export class PersiapanService {
       canEdit: isAnalyst && !locked,
       canUnlock: isAnalyst && locked && wave.status === 'draft',
       /** A3b 4b: admin perusahaan dan tim analis boleh mengoreksi tulisan (perubahan kecil) sampai survei ditutup. */
-      canCorrect: (isAnalyst || ctx.role === 'company_admin') && wave.status !== 'closed' && wave.status !== 'cancelled',
+      canCorrect: (isAnalyst || ctx.role === 'company_admin') && locked && wave.status !== 'closed' && wave.status !== 'cancelled',
       corrections: q.corrections ?? [],
+      /** Jumlah responden yang sudah menjawab per pertanyaan (peringatan di modal koreksi). */
+      jawaban: locked && wave.status !== 'draft' ? await this.koreksi.jawabanPerButir(companyId, wave.id) : {},
     };
   }
 
@@ -268,13 +270,24 @@ export class PersiapanService {
   }
 
   /** Paket pustaka baku (mis. "Hambatan koordinasi"): dipakai atau dilepas utuh, termasuk lanjutannya. */
-  async setPaket(ctx: UserCtx, key: string, on: boolean) {
+  async setPaket(ctx: UserCtx, key: string, on: boolean, lanjutan?: 'hapus' | 'selalu') {
     const { q } = await this.draftTerbuka(ctx.companyId!, 'mengubah pertanyaan');
     const p = PAKET.find((x) => x.key === key);
     if (!p) throw notFound('Paket tidak dikenal.');
     const has = q.items.some((i) => i.paket === key);
     if (has === on) return;
-    const items = on ? [...q.items, ...p.items] : q.items.filter((i) => i.paket !== key && !(i.showIf && p.items.some((x) => x.code === i.showIf!.code)));
+    const kodePaket = new Set(p.items.map((x) => x.code));
+    // Pertanyaan di luar paket yang hanya muncul bila pertanyaan paket dijawab tertentu: tanya dulu (sama dengan melepas induk bank soal).
+    const luar = on ? [] : q.items.filter((i) => i.paket !== key && i.showIf && kodePaket.has(i.showIf.code));
+    if (luar.length && !lanjutan)
+      throw conflict('has_followups', `Paket ini menjadi syarat untuk ${luar.length} pertanyaan lain (${luar.map((a) => a.code).join(', ')}). Lepas juga pertanyaan itu, atau jadikan selalu muncul?`, {
+        lanjutan: luar.map((a) => a.code),
+      });
+    const items = on
+      ? [...q.items, ...p.items]
+      : q.items
+          .filter((i) => i.paket !== key && !(lanjutan === 'hapus' && i.showIf && kodePaket.has(i.showIf.code)))
+          .map((i) => (i.showIf && kodePaket.has(i.showIf.code) ? tanpaSyarat(i) : i));
     if (!items.length) throw badRequest('validation', 'Kuesioner tidak boleh kosong.', { fields: { paket: 'Pilih paling sedikit 1 jaringan atau 1 pertanyaan sebelum melepas paket ini.' } });
     await this.simpanItems(q, items);
     await this.audit.log(ctx, on ? 'pakai_paket_pustaka' : 'lepas_paket_pustaka', { type: 'questionnaire', id: q.id, new: { paket: p.label } });
@@ -479,15 +492,19 @@ export class PersiapanService {
   }
 
   // ---------- A4 langkah 3 · Kalimat pengantar (disetujui 28 Des 2026) ----------
-  /** Kunci: pesan undangan, kata pengantar, penanda tangan terkunci setelah undangan pertama terkirim; pengingat sampai survei ditutup. */
+  /**
+   * Kunci: pesan undangan, kata pengantar, penanda tangan terkunci begitu survei berjalan atau ada undangan dibuat
+   * (termasuk WhatsApp yang belum ditandai terkirim); pengingat sampai survei ditutup.
+   * Survei berjalan juga mengunci walau tidak ada undangan (responden akun), agar sambutan tidak berganti di tengah pengisian.
+   */
   private async kunciPengantar(w: Wave) {
     const [d] = await this.db
-      .select({ at: sql<Date | null>`min(coalesce(${dispatches.sentAt}, ${dispatches.createdAt}))` })
+      .select({ at: sql<Date | null>`min(coalesce(${dispatches.sentAt}, ${dispatches.createdAt}))`, n: sql<number>`count(*)::int` })
       .from(dispatches)
-      .where(and(eq(dispatches.waveId, w.id), eq(dispatches.kind, 'invitation'), or(eq(dispatches.status, 'sent'), eq(dispatches.status, 'marked_sent'))));
+      .where(and(eq(dispatches.waveId, w.id), eq(dispatches.kind, 'invitation')));
     const selesai = w.status === 'closed' || w.status === 'cancelled';
     const terkirim = d?.at ? new Date(d.at) : null;
-    return { undangan: selesai || !!terkirim, pengingat: selesai, terkirimPertama: terkirim };
+    return { undangan: selesai || w.status === 'running' || (d?.n ?? 0) > 0, pengingat: selesai, terkirimPertama: terkirim ?? (w.status === 'running' ? w.startsAt : null) };
   }
 
   async pengantar(ctx: UserCtx) {
@@ -523,8 +540,8 @@ export class PersiapanService {
       signerTitle: rapikanPengantar(dto.jabatan)?.replace(/\n/g, ' ') ?? null,
     };
     const f: Record<string, string> = {};
-    const cek = (k: string, v: string | null, max: number) => {
-      if (v && v.length > max) f[k] = `Maksimal ${max} karakter.`;
+    const cek = (k: string, v: string | null, max: number | null) => {
+      if (v && max !== null && v.length > max) f[k] = `Maksimal ${max} karakter.`;
       else {
         const e = salahPengantar(v);
         if (e) f[k] = e;
@@ -551,7 +568,7 @@ export class PersiapanService {
         'locked',
         k.pengingat
           ? 'Survei sudah ditutup. Kalimat pengantar tidak bisa diubah lagi.'
-          : `${terkunci.map((x) => LABEL[x]).join(', ')} terkunci karena undangan pertama sudah terkirim. Pesan pengingat masih bisa diubah.`,
+          : `${terkunci.map((x) => LABEL[x]).join(', ')} terkunci karena survei sudah berjalan atau undangan sudah dibuat. Pesan pengingat masih bisa diubah.`,
       );
     }
     await this.db.update(waves).set(baru).where(eq(waves.id, w.id));

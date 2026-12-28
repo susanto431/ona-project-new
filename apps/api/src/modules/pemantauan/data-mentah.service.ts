@@ -4,7 +4,7 @@ import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { DB, type Db } from '../../common/db.module';
 import { answerValues, declineReasons, employees, picks, respondents, sessions, units } from '../../db/schema';
-import { JENIS_LABEL, jenisOf } from '../../common/jenis';
+import { JENIS_LABEL, jenisOf, terlihat } from '../../common/jenis';
 import { WaveService } from '../../common/wave.service';
 import { AuditService } from '../../common/audit.service';
 import { SessionService } from '../../common/auth/session.service';
@@ -194,8 +194,15 @@ export class DataMentahService {
       : [];
     const namaUnit = new Map((await this.db.select({ id: units.id, name: units.name }).from(units).where(eq(units.companyId, companyId))).map((u) => [u.id, u.name]));
     const bolehTeks = ctx.role === 'analyst';
+    // Hanya pertanyaan yang memang tampil bagi responden itu (lanjutan yang tidak berlaku tidak ikut, walau sempat tersimpan).
+    const ytPer = new Map<string, Map<string, boolean | null>>();
+    for (const { v } of nilai) {
+      if (!ytPer.has(v.respondentId)) ytPer.set(v.respondentId, new Map());
+      ytPer.get(v.respondentId)!.set(v.itemCode, v.yesNo);
+    }
+    const tampilPer = new Map([...ytPer].map(([rid, m]) => [rid, new Set(terlihat(q?.items ?? [], m).map((i) => i.code))]));
     const jawaban = nilai
-      .filter(({ v }) => item.has(v.itemCode) && (bolehTeks || jenisOf(item.get(v.itemCode)!) !== 'teks'))
+      .filter(({ v }) => item.has(v.itemCode) && tampilPer.get(v.respondentId)!.has(v.itemCode) && (bolehTeks || jenisOf(item.get(v.itemCode)!) !== 'teks'))
       .map(({ v, kode, nama }) => {
         const it = item.get(v.itemCode)!;
         const k = jenisOf(it);

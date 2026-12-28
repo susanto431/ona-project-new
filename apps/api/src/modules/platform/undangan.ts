@@ -113,7 +113,7 @@ export async function batalkanTautanBilaTakAdaUndanganLain(db: Db, userId: strin
 }
 
 export const PESAN_EMAIL_ADMIN_PLATFORM =
-  'Email ini milik admin platform HCC. Admin perusahaan harus orang dari perusahaan klien; tim HCC mendapat akses lewat Pengguna & peran dari admin perusahaan.';
+  'Email ini milik admin platform HCC. Admin perusahaan harus orang dari perusahaan itu sendiri; tim HCC mendapat akses lewat Pengguna & peran dari admin perusahaan.';
 
 /**
  * Bentuk kanonik untuk membandingkan "orang yang sama": huruf kecil dan tanpa sub-alamat "+…"
@@ -136,7 +136,7 @@ export async function emailMilikAdminPlatform(db: Db, email: string) {
 }
 
 export const PESAN_RANGKAP_ADMIN_PERUSAHAAN =
-  'Orang ini admin perusahaan klien. Admin platform tidak boleh merangkap admin perusahaan; ganti dulu admin perusahaan tersebut.';
+  'Orang ini admin sebuah perusahaan. Admin platform tidak boleh merangkap admin perusahaan; ganti dulu admin perusahaan tersebut.';
 
 /** Email ini (atau alias "+…"-nya) memegang peran admin perusahaan yang masih berlaku di perusahaan mana pun. */
 export async function emailAdminPerusahaan(db: Db, email: string) {
@@ -191,7 +191,7 @@ export function paragrafAdminPerusahaan(nama: string, perusahaan: string, t: Tau
 export function paragrafAdminPlatform(nama: string, pengundang: string | null, t: Tautan & { tautan: string }) {
   return [
     `Halo ${nama},`,
-    `${pengundang ? `${pengundang} mengundang Anda` : 'Anda diundang'} menjadi admin platform Capture Network (tim HCC). Admin platform mendaftarkan perusahaan klien dan mengundang admin perusahaannya, tetapi tidak membuka data survei klien.`,
+    `${pengundang ? `${pengundang} mengundang Anda` : 'Anda diundang'} menjadi admin platform Capture Network (tim HCC). Admin platform mendaftarkan perusahaan dan mengundang admin perusahaannya, tetapi tidak membuka data survei perusahaan.`,
     `${caraTautan(t)}\n${t.tautan}`,
     'Saat masuk dari perangkat baru, Anda diminta memasukkan kode 6 angka yang kami kirim ke email ini.',
     'Bila Anda tidak mengenal undangan ini, abaikan email ini.',

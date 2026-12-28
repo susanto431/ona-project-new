@@ -5,7 +5,8 @@
  */
 import { adaTautan } from '../modules/pemantauan/hitung';
 
-export const BATAS_PENGANTAR = { undangan: 600, pengingat: 600, halaman: 1000, nama: 80, jabatan: 80 } as const;
+/** Batas karakter per isian; null = tanpa batas (pesan pembuka undangan & pengingat, keputusan PO 28 Des 2026). */
+export const BATAS_PENGANTAR: Record<'undangan' | 'pengingat' | 'halaman' | 'nama' | 'jabatan', number | null> = { undangan: null, pengingat: null, halaman: 1000, nama: 80, jabatan: 80 };
 
 export const pembukaUndanganBawaan = (perusahaan: string) =>
   `${perusahaan} mengajak Anda mengisi survei singkat tentang dengan siapa Anda bekerja sama, berbagi informasi, dan meminta saran.`;
@@ -29,6 +30,7 @@ export type Pengantar = {
 export function rapikanPengantar(v: string | null | undefined): string | null {
   const t = (v ?? '')
     .replace(/\r\n?/g, '\n')
+    .replace(/[\p{Cf}\u00AD]/gu, '')
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F​-‏‪-‮⁠-⁤﻿]/g, '')
     .split('\n')
     .map((l) => l.replace(/[ \t]+/g, ' ').trim())
@@ -49,11 +51,21 @@ export const PESAN_PENGANTAR_TAUTAN = 'Hapus tautan atau alamat web. Tautan prib
 export const PESAN_PENGANTAR_ANONIM =
   'Survei ini tidak anonim: tim analis melihat nama. Ganti misalnya dengan "nama Anda tidak tampil di laporan untuk manajemen".';
 
+/** Huruf Kiril/Yunani yang tampak sama dengan huruf Latin (untuk pemeriksaan kata terlarang). */
+const MIRIP: Record<string, string> = { а: 'a', е: 'e', о: 'o', р: 'p', с: 'c', у: 'y', х: 'x', і: 'i', ј: 'j', ѕ: 's', н: 'h', м: 'm', т: 't', к: 'k', в: 'b', ο: 'o', ν: 'v', α: 'a', ι: 'i', ε: 'e', μ: 'm', η: 'n' };
+/** Teks untuk pemeriksaan: NFKC, tanpa karakter format tak terlihat (soft hyphen, zero-width), huruf mirip diganti Latin. */
+export const polos = (v: string) =>
+  v
+    .normalize('NFKC')
+    .replace(/[\p{Cf}\u00AD]/gu, '')
+    .toLowerCase()
+    .replace(/./gu, (c) => MIRIP[c] ?? c);
+
 /** Galat isi kalimat pengantar, atau null bila boleh. */
 export function salahPengantar(v: string | null): string | null {
   if (!v) return null;
-  if (adaTautan(v)) return PESAN_PENGANTAR_TAUTAN;
-  if (/anonim/i.test(v)) return PESAN_PENGANTAR_ANONIM;
+  if (adaTautan(v.normalize('NFKC').replace(/[\p{Cf}\u00AD]/gu, ''))) return PESAN_PENGANTAR_TAUTAN;
+  if (/anonim|anonym/i.test(polos(v))) return PESAN_PENGANTAR_ANONIM;
   return null;
 }
 
