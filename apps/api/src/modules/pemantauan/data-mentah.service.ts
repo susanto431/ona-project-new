@@ -3,7 +3,8 @@ import ExcelJS from 'exceljs';
 import { and, asc, eq, gt, inArray } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { DB, type Db } from '../../common/db.module';
-import { declineReasons, employees, picks, respondents, sessions, units } from '../../db/schema';
+import { answerValues, declineReasons, employees, picks, respondents, sessions, units } from '../../db/schema';
+import { JENIS_LABEL, jenisOf } from '../../common/jenis';
 import { WaveService } from '../../common/wave.service';
 import { AuditService } from '../../common/audit.service';
 import { SessionService } from '../../common/auth/session.service';
@@ -18,7 +19,7 @@ import { MIN_ALASAN } from './hitung';
 /** Lama izin unduh setelah kode email benar. */
 const IZIN_MENIT = 10;
 
-export type Lembar = 'responden' | 'ikatan' | 'alasan' | 'panduan';
+export type Lembar = 'responden' | 'ikatan' | 'jawaban' | 'alasan' | 'panduan';
 type Kolom = { header: string; key: string; width: number; arti: string };
 
 const STATUS: Record<string, string> = { not_started: 'Belum mulai', partial: 'Sebagian', complete: 'Selesai', declined: 'Tidak ikut' };
@@ -55,6 +56,17 @@ const KOLOM: Record<Exclude<Lembar, 'panduan'>, { judul: string; kolom: Kolom[] 
       { header: 'Jaringan', key: 'jaringan', width: 22, arti: 'Jenis hubungan kerja yang ditanyakan.' },
       { header: 'Kode pertanyaan', key: 'kodeP', width: 14, arti: 'Kode pertanyaan di kuesioner (KOL-1, KHS-1, …).' },
       { header: 'Pertanyaan', key: 'pertanyaan', width: 60, arti: 'Teks pertanyaan yang dilihat responden.' },
+    ],
+  },
+  jawaban: {
+    judul: 'Jawaban lain',
+    kolom: [
+      { header: 'Kode pegawai', key: 'kode', width: 14, arti: 'Kode pegawai yang menjawab.' },
+      { header: 'Nama', key: 'nama', width: 28, arti: 'Nama pegawai yang menjawab.' },
+      { header: 'Kode pertanyaan', key: 'kodeP', width: 14, arti: 'Kode pertanyaan di kuesioner (HK-1, KHS-2, …).' },
+      { header: 'Jenis jawaban', key: 'jenis', width: 16, arti: 'Ya atau Tidak, Pilih divisi, atau Jawaban teks. Pertanyaan pilih rekan ada di lembar Ikatan per jaringan.' },
+      { header: 'Pertanyaan', key: 'pertanyaan', width: 60, arti: 'Teks pertanyaan yang dilihat responden.' },
+      { header: 'Jawaban', key: 'jawaban', width: 60, arti: 'Ya/Tidak; nama divisi dipisah titik koma; atau jawaban teks (hanya untuk tim analis). Pertanyaan lanjutan yang terlewati tidak tercatat.' },
     ],
   },
   alasan: {
@@ -170,6 +182,30 @@ export class DataMentahService {
       pertanyaan: item.get(p.itemCode)?.text ?? '',
     }));
 
+    // A3b: jawaban Ya/Tidak, pilih divisi, dan teks. Teks mentah hanya untuk tim analis (keputusan 27 Des 2026).
+    const nilai = ids.length
+      ? await this.db
+          .select({ v: answerValues, kode: employees.code, nama: employees.name })
+          .from(answerValues)
+          .innerJoin(respondents, eq(respondents.id, answerValues.respondentId))
+          .innerJoin(employees, eq(employees.id, respondents.employeeId))
+          .where(and(eq(answerValues.companyId, companyId), inArray(answerValues.respondentId, ids)))
+          .orderBy(asc(employees.code), asc(answerValues.itemCode))
+      : [];
+    const namaUnit = new Map((await this.db.select({ id: units.id, name: units.name }).from(units).where(eq(units.companyId, companyId))).map((u) => [u.id, u.name]));
+    const bolehTeks = ctx.role === 'analyst';
+    const jawaban = nilai
+      .filter(({ v }) => item.has(v.itemCode) && (bolehTeks || jenisOf(item.get(v.itemCode)!) !== 'teks'))
+      .map(({ v, kode, nama }) => {
+        const it = item.get(v.itemCode)!;
+        const k = jenisOf(it);
+        const isi = k === 'ya_tidak' ? (v.yesNo == null ? '' : v.yesNo ? 'Ya' : 'Tidak') : k === 'divisi' ? (v.unitIds ?? []).map((id) => namaUnit.get(id) ?? '').filter(Boolean).join('; ') : (v.text ?? '');
+        return { kode, nama, kodeP: v.itemCode, jenis: JENIS_LABEL[k], pertanyaan: it.text, jawaban: isi };
+      })
+      .filter((x) => x.jawaban !== '');
+    const teksDisembunyikan = !bolehTeks && (q?.items ?? []).some((i) => jenisOf(i) === 'teks');
+    const koreksi = q?.corrections ?? [];
+
     const URUT = ['masa_kerja_singkat', 'cuti_panjang', 'lainnya'];
     const alasanSemua = (
       await this.db
@@ -187,10 +223,10 @@ export class DataMentahService {
         ? [{ kategori: `Ditahan: ${alasanSemua.length} orang`, isian: `Rincian alasan tampil setelah pengumpulan ditutup, bila minimal ${MIN_ALASAN} orang memilih tidak ikut, agar tidak bisa dikaitkan dengan nama.` }]
         : [];
 
-    return { responden, ikatan, alasan: alasanTampil, disembunyikan: sembunyi.size };
+    return { responden, ikatan, jawaban, alasan: alasanTampil, disembunyikan: sembunyi.size, teksDisembunyikan, koreksi };
   }
 
-  private panduan(statusGelombang: string, disembunyikan = 0) {
+  private panduan(statusGelombang: string, disembunyikan = 0, teksDisembunyikan = false, koreksi: { code: string; lama: string; baru: string; alasan: string; at: string; jawabanSebelum: number }[] = []) {
     const rows: { lembar: string; kolom: string; arti: string }[] = [];
     for (const l of Object.values(KOLOM)) for (const k of l.kolom) rows.push({ lembar: l.judul, kolom: k.header, arti: k.arti });
     rows.push({
@@ -198,6 +234,14 @@ export class DataMentahService {
       kolom: 'Keadaan data',
       arti: `Diunduh ${wibDate(new Date())}. Pengumpulan ${statusGelombang === 'closed' ? 'sudah ditutup' : 'masih berjalan; angka bisa berubah'}. Data dengan identitas peserta: simpan sesuai perjanjian kerja sama, jangan dibagikan.`,
     });
+    if (teksDisembunyikan)
+      rows.push({ lembar: 'Catatan', kolom: 'Jawaban teks', arti: 'Jawaban teks hanya dibuka tim analis, jadi tidak ikut di unduhan ini.' });
+    for (const k of koreksi)
+      rows.push({
+        lembar: 'Catatan',
+        kolom: `Koreksi teks ${k.code}`,
+        arti: `Dikoreksi ${wibDate(new Date(k.at))} (${k.alasan}); ${k.jawabanSebelum} jawaban masuk sebelum koreksi. Teks lama: "${k.lama}".`,
+      });
     if (disembunyikan)
       rows.push({
         lembar: 'Catatan',
@@ -221,7 +265,7 @@ export class DataMentahService {
     if (format === 'xlsx') {
       const wb = new ExcelJS.Workbook();
       wb.creator = 'Capture Network';
-      for (const key of ['responden', 'ikatan', 'alasan'] as const) {
+      for (const key of ['responden', 'ikatan', 'jawaban', 'alasan'] as const) {
         const def = KOLOM[key];
         const ws = wb.addWorksheet(def.judul);
         ws.columns = def.kolom.map(({ header, key: k, width }) => ({ header, key: k, width }));
@@ -237,7 +281,7 @@ export class DataMentahService {
         { header: 'Kolom', key: 'kolom', width: 26 },
         { header: 'Arti', key: 'arti', width: 90 },
       ];
-      for (const r of this.panduan(w.status, data.disembunyikan)) ws.addRow(r);
+      for (const r of this.panduan(w.status, data.disembunyikan, data.teksDisembunyikan, data.koreksi)) ws.addRow(r);
       ws.getRow(1).font = { bold: true };
       buffer = Buffer.from(await wb.xlsx.writeBuffer());
       fileName = `${dasar}.xlsx`;
@@ -251,7 +295,7 @@ export class DataMentahService {
               { header: 'Arti', key: 'arti' },
             ]
           : KOLOM[lembar].kolom;
-      const rows = (lembar === 'panduan' ? this.panduan(w.status, data.disembunyikan) : data[lembar]) as Record<string, unknown>[];
+      const rows = (lembar === 'panduan' ? this.panduan(w.status, data.disembunyikan, data.teksDisembunyikan, data.koreksi) : data[lembar]) as Record<string, unknown>[];
       const esc = (v: unknown) => {
         const s = typeof v === 'number' ? String(v) : safeCell(v);
         return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -266,7 +310,7 @@ export class DataMentahService {
     await this.audit.log(ctx, 'unduh_data_mentah', {
       type: 'wave',
       id: w.id,
-      new: { format, lembar: format === 'xlsx' ? 'semua' : lembar, responden: data.responden.length, ikatan: data.ikatan.length, alasan: data.alasan.length },
+      new: { format, lembar: format === 'xlsx' ? 'semua' : lembar, responden: data.responden.length, ikatan: data.ikatan.length, jawaban: data.jawaban.length, alasan: data.alasan.length },
     });
     return { buffer, fileName, contentType };
   }

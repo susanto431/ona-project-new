@@ -14,8 +14,9 @@ import InfoLayar from './_komponen/InfoLayar.vue';
 import Persetujuan from './_komponen/Persetujuan.vue';
 import Pertanyaan from './_komponen/Pertanyaan.vue';
 import Periksa from './_komponen/Periksa.vue';
+import PertanyaanLain from './_komponen/PertanyaanLain.vue';
 import { tanggalPanjang } from './_komponen/fmt';
-import { answeredCount, firstUnanswered, useSaya, type Saya } from './_komponen/saya';
+import { answeredCount, berikut, firstUnanswered, posisi, terlihat, totalWajib, useSaya, type Saya } from './_komponen/saya';
 
 const route = useRoute();
 const router = useRouter();
@@ -52,6 +53,20 @@ const view = computed<View>(() => {
   return 'lanjut';
 });
 
+// A3b: pertanyaan lanjutan yang tidak berlaku (jawaban pintunya tidak sesuai) dilewati.
+const tampilNo = computed(() => (saya.value ? terlihat(saya.value).some((i) => i.no === qNo.value) : true));
+const jenisNow = computed(() => saya.value?.items[qNo.value - 1]?.kind ?? 'rekan');
+watch(
+  [view, qNo, tampilNo],
+  () => {
+    const s = saya.value;
+    if (!s || view.value !== 'pertanyaan' || tampilNo.value) return;
+    const n = berikut(s, qNo.value);
+    void router.replace(n ? `/isi/pertanyaan/${n.no}` : '/isi/periksa');
+  },
+  { immediate: true },
+);
+
 // Langkah yang tidak cocok dengan keadaan → arahkan ke tempat yang benar.
 watch(
   [view, step, qNo],
@@ -70,6 +85,9 @@ onMounted(async () => {
 
 const s = computed(() => saya.value as Saya);
 const sudah = computed(() => (saya.value ? answeredCount(saya.value) : 0));
+const jumlah = computed(() => (saya.value ? totalWajib(saya.value) : 0));
+/** Nomor tampil (lanjutan yang tidak berlaku tidak dihitung). */
+const ke = (no: number) => (saya.value ? posisi(saya.value, no).ke : no);
 const lanjutNo = computed(() => (saya.value ? firstUnanswered(saya.value) : 0));
 
 function onConsent(next: Saya) {
@@ -171,7 +189,7 @@ const layarKecil = typeof window !== 'undefined' ? window.matchMedia('(max-width
       icon="ri-checkbox-circle-line"
       tone="good"
       title="Jawaban Anda aman"
-      :text="`Anda berhenti di pertanyaan ${keluarNo} dari ${s.items.length}. ${keluarAkun ? 'Masuk lagi dengan username dan kata sandi Anda' : 'Buka lagi tautan pribadi Anda'} kapan saja${s.wave.endsAt ? ` sampai ${tanggalPanjang(s.wave.endsAt)}` : ''}.`"
+      :text="`Anda berhenti di pertanyaan ${ke(keluarNo)} dari ${terlihat(s).length}. ${keluarAkun ? 'Masuk lagi dengan username dan kata sandi Anda' : 'Buka lagi tautan pribadi Anda'} kapan saja${s.wave.endsAt ? ` sampai ${tanggalPanjang(s.wave.endsAt)}` : ''}.`"
     />
     <InfoLayar
       v-else-if="keluarState === 'bukan'"
@@ -312,26 +330,31 @@ const layarKecil = typeof window !== 'undefined' ? window.matchMedia('(max-width
         Jawaban Anda sudah terkirim{{ s.submittedAt ? ` ${tanggalPanjang(s.submittedAt)}` : '' }}. Anda masih bisa mengubahnya{{ s.wave.endsAt ? ` sampai ${tanggalPanjang(s.wave.endsAt)}` : '' }}.
       </p>
       <p v-else-if="lanjutNo" class="r-b1">
-        Anda sudah menjawab {{ sudah }} dari {{ s.items.length }} pertanyaan. Lanjutkan dari pertanyaan {{ lanjutNo }}.
+        Anda sudah menjawab {{ sudah }} dari {{ jumlah }} pertanyaan. Lanjutkan dari pertanyaan {{ ke(lanjutNo) }}.
       </p>
       <p v-else class="r-b1">Semua pertanyaan sudah dijawab. Periksa lalu kirim jawaban Anda.</p>
     </div>
     <div class="flex flex-col gap-2">
-      <div class="b2 flex justify-between"><span>Kemajuan</span><span class="b2s tnum">{{ sudah }} dari {{ s.items.length }}</span></div>
-      <div class="bar" role="progressbar" aria-label="Kemajuan pengisian" aria-valuemin="0" :aria-valuemax="s.items.length" :aria-valuenow="sudah">
-        <span :style="{ width: `${Math.round((sudah / s.items.length) * 100)}%` }"></span>
+      <div class="b2 flex justify-between"><span>Kemajuan</span><span class="b2s tnum">{{ sudah }} dari {{ jumlah }}</span></div>
+      <div class="bar" role="progressbar" aria-label="Kemajuan pengisian" aria-valuemin="0" :aria-valuemax="jumlah" :aria-valuenow="sudah">
+        <span :style="{ width: `${Math.round((sudah / Math.max(1, jumlah)) * 100)}%` }"></span>
       </div>
     </div>
     <div v-if="s.wave.endsAt" class="r-fakta"><i class="ri-calendar-line" aria-hidden="true"></i><span class="r-b1">Isi sampai {{ tanggalPanjang(s.wave.endsAt) }}</span></div>
     <template #kaki>
       <RouterLink v-if="s.status === 'complete' || !lanjutNo" to="/isi/periksa" class="btn btn-primary r-big r-full">{{ s.status === 'complete' ? 'Periksa atau ubah jawaban' : 'Periksa dan kirim' }}</RouterLink>
-      <RouterLink v-else :to="`/isi/pertanyaan/${lanjutNo}`" class="btn btn-primary r-big r-full">Lanjutkan pertanyaan {{ lanjutNo }}</RouterLink>
+      <RouterLink v-else :to="`/isi/pertanyaan/${lanjutNo}`" class="btn btn-primary r-big r-full">Lanjutkan pertanyaan {{ ke(lanjutNo) }}</RouterLink>
       <RouterLink to="/isi/data-saya" class="btn btn-ghost r-tap">Data saya dan persetujuan</RouterLink>
     </template>
   </RespFrame>
 
   <Persetujuan v-else-if="view === 'persetujuan'" :saya="s" @done="onConsent" />
-  <Pertanyaan v-else-if="view === 'pertanyaan'" :key="qNo" :saya="s" :no="qNo" @keluar="keluar" />
+  <template v-else-if="view === 'pertanyaan'">
+    <template v-if="tampilNo">
+      <PertanyaanLain v-if="jenisNow !== 'rekan'" :key="`l-${qNo}`" :saya="s" :no="qNo" @keluar="keluar" />
+      <Pertanyaan v-else :key="qNo" :saya="s" :no="qNo" @keluar="keluar" />
+    </template>
+  </template>
   <Periksa v-else-if="view === 'periksa'" :saya="s" @sent="onSent" />
 
   <!-- B4d terima kasih -->

@@ -51,8 +51,13 @@ const PatchSchema = z.object({
 const HeadSchema = z.object({ employeeId: z.string().uuid('Pilih pegawai dari daftar.') });
 const TitleSchema = z.object({ unitHeadTitle: str(40).min(2, 'Isi sebutan pimpinan unit.') });
 const NetworksSchema = z.object({ networks: z.array(z.string().max(60)).max(20) });
+const KodeSchema = z.string().regex(/^[A-Z]{2,4}-\d{1,5}$/, 'Kode tidak dikenal.');
+const SyaratSchema = z.object({ code: KodeSchema, jawab: z.enum(['ya', 'tidak']) });
+const TANYA = /^(apakah|apa|bagaimana|mengapa|kenapa|berapa|kapan|di ?mana)\b/i;
 const BankItemSchema = z
   .object({
+    /** A3b: jenis jawaban. Kosong = pilih rekan (seperti sebelumnya). */
+    jenis: z.enum(['rekan', 'ya_tidak', 'divisi', 'teks']).default('rekan'),
     jaringan: z.string().max(60).nullable().default(null),
     jaringanBaru: z
       .object({
@@ -72,14 +77,34 @@ const BankItemSchema = z
       .trim()
       .min(15, 'Pertanyaan terlalu pendek. Tulis paling sedikit 15 karakter.')
       .max(250, 'Pertanyaan paling banyak 250 karakter.')
-      .refine((t) => t.endsWith('?'), 'Akhiri pertanyaan dengan tanda tanya.')
-      .refine((t) => /\b(siapa|kepada siapa|dengan siapa|rekan)\b/i.test(t), 'Pertanyaan harus dijawab dengan memilih nama rekan, mis. diawali "Siapa", "Kepada siapa", atau "Dengan siapa".')
-      // Pertanyaan ya/tidak ("Apakah …", "Apa …") tidak bisa dijawab dengan memilih rekan.
-      .refine((t) => !/^(apakah|apa|bagaimana|mengapa|kenapa|berapa|kapan|di ?mana)\b/i.test(t), 'Pertanyaan ini dijawab ya/tidak atau dengan uraian. Ubah agar dijawab dengan memilih rekan, mis. "Siapa rekan yang …?".'),
+      .refine((t) => t.endsWith('?'), 'Akhiri pertanyaan dengan tanda tanya.'),
     dariPustaka: z.string().max(20).nullable().optional(),
+    maksPilihan: z.union([z.literal(3), z.literal(5)]).nullable().optional(),
+    syarat: SyaratSchema.nullable().optional(),
   })
-  .refine((v) => !!v.jaringan || !!v.jaringanBaru, { message: 'Pilih jaringan, atau buat jaringan baru.', path: ['jaringan'] });
-const UseBankSchema = z.object({ pakai: z.boolean() });
+  .superRefine((v, c) => {
+    if (v.jenis === 'rekan') {
+      if (!v.jaringan && !v.jaringanBaru) c.addIssue({ code: 'custom', message: 'Pilih jaringan, atau buat jaringan baru.', path: ['jaringan'] });
+      // Pertanyaan ya/tidak ("Apakah …", "Apa …") tidak bisa dijawab dengan memilih rekan.
+      if (TANYA.test(v.teks))
+        c.addIssue({ code: 'custom', path: ['teks'], message: 'Pertanyaan ini dijawab ya/tidak atau dengan uraian. Ubah agar dijawab dengan memilih rekan, mis. "Siapa rekan yang …?", atau ganti jenis jawabannya.' });
+      else if (!/\b(siapa|kepada siapa|dengan siapa|rekan)\b/i.test(v.teks))
+        c.addIssue({ code: 'custom', path: ['teks'], message: 'Pertanyaan harus dijawab dengan memilih nama rekan, mis. diawali "Siapa", "Kepada siapa", atau "Dengan siapa".' });
+    }
+    if (v.jenis === 'ya_tidak' && !/^(apakah|adakah|pernahkah|sudahkah|bisakah)\b/i.test(v.teks))
+      c.addIssue({ code: 'custom', path: ['teks'], message: 'Pertanyaan Ya atau Tidak sebaiknya diawali "Apakah", mis. "Apakah ada divisi lain yang …?".' });
+    if (v.jenis === 'divisi' && !/\b(divisi|departemen|unit|bagian)\b/i.test(v.teks))
+      c.addIssue({ code: 'custom', path: ['teks'], message: 'Pertanyaan pilih divisi harus menyebut divisi atau departemen, mis. "Divisi mana yang …?".' });
+  });
+const UseBankSchema = z.object({ pakai: z.boolean(), lanjutan: z.enum(['hapus', 'selalu']).optional() });
+const PaketSchema = z.object({ pakai: z.boolean() });
+const UrutanSchema = z.object({ code: KodeSchema, arah: z.enum(['naik', 'turun']) });
+const SyaratBodySchema = z.object({ syarat: SyaratSchema.nullable() });
+const KoreksiSchema = z.object({
+  code: KodeSchema,
+  teks: z.string().trim().min(10, 'Pertanyaan terlalu pendek.').max(250, 'Pertanyaan paling banyak 250 karakter.'),
+  alasan: z.string().trim().min(5, 'Tulis alasan koreksi, mis. "Salah ketik: kordinasi → koordinasi".').max(200, 'Alasan paling banyak 200 karakter.'),
+});
 const dateRe = /^\d{4}-\d{2}-\d{2}$/;
 const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
 const ScheduleSchema = z.object({
@@ -205,7 +230,46 @@ export class PersiapanController {
     @Param('code', new ZodPipe(z.string().regex(/^KHS-\d{1,5}$/, 'Kode tidak dikenal.'))) code: string,
     @Body(new ZodPipe(UseBankSchema)) b: z.infer<typeof UseBankSchema>,
   ) {
-    await this.svc.useBankItem(ctx, code, b.pakai);
+    await this.svc.useBankItem(ctx, code, b.pakai, b.lanjutan);
+    return this.svc.kuesioner(ctx);
+  }
+
+  @Put('admin/kuesioner/paket/:key')
+  @Roles('analyst')
+  async paket(
+    @CurrentCtx() ctx: UserCtx,
+    @Param('key', new ZodPipe(z.enum(['hambatan']))) key: string,
+    @Body(new ZodPipe(PaketSchema)) b: z.infer<typeof PaketSchema>,
+  ) {
+    await this.svc.setPaket(ctx, key, b.pakai);
+    return this.svc.kuesioner(ctx);
+  }
+
+  @Post('admin/kuesioner/urutan')
+  @HttpCode(200)
+  @Roles('analyst')
+  async urutan(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(UrutanSchema)) b: z.infer<typeof UrutanSchema>) {
+    await this.svc.move(ctx, b.code, b.arah);
+    return this.svc.kuesioner(ctx);
+  }
+
+  @Put('admin/kuesioner/syarat/:code')
+  @Roles('analyst')
+  async syarat(
+    @CurrentCtx() ctx: UserCtx,
+    @Param('code', new ZodPipe(KodeSchema)) code: string,
+    @Body(new ZodPipe(SyaratBodySchema)) b: z.infer<typeof SyaratBodySchema>,
+  ) {
+    await this.svc.setSyarat(ctx, code, b.syarat);
+    return this.svc.kuesioner(ctx);
+  }
+
+  /** A3b 4b: koreksi teks (salah ketik) oleh admin perusahaan atau tim analis, juga setelah dikunci. */
+  @Post('admin/kuesioner/koreksi')
+  @HttpCode(200)
+  @Roles('company_admin', 'analyst')
+  async koreksi(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(KoreksiSchema)) b: z.infer<typeof KoreksiSchema>) {
+    await this.svc.koreksiTeks(ctx, b);
     return this.svc.kuesioner(ctx);
   }
 

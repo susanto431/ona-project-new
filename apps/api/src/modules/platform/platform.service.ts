@@ -6,6 +6,7 @@ import type { UserCtx } from '../../common/auth/context';
 import { AuditService } from '../../common/audit.service';
 import { SessionService } from '../../common/auth/session.service';
 import { RateLimitService } from '../../common/rate-limit.service';
+import { KoreksiService } from '../../common/koreksi.service';
 import { badRequest, conflict, notFound, tooMany } from '../../common/errors';
 import { config } from '../../config';
 import { daftarPerusahaan, namaSurveiPertama } from '../../db/daftar-perusahaan';
@@ -33,6 +34,7 @@ export class PlatformService {
     private readonly audit: AuditService,
     private readonly sessions: SessionService,
     private readonly rl: RateLimitService,
+    private readonly koreksiSvc: KoreksiService,
   ) {}
 
   private aktor(ctx: UserCtx) {
@@ -256,6 +258,19 @@ export class PlatformService {
     const r = roles.find((x) => x.id === roleId && !x.deactivatedAt);
     if (!r) throw notFound('Admin ini tidak ditemukan atau aksesnya sudah dicabut.');
     return { c, r, roles };
+  }
+
+  /** A3b 4b: daftar pertanyaan gelombang aktif (teks saja, tanpa jawaban) untuk koreksi teks oleh admin HCC. */
+  async kuesioner(companyId: string) {
+    const { c } = await this.perusahaan(companyId);
+    return { perusahaan: c.name, ...(await this.koreksiSvc.daftar(companyId)) };
+  }
+
+  /** Koreksi teks oleh admin HCC: boleh lebih dari salah ketik; jenis, pilihan, dan jalur tetap. */
+  async koreksiKuesioner(ctx: UserCtx, companyId: string, dto: { code: string; teks: string; alasan: string }) {
+    await this.perusahaan(companyId);
+    await this.koreksiSvc.koreksi(companyId, { userId: ctx.userId, nama: this.aktor(ctx).nama, peran: 'admin HCC', ip: ctx.ip }, dto);
+    return this.kuesioner(companyId);
   }
 
   /** Tambah admin perusahaan. `gantikanRoleId`: admin aktif yang aksesnya dicabut otomatis setelah admin baru menerima undangan. */
