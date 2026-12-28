@@ -97,7 +97,7 @@ const BankItemSchema = z
       c.addIssue({ code: 'custom', path: ['teks'], message: 'Pertanyaan pilih divisi harus menyebut divisi atau departemen, mis. "Divisi mana yang …?".' });
   });
 const UseBankSchema = z.object({ pakai: z.boolean(), lanjutan: z.enum(['hapus', 'selalu']).optional() });
-const PaketSchema = z.object({ pakai: z.boolean() });
+const PaketSchema = z.object({ pakai: z.boolean(), lanjutan: z.enum(['hapus', 'selalu']).optional() });
 const UrutanSchema = z.object({ code: KodeSchema, arah: z.enum(['naik', 'turun']) });
 const SyaratBodySchema = z.object({ syarat: SyaratSchema.nullable() });
 const KoreksiSchema = z.object({
@@ -241,7 +241,7 @@ export class PersiapanController {
     @Param('key', new ZodPipe(z.enum(['hambatan']))) key: string,
     @Body(new ZodPipe(PaketSchema)) b: z.infer<typeof PaketSchema>,
   ) {
-    await this.svc.setPaket(ctx, key, b.pakai);
+    await this.svc.setPaket(ctx, key, b.pakai, b.lanjutan);
     return this.svc.kuesioner(ctx);
   }
 

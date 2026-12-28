@@ -103,7 +103,7 @@ async function buka() {
         <i class="ri-shield-user-line" aria-hidden="true" style="font-size: 24px; color: var(--text-black-secondary)"></i>
         <span class="flex flex-col gap-1" style="flex: 1; min-width: 0">
           <span class="b2s">Admin platform · HCC</span>
-          <span class="b3 muted">Daftarkan perusahaan klien dan kelola admin platform. Tanpa akses data survei.</span>
+          <span class="b3 muted">Daftarkan perusahaan dan kelola admin platform. Tanpa akses data survei.</span>
           <span class="pill pill-info" style="align-self: flex-start"><i class="ri-shield-keyhole-line" aria-hidden="true"></i>Dilindungi verifikasi dua langkah</span>
         </span>
       </label>

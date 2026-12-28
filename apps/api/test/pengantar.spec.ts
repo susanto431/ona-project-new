@@ -31,7 +31,7 @@ describe('A4b kalimat pengantar', () => {
     expect(r.body).toMatchObject({ perusahaan: 'PT Contoh Nusantara', ...KOSONG, kunci: { undangan: false, pengingat: false }, terkirimPertama: null });
     expect(r.body.bawaan.undangan).toContain('PT Contoh Nusantara mengajak Anda');
     expect(r.body.bawaan.pengingat).toBe('Survei jaringan kerja PT Contoh Nusantara belum selesai Anda isi.');
-    expect(r.body.batas).toMatchObject({ undangan: 600, pengingat: 600, halaman: 1000 });
+    expect(r.body.batas).toMatchObject({ undangan: null, pengingat: null, halaman: 1000 });
   });
 
   it('PUT menolak tautan, kata "anonim", teks terlalu panjang, dan jabatan tanpa nama', async () => {
@@ -45,6 +45,14 @@ describe('A4b kalimat pengantar', () => {
     expect(r.body.fields.nama).toMatch(/nama penanda tangan/);
     const g = await sari.get('/api/admin/pengantar').expect(200);
     expect(g.body).toMatchObject(KOSONG);
+  });
+
+  it('PUT: pesan pembuka undangan dan pengingat tanpa batas karakter', async () => {
+    const panjang = 'Petunjuk pengisian survei untuk rekan-rekan. '.repeat(80).trim();
+    const r = await sari.put('/api/admin/pengantar').send({ ...KOSONG, undangan: panjang, pengingat: panjang }).expect(200);
+    expect(r.body.undangan.length).toBeGreaterThan(3000);
+    expect(r.body.pengingat).toBe(panjang);
+    await sari.put('/api/admin/pengantar').send(KOSONG).expect(200);
   });
 
   it('PUT menyimpan (dirapikan) dan tercatat di Riwayat perubahan', async () => {

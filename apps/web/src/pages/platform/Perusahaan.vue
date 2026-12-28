@@ -272,7 +272,7 @@ async function kirimTambah() {
         <div v-if="!items.length" class="flex flex-col items-center text-center gap-3" style="padding: 48px 16px">
           <div class="p-bulat" aria-hidden="true"><i class="ri-building-2-line"></i></div>
           <h3 class="h3 m-0">Belum ada perusahaan</h3>
-          <p class="b2 muted m-0" style="max-width: 440px">Daftarkan klien pertama. Admin perusahaannya langsung menerima undangan untuk membuat kata sandi.</p>
+          <p class="b2 muted m-0" style="max-width: 440px">Daftarkan perusahaan pertama. Admin perusahaannya langsung menerima undangan untuk membuat kata sandi.</p>
           <button class="btn btn-primary p-btn" type="button" @click="bukaDaftar"><i class="ri-add-line" aria-hidden="true"></i>Daftarkan perusahaan</button>
         </div>
 
@@ -337,7 +337,7 @@ async function kirimTambah() {
         <h2 id="d1-batas" class="b2s m-0">Admin platform tidak membuka isi data perusahaan</h2>
         <p class="b2 m-0">
           Yang terlihat hanya nama perusahaan, admin, status undangan, status survei, dan teks pertanyaan (untuk koreksi salah ketik). Data pegawai, jawaban, dan hasil hanya dibuka peran di perusahaan itu. Bila tim HCC
-          juga menjadi analis untuk klien, aksesnya diberikan admin perusahaan lewat Pengguna &amp; peran.
+          juga menjadi analis untuk sebuah perusahaan, aksesnya diberikan admin perusahaan lewat Pengguna &amp; peran.
         </p>
       </div>
     </section>
