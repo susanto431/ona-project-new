@@ -16,6 +16,7 @@ import Pemberitahuan from './_komponen/Pemberitahuan.vue';
 import TabelGulir from './_komponen/TabelGulir.vue';
 import Isian from './_komponen/Isian.vue';
 import RingkasanSalah from './_komponen/RingkasanSalah.vue';
+import KoreksiKuesioner from './_komponen/KoreksiKuesioner.vue';
 import {
   EMAIL_RE, LABEL_STATUS, LABEL_SURVEI, buatSlug, errMsg, pesanKirim, subStatus,
   type HasilKirim, type InfoUndangan, type Pemberitahuan as Pesan,
@@ -27,6 +28,9 @@ type Baris = { id: string; nama: string; kode: string; dibuatPada: string; dibua
 const { data, loading, error, load } = useLoad(() => get<{ items: Baris[]; namaSurveiBaru: string }>('/platform/perusahaan'));
 const pesan = ref<Pesan | null>(null);
 const items = computed(() => data.value?.items ?? []);
+/** A3b 4b: perusahaan yang teks kuesionernya sedang dikoreksi admin HCC. */
+const koreksiId = ref<string | null>(null);
+const bisaKoreksi = (p: Baris) => !!p.survei && !['closed', 'cancelled'].includes(p.survei);
 
 // ---------- Ringkasan & pencarian ----------
 const heroStatus = computed(() => {
@@ -315,6 +319,9 @@ async function kirimTambah() {
                     <button class="btn btn-secondary" type="button" :aria-label="`Kelola admin ${p.nama}`" @click="bukaKelola(p)">
                       <i class="ri-team-line" aria-hidden="true"></i>Kelola admin
                     </button>
+                    <button v-if="bisaKoreksi(p)" class="btn btn-ghost" type="button" :aria-label="`Koreksi teks kuesioner ${p.nama}`" @click="koreksiId = p.id">
+                      <i class="ri-edit-2-line" aria-hidden="true"></i>Koreksi teks kuesioner
+                    </button>
                   </div>
                 </td>
               </tr>
@@ -329,11 +336,13 @@ async function kirimTambah() {
       <div class="flex flex-col gap-1">
         <h2 id="d1-batas" class="b2s m-0">Admin platform tidak membuka isi data perusahaan</h2>
         <p class="b2 m-0">
-          Yang terlihat hanya nama perusahaan, admin, status undangan, dan status survei. Data pegawai, jawaban, dan hasil hanya dibuka peran di perusahaan itu. Bila tim HCC
+          Yang terlihat hanya nama perusahaan, admin, status undangan, status survei, dan teks pertanyaan (untuk koreksi salah ketik). Data pegawai, jawaban, dan hasil hanya dibuka peran di perusahaan itu. Bila tim HCC
           juga menjadi analis untuk klien, aksesnya diberikan admin perusahaan lewat Pengguna &amp; peran.
         </p>
       </div>
     </section>
+
+    <KoreksiKuesioner :company-id="koreksiId" @close="koreksiId = null" @saved="(t) => (pesan = { kind: 'good', text: t })" />
 
     <!-- Daftarkan perusahaan -->
     <ModalDialog ref="dfModal" :open="df.open" title="Daftarkan perusahaan" :width="600" trap initial-focus="#d1-nama" :dirty="dfDirty" @close="tutupDaftar">

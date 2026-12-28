@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { langkahDasar } from '../../common/jenis';
 import * as bcrypt from 'bcryptjs';
 import { and, asc, desc, eq, gte, inArray, isNull, ne, notInArray, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
@@ -443,7 +444,7 @@ export class PemantauanService {
       if (!last.has(d.respondentId)) last.set(d.respondentId, d);
       if (d.status === 'sent' || d.status === 'marked_sent') sent.set(d.respondentId, (sent.get(d.respondentId) ?? 0) + 1);
     }
-    const langkahTotal = (await this.waves.questionnaire(w.id))?.items.length || 6;
+    const langkahTotal = langkahDasar((await this.waves.questionnaire(w.id))?.items ?? []).length || 6;
     return {
       total,
       halaman,
@@ -771,7 +772,7 @@ export class PemantauanService {
       username: acc?.username ?? null,
       status: r.status,
       langkah: r.stepsDone,
-      langkahTotal: (await this.waves.questionnaire(r.waveId))?.items.length || 6,
+      langkahTotal: langkahDasar((await this.waves.questionnaire(r.waveId))?.items ?? []).length || 6,
       mulai: r.startedAt,
       selesaiPada: r.submittedAt,
       dibukaTerakhir: r.lastOpenedAt,

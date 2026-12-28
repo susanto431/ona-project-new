@@ -380,7 +380,7 @@ describe('unduh data mentah (US-65)', () => {
     expect(x.headers['content-disposition']).toMatch(/data-mentah-.*\.xlsx/);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(x.body);
-    expect(wb.worksheets.map((w) => w.name)).toEqual(['Responden', 'Ikatan per jaringan', 'Alasan tidak ikut', 'Panduan kolom']);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Responden', 'Ikatan per jaringan', 'Jawaban lain', 'Alasan tidak ikut', 'Panduan kolom']);
     const [w] = await t.db.select().from(waves).where(eq(waves.companyId, t.ids.sinarId));
     const nResp = (await t.db.select().from(respondents).where(eq(respondents.waveId, w.id))).length;
     const nPicks = (await t.db.select().from(picks).where(eq(picks.companyId, t.ids.sinarId))).length;

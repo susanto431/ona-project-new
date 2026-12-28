@@ -11,7 +11,7 @@ import { fmtTime } from '@/lib/format';
 import Lembar from './Lembar.vue';
 import { useToast } from '@/stores/toast';
 import { tanggalPanjang } from './fmt';
-import { lastSaved, useSaya, type AnswerStatus, type Person, type Saya } from './saya';
+import { berikut, lastSaved, posisi, sebelum, statusButir, terlihat, useSaya, type AnswerStatus, type Person, type Saya } from './saya';
 import './responden.css';
 import LogoCapture from '@/components/LogoCapture.vue';
 
@@ -47,7 +47,12 @@ const onMq = (e: MediaQueryListEvent) => (desktop.value = e.matches);
 
 // ------------------------------------------------------------ data butir
 const butir = computed(() => props.saya.items[props.no - 1]);
-const total = computed(() => props.saya.items.length);
+/** A3b: hanya pertanyaan yang tampil (lanjutan yang tidak berlaku dilewati). */
+const tampil = computed(() => terlihat(props.saya));
+const pos = computed(() => posisi(props.saya, props.no));
+const total = computed(() => pos.value.dari);
+const prevItem = computed(() => sebelum(props.saya, props.no));
+const nextItem = computed(() => berikut(props.saya, props.no));
 const limit = computed(() => props.saya.pickLimit);
 const item = ref<ItemRes | null>(null);
 const loadErr = ref('');
@@ -311,7 +316,7 @@ const namaDipilih = computed(() => {
 // ------------------------------------------------------------ navigasi
 const sheet = ref<null | 'filter' | 'dipilih' | 'menu'>(null);
 const panel = ref(false);
-const answered = computed(() => props.saya.items.filter((i) => i.status !== 'unanswered').length);
+const answered = computed(() => tampil.value.filter((i) => i.status !== 'unanswered').length);
 function statusOf(i: Saya['items'][number]) {
   if (i.no === props.no) {
     if (sel.value.length) return { text: `${sel.value.length} rekan`, pill: 'pill pill-brand' };
@@ -319,17 +324,15 @@ function statusOf(i: Saya['items'][number]) {
     if (hiddenPrev.value) return { text: `${item.value!.count} rekan`, pill: 'pill pill-brand' };
     return { text: 'Sedang diisi', pill: 'pill pill-brand' };
   }
-  if (i.status === 'picked') return { text: `${i.count} rekan`, pill: 'pill pill-neutral' };
-  if (i.status === 'none') return { text: 'Tidak ada', pill: 'pill pill-neutral' };
-  return { text: 'Belum', pill: 'pill pill-warn' };
+  return statusButir(i);
 }
 async function go(path: string) {
   sheet.value = null;
   await router.push(path);
 }
 const toNo = (n: number) => go(`/isi/pertanyaan/${n}`);
-const kembali = () => (props.no > 1 ? toNo(props.no - 1) : go('/isi'));
-const lanjut = () => (dariPeriksa.value || props.no >= total.value ? go('/isi/periksa') : toNo(props.no + 1));
+const kembali = () => (prevItem.value ? toNo(prevItem.value.no) : go('/isi'));
+const lanjut = () => (dariPeriksa.value || !nextItem.value ? go('/isi/periksa') : toNo(nextItem.value.no));
 async function keluar(kind: 'dulu' | 'perangkat') {
   sheet.value = null;
   if (!(await flush())) return;
@@ -414,9 +417,9 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <ol class="flex flex-col gap-1" style="list-style: none; margin: 0; padding: 0">
-            <li v-for="i in saya.items" :key="i.code">
+            <li v-for="(i, k) in tampil" :key="i.code">
               <button type="button" :class="['r-q', i.no === no ? 'r-q-on' : '']" :aria-current="i.no === no ? 'step' : undefined" @click="toNo(i.no)">
-                <span class="r-no">{{ i.no }}</span>
+                <span class="r-no">{{ k + 1 }}</span>
                 <span class="b2" style="flex: 1; min-width: 0">{{ i.networkLabel }}</span>
                 <span :class="statusOf(i).pill">{{ statusOf(i).text }}</span>
               </button>
@@ -430,7 +433,7 @@ onBeforeUnmount(() => {
         <!-- Tengah: pertanyaan -->
         <section aria-labelledby="b5-tanya" class="card flex flex-col" style="flex: 999 1 560px; min-width: 0; gap: 20px; padding-bottom: 0">
           <div class="flex flex-col gap-2 items-start">
-            <span class="b3s muted">Pertanyaan {{ no }} dari {{ total }} · {{ butir.networkLabel }}</span>
+            <span class="b3s muted">Pertanyaan {{ pos.ke }} dari {{ total }} · {{ butir.networkLabel }}</span>
             <h1 id="b5-tanya" class="h1">{{ butir.text }}</h1>
             <p class="b2 muted" style="margin: 0">Pilih paling banyak {{ limit }} rekan.</p>
           </div>
@@ -554,9 +557,9 @@ onBeforeUnmount(() => {
             class="flex flex-wrap items-center justify-between gap-3"
             style="position: sticky; bottom: 0; z-index: 1; margin: 0 -20px; padding: 12px 20px; background: var(--bg-light); border-top: 1px solid var(--line-grey); border-radius: 0 0 12px 12px"
           >
-            <button type="button" class="btn btn-secondary" @click="kembali"><i class="ri-arrow-left-s-line" aria-hidden="true"></i>{{ no > 1 ? 'Pertanyaan sebelumnya' : 'Kembali' }}</button>
+            <button type="button" class="btn btn-secondary" @click="kembali"><i class="ri-arrow-left-s-line" aria-hidden="true"></i>{{ prevItem ? 'Pertanyaan sebelumnya' : 'Kembali' }}</button>
             <button type="button" class="btn btn-primary" @click="lanjut">
-              {{ dariPeriksa ? 'Kembali ke periksa' : no < total ? 'Pertanyaan berikutnya' : 'Periksa dan kirim' }}<i class="ri-arrow-right-s-line" aria-hidden="true"></i>
+              {{ dariPeriksa ? 'Kembali ke periksa' : nextItem ? 'Pertanyaan berikutnya' : 'Periksa dan kirim' }}<i class="ri-arrow-right-s-line" aria-hidden="true"></i>
             </button>
           </div>
         </section>
@@ -592,7 +595,7 @@ onBeforeUnmount(() => {
     <div class="r-frame">
       <header class="flex flex-col" style="flex: none; padding: 8px 8px 10px 20px; border-bottom: 1px solid var(--line-grey); gap: 6px">
         <div class="flex items-center gap-2">
-          <span class="r-b1s tnum" style="flex: 1">Pertanyaan {{ no }} dari {{ total }}</span>
+          <span class="r-b1s tnum" style="flex: 1">Pertanyaan {{ pos.ke }} dari {{ total }}</span>
           <span
             v-if="saveText"
             class="b3s flex items-center gap-1"
@@ -604,7 +607,7 @@ onBeforeUnmount(() => {
           <button type="button" class="btn btn-ghost btn-icon r-tap" style="width: 44px" aria-label="Menu" @click="sheet = 'menu'"><i class="ri-more-2-line" aria-hidden="true"></i></button>
         </div>
         <div class="flex" style="gap: 4px; padding-right: 12px" role="img" :aria-label="`${answered} dari ${total} pertanyaan sudah dijawab`">
-          <span v-for="i in saya.items" :key="i.code" :class="['r-seg', i.no === no ? 'r-seg-cur' : i.status !== 'unanswered' ? 'r-seg-done' : '']"></span>
+          <span v-for="(i, k) in tampil" :key="i.code" :class="['r-seg', i.no === no ? 'r-seg-cur' : i.status !== 'unanswered' ? 'r-seg-done' : '']"></span>
         </div>
       </header>
       <div
@@ -704,7 +707,7 @@ onBeforeUnmount(() => {
         <button type="button" class="btn btn-secondary r-big" style="flex: 1" @click="kembali"><i class="ri-arrow-left-s-line" aria-hidden="true"></i>Kembali</button>
         <button type="button" class="btn btn-primary r-big" style="flex: 2" @click="lanjut">
           <template v-if="dariPeriksa">Kembali ke periksa</template>
-          <template v-else-if="no < total">Lanjut<i class="ri-arrow-right-s-line" aria-hidden="true"></i></template>
+          <template v-else-if="nextItem">Lanjut<i class="ri-arrow-right-s-line" aria-hidden="true"></i></template>
           <template v-else>Periksa dan kirim</template>
         </button>
       </footer>
@@ -758,9 +761,9 @@ onBeforeUnmount(() => {
       <div class="flex flex-col" style="gap: 4px">
         <h3 class="b2s muted" style="margin: 0">Pertanyaan</h3>
         <ol style="list-style: none; margin: 0; padding: 0">
-          <li v-for="i in saya.items" :key="i.code">
+          <li v-for="(i, k) in tampil" :key="i.code">
             <button type="button" class="r-menu-item" @click="toNo(i.no)">
-              <span class="b2s tnum" style="width: 20px">{{ i.no }}</span>
+              <span class="b2s tnum" style="width: 20px">{{ k + 1 }}</span>
               <span class="b2" style="flex: 1; min-width: 0">{{ i.networkLabel }}</span>
               <span :class="statusOf(i).pill">{{ statusOf(i).text }}</span>
             </button>
