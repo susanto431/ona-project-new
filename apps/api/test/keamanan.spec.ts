@@ -594,6 +594,22 @@ describe('H. enumerasi akun dan batas laju', () => {
     expect(ghost.slice(-1)[0]).toBe(429);
   });
 
+  it('masuk akun peserta dari satu IP kantor: 40 akun berbeda tidak dibatasi, tebakan ke satu akun tetap 429', async () => {
+    await t.db.delete(rateLimits);
+    const IP = '203.0.113.7';
+    const banyak: number[] = [];
+    for (let i = 0; i < 40; i++) {
+      banyak.push((await t.agent().post('/api/r/masuk-akun').set('X-Forwarded-For', IP).send({ p: 'sinar-contoh', username: `karyawan.${i}`, password: 'x' })).status);
+    }
+    expect(banyak.filter((c) => c === 429)).toHaveLength(0);
+    const satu: number[] = [];
+    for (let i = 0; i < 10; i++) {
+      satu.push((await t.agent().post('/api/r/masuk-akun').set('X-Forwarded-For', IP).send({ p: 'sinar-contoh', username: 'rudi.hartono', password: `salah${i}` })).status);
+    }
+    expect(satu.slice(-1)[0]).toBe(429);
+    await t.db.delete(rateLimits);
+  });
+
   it('verifikasi dua langkah: 5 kode salah → kode ke-6 (walau benar) 429', async () => {
     await t.db.delete(rateLimits);
     const a = await t.login(FAJAR);
