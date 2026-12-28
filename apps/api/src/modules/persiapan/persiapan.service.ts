@@ -13,7 +13,7 @@ import { KoreksiService } from '../../common/koreksi.service';
 import { JENIS_LABEL, PAKET, PAKET_HAMBATAN, isRekan, jenisOf, lanjutanDari, menitKuesioner, pindah, rapikanUrutan, rentangMenit, tanpaSyarat } from '../../common/jenis';
 import { sha256 } from '../../common/crypto';
 import { CONSENT_TEXT, CONSENT_VERSION, LIBRARY_ITEMS, LIBRARY_NETWORKS, LIBRARY_VERSION } from '../../common/content';
-import { BATAS_PENGANTAR, pembukaPengingatBawaan, pembukaUndanganBawaan, pengantarHalamanBawaan, rapikanPengantar, salahPengantar } from '../../common/pengantar';
+import { BATAS_PENGANTAR, paragrafPengantar, pembukaPengingatBawaan, pembukaUndanganBawaan, pengantarHalamanBawaan, rapikanPengantar, salahPengantar } from '../../common/pengantar';
 import type { JenisJawaban, QuestionItem, Syarat } from '../../db/schema';
 import { addDays, daysBetween, wibAt, wibDate, wibWeekday } from '../../common/time';
 import { config } from '../../config';
@@ -218,6 +218,13 @@ export class PersiapanService {
       networksUsed: new Set(q.items.filter(isRekan).map((i) => i.network)).size,
       minutes: menit.max,
       minutesMin: menit.min,
+      /** Kata pengantar halaman sambutan (A4 langkah 3) untuk pratinjau; kosong = teks bawaan, sama dengan layar responden. */
+      pengantar: {
+        paragraf: paragrafPengantar(wave.surveyIntro).length ? paragrafPengantar(wave.surveyIntro) : [pengantarHalamanBawaan(company.name)],
+        bawaan: !paragrafPengantar(wave.surveyIntro).length,
+        nama: wave.signerName ?? null,
+        jabatan: wave.signerTitle ?? null,
+      },
       consentText: CONSENT_TEXT,
       consentVersion: locked ? q.consentVersion : CONSENT_VERSION, // draf: versi yang berlaku saat dikunci nanti
       analysts: analysts.map((a) => a.name),

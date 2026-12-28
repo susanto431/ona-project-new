@@ -116,6 +116,9 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     expect(k.body.pickLimit).toBe(10);
     expect(k.body.networkLimit).toBe(8);
     expect(k.body.consentText.length).toBeGreaterThan(3);
+    // Pratinjau: kata pengantar perusahaan (kosong = teks bawaan layar sambutan)
+    expect(k.body.pengantar).toMatchObject({ bawaan: true, nama: null });
+    expect(k.body.pengantar.paragraf[0]).toContain('mengajak Anda mengisi survei singkat');
     expect(k.body.canEdit).toBe(false);
     await sari.post('/api/admin/kuesioner/kunci').expect(403);
     await sari.put('/api/admin/kuesioner/jaringan').send({ networks: ['kolaborasi'] }).expect(403);

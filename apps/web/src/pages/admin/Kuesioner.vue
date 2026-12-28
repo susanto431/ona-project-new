@@ -33,6 +33,7 @@ type Koreksi = { code: string; lama: string; baru: string; alasan: string; oleh:
 type Q = {
   companyName: string; waveStatus: string; locked: boolean; lockedAt: string | null; lockedBy: string | null; version: string; contentHash: string | null;
   pickLimit: number; networkLimit: number; networks: Net[]; pakets: Paket[]; items: Item[]; questions: number; networksUsed: number; minutes: number; minutesMin: number;
+  pengantar: { paragraf: string[]; bawaan: boolean; nama: string | null; jabatan: string | null };
   consentText: string[]; consentVersion: string; analysts: string[]; canEdit: boolean; canUnlock: boolean; canCorrect: boolean; corrections: Koreksi[];
   /** Jumlah responden yang sudah menjawab per pertanyaan (sesudah survei dibuka). */
   jawaban: Record<string, number>;
@@ -596,10 +597,20 @@ const kartu = (on: boolean) => ({
 
             <section class="card flex flex-col gap-3" aria-labelledby="a3-setuju">
               <h2 id="a3-setuju" class="h2">Pemberitahuan untuk peserta</h2>
-              <span class="b3s muted">Pratinjau tampilan responden · teks sama dengan layar pemberitahuan responden</span>
+              <span class="b3s muted">Pratinjau tampilan responden · kata pengantar perusahaan, lalu teks pemberitahuan yang sama dengan layar responden</span>
               <div class="section flex flex-col gap-3" style="background: var(--bg-light)">
-                <span class="h3">Survei jaringan kerja {{ data.companyName }}</span>
+                <span class="h3">Halo, [nama depan]</span>
+                <p v-for="(p, i) in data.pengantar.paragraf" :key="`k${i}`" class="b2 m-0" style="white-space: pre-line">{{ p }}</p>
+                <p v-if="data.pengantar.nama" class="b2 m-0">
+                  <span class="b2s">{{ data.pengantar.nama }}</span><br /><span class="b3 muted">{{ data.pengantar.jabatan ? `${data.pengantar.jabatan}, ${data.companyName}` : data.companyName }}</span>
+                </p>
                 <span class="b2 tnum">{{ jumlahTeks }}, {{ menitTeks }}.</span>
+                <span class="b3 muted">
+                  {{ data.pengantar.bawaan ? 'Kata pengantar masih teks bawaan.' : 'Kata pengantar ditulis perusahaan.' }}
+                  <RouterLink v-if="isAdmin" class="link" to="/admin/jadwal#pengantar">Ubah di Jadwal &amp; akses → Kalimat pengantar</RouterLink>
+                  <template v-else>Diatur admin perusahaan di Jadwal &amp; akses → Kalimat pengantar.</template>
+                </span>
+                <hr style="border: 0; border-top: 1px solid var(--line-grey); margin: 4px 0; width: 100%" />
                 <p v-for="(p, i) in data.consentText" :key="i" class="b2 m-0">{{ p }}</p>
                 <span class="b3 muted">Kebijakan privasi · Syarat &amp; ketentuan · {{ data.consentVersion }}</span>
                 <div class="flex flex-wrap gap-2" aria-hidden="true">

@@ -51,7 +51,14 @@ async function load() {
     loadErr.value = errMsg(e);
   }
 }
-onMounted(load);
+onMounted(async () => {
+  await load();
+  // Datang dari tautan "Ubah di Jadwal & akses → Kalimat pengantar" (A3 pratinjau): gulir ke bagian ini.
+  if (location.hash === '#pengantar') {
+    await nextTick();
+    document.getElementById('pengantar')?.scrollIntoView({ block: 'start' });
+  }
+});
 
 const perusahaan = computed(() => data.value?.perusahaan ?? '');
 const CONTOH = computed(() => ({
