@@ -16,7 +16,7 @@ export const DIVISI_MAKS_PILIHAN = [3, 5];
 
 export const jenisOf = (i: Pick<QuestionItem, 'kind'>): JenisJawaban => i.kind ?? 'rekan';
 /** Jawaban teks selalu boleh dikosongkan; jenis lain wajib dijawab. */
-export const wajib = (i: Pick<QuestionItem, 'kind'>) => jenisOf(i) !== 'teks';
+export const wajib = (i: Pick<QuestionItem, 'kind' | 'opsional'>) => !i.opsional && jenisOf(i) !== 'teks';
 /** Pertanyaan pilih rekan saja yang dihitung ke jaringan dan batas jaringan. */
 export const isRekan = (i: Pick<QuestionItem, 'kind'>) => jenisOf(i) === 'rekan';
 

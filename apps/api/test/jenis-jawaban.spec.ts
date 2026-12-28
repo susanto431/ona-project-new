@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, ne } from 'drizzle-orm';
 import { issueTokenFor, testApp, type TestApp } from './helpers';
-import { answerValues, auditLogs, employees, questionnaires, rateLimits, sessions, units, users, waves } from '../src/db/schema';
+import { answerValues, auditLogs, dispatches, employees, questionnaires, rateLimits, respondents, sessions, units, users, waves } from '../src/db/schema';
 import type { QuestionItem } from '../src/db/schema';
 import { PAKET_HAMBATAN, batasKoreksi, jarakKata, langkahDasar, pindah, rapikanUrutan, rentangMenit, terlihat } from '../src/common/jenis';
 import { DataMentahService } from '../src/modules/pemantauan/data-mentah.service';
@@ -302,5 +302,135 @@ describe('A3b · koreksi teks (salah ketik)', () => {
 
     await t.db.update(waves).set({ status: 'closed' }).where(eq(waves.id, t.ids.waveId));
     await a.post(`/api/platform/perusahaan/${t.ids.sinarId}/kuesioner/koreksi`).send({ code: 'KOL-2', teks: baru.replace('setiap', 'tiap'), alasan: 'Salah ketik' }).expect(409);
+  });
+});
+
+describe('A3b · perbaikan temuan Penguji (28 Des 2026)', () => {
+  let t: TestApp;
+  async function masuk(code: string) {
+    const tok = await issueTokenFor(t, code);
+    const a = t.agent();
+    await a.post('/api/r/buka').send({ token: tok.token }).expect(200);
+    await a.post('/api/r/persetujuan').send({ agree: true, researchOptIn: false }).expect(200);
+    return { a, ...tok };
+  }
+  beforeAll(async () => {
+    t = await testApp();
+    const [q] = await t.db.select().from(questionnaires).where(eq(questionnaires.waveId, t.ids.waveId));
+    await t.db.update(questionnaires).set({ items: rapikanUrutan([...q.items, ...PAKET_HAMBATAN]) }).where(eq(questionnaires.id, q.id));
+  });
+  afterAll(async () => t?.close());
+
+  it('P1: setelah tautan diterbitkan ulang, jawaban teks dan divisi lama tidak ditampilkan; Ya/Tidak tetap', async () => {
+    const { a, respondentId } = await masuk('SC-0219');
+    await a.put('/api/r/jawaban/HK-1').send({ mode: 'ya_tidak', nilai: 'ya' }).expect(200);
+    const unit = (await a.get('/api/r/butir/HK-2').expect(200)).body.pilihan[0].id;
+    await a.put('/api/r/jawaban/HK-2').send({ mode: 'divisi', unitIds: [unit] }).expect(200);
+    await a.put('/api/r/jawaban/HK-3').send({ mode: 'teks', teks: 'RAHASIA: atasan saya sering menunda.' }).expect(200);
+    await t.db.update(respondents).set({ accessReissuedAt: new Date(Date.now() + 1000) }).where(eq(respondents.id, respondentId));
+    const b = (await masuk('SC-0219')).a;
+    const h3 = (await b.get('/api/r/butir/HK-3').expect(200)).body;
+    expect(h3).toMatchObject({ hidden: true, status: 'picked', jawaban: { teks: '' } });
+    const h2 = (await b.get('/api/r/butir/HK-2').expect(200)).body;
+    expect(h2).toMatchObject({ hidden: true, jawaban: { unitIds: [], unit: [] } });
+    expect((await b.get('/api/r/butir/HK-1').expect(200)).body.jawaban.nilai).toBe('ya');
+  });
+
+  it('P7: jawaban teks dibersihkan dari tanda arah teks dan karakter tak terlihat', async () => {
+    const { a, respondentId } = await masuk('SC-0218');
+    await a.put('/api/r/jawaban/HK-4').send({ mode: 'teks', teks: 'ab‮cd​ef­gh' }).expect(200);
+    const [v] = await t.db.select().from(answerValues).where(and(eq(answerValues.respondentId, respondentId), eq(answerValues.itemCode, 'HK-4')));
+    expect(v.text).toBe('abcdefgh');
+  });
+
+  it('data mentah: jawaban lanjutan yang tidak berlaku tidak ikut walau sempat tersimpan', async () => {
+    const { a, respondentId } = await masuk('SC-0105');
+    await a.put('/api/r/jawaban/HK-1').send({ mode: 'ya_tidak', nilai: 'tidak' }).expect(200);
+    const [q] = await t.db.select().from(questionnaires).where(eq(questionnaires.waveId, t.ids.waveId));
+    await t.db.insert(answerValues).values({ companyId: t.ids.sinarId, respondentId, questionnaireId: q.id, itemCode: 'HK-3', text: 'yatim', updatedAt: new Date() });
+    const svc = t.app.get(DataMentahService) as any;
+    const d = await svc.isi({ companyId: t.ids.sinarId, role: 'analyst', userId: 'x', sessionId: 'x' }, t.ids.waveId, new Date(), 'running');
+    expect(d.jawaban.some((j: any) => j.jawaban === 'yatim')).toBe(false);
+  });
+
+  it('P3: kata pengantar terkunci begitu survei berjalan, walau belum ada undangan terkirim', async () => {
+    await t.db.delete(dispatches).where(eq(dispatches.waveId, t.ids.waveId));
+    const rina = await t.login('rina@sinarcontoh.example');
+    const g = (await rina.get('/api/admin/pengantar').expect(200)).body;
+    expect(g.kunci.undangan).toBe(true);
+    const x = await rina.put('/api/admin/pengantar').send({ ...g, halaman: 'Teks diganti saat survei berjalan.' }).expect(409);
+    expect(x.body.message).toMatch(/survei sudah berjalan/);
+  });
+
+  it('P5: kata "anonim" tersamar tetap ditolak', async () => {
+    const sari = await t.login('sari@contohnusantara.example');
+    const base = { undangan: '', pengingat: '', halaman: '', nama: '', jabatan: '' };
+    for (const v of ['Survei ini ano­nim.', 'Fully anonymous survey.', 'Survei аnonim.', 'Survei ＡＮＯＮＩＭ.'])
+      expect((await sari.put('/api/admin/pengantar').send({ ...base, undangan: v }).expect(400)).body.fields.undangan).toMatch(/tidak anonim/);
+    expect((await sari.put('/api/admin/pengantar').send({ ...base, undangan: 'Buka contoh．com' }).expect(400)).body.fields.undangan).toMatch(/tautan/);
+  });
+
+  it('P4: batas 20% dihitung dari teks saat dikunci; koreksi berulang tidak bisa mengubah makna', async () => {
+    const rina = await t.login('rina@sinarcontoh.example');
+    const asli = (await rina.get('/api/admin/kuesioner').expect(200)).body.items.find((i: any) => i.code === 'INF-1').text as string;
+    const kata = asli.replace(/\?$/, '').split(' ');
+    const ubah = (k: string[], n: number) => k.map((w, i) => (i === n ? `${w}x` : w));
+    const k1 = ubah(ubah(kata, 1), 3);
+    await rina.post('/api/admin/kuesioner/koreksi').send({ code: 'INF-1', teks: `${k1.join(' ')}?`, alasan: 'Salah ketik satu' }).expect(200);
+    const k2 = ubah(ubah(k1, 5), 7);
+    const x = await rina.post('/api/admin/kuesioner/koreksi').send({ code: 'INF-1', teks: `${k2.join(' ')}?`, alasan: 'Salah ketik dua' }).expect(400);
+    expect(x.body.fields.teks).toMatch(/dari teks saat dikunci/);
+    // Kembali ke teks asli selalu boleh
+    await rina.post('/api/admin/kuesioner/koreksi').send({ code: 'INF-1', teks: asli, alasan: 'Kembalikan teks asli' }).expect(200);
+  });
+
+  it('koreksi teks hanya sesudah kuesioner dikunci (draf: lewat penyusun kuesioner)', async () => {
+    const sari = await t.login('sari@contohnusantara.example');
+    const q = (await sari.get('/api/admin/kuesioner').expect(200)).body;
+    expect(q.canCorrect).toBe(false);
+    const it0 = q.items[0];
+    const x = await sari.post('/api/admin/kuesioner/koreksi').send({ code: it0.code, teks: it0.text.replace(/\?$/, ' ya?'), alasan: 'Salah ketik' }).expect(409);
+    expect(x.body.code).toBe('not_locked');
+  });
+
+  it('P6: melepas paket yang menjadi syarat pertanyaan bank soal: tanya dulu, lalu jadikan selalu muncul', async () => {
+    const fajar = await analystAgent(t, t.ids.nusaId);
+    await fajar.put('/api/admin/kuesioner/paket/hambatan').send({ pakai: true }).expect(200);
+    const b = await fajar
+      .post('/api/admin/kuesioner/bank')
+      .send({ jaringan: null, jaringanBaru: null, jenis: 'teks', aspek: 'Hambatan lain', teks: 'Apa yang bisa membuat koordinasi itu lebih lancar?', syarat: { code: 'HK-1', jawab: 'ya' } })
+      .expect(200);
+    const kode = b.body.bank.find((x: any) => x.kind === 'teks').code;
+    const x = await fajar.put('/api/admin/kuesioner/paket/hambatan').send({ pakai: false }).expect(409);
+    expect(x.body).toMatchObject({ code: 'has_followups', lanjutan: [kode] });
+    const r = await fajar.put('/api/admin/kuesioner/paket/hambatan').send({ pakai: false, lanjutan: 'selalu' }).expect(200);
+    expect(r.body.items.find((i: any) => i.code === kode).showIf).toBeUndefined();
+    expect(r.body.items.some((i: any) => i.paket)).toBe(false);
+  });
+});
+
+describe('A3b · P2: pilih divisi tanpa pilihan tidak menghalangi kirim', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await testApp();
+    const [q] = await t.db.select().from(questionnaires).where(eq(questionnaires.waveId, t.ids.waveId));
+    await t.db.update(questionnaires).set({ items: rapikanUrutan([...q.items, ...PAKET_HAMBATAN]) }).where(eq(questionnaires.id, q.id));
+    // Perusahaan seolah hanya punya divisi responden sendiri.
+    const [e] = await t.db.select().from(employees).where(eq(employees.code, 'SC-0217'));
+    await t.db.update(units).set({ kind: 'department' }).where(and(eq(units.companyId, t.ids.sinarId), eq(units.kind, 'division'), ne(units.id, e.divisionId!)));
+  });
+  afterAll(async () => t?.close());
+
+  it('HK-2 tidak wajib bagi responden tanpa pilihan; kirim tidak tertahan oleh HK-2', async () => {
+    const tok = await issueTokenFor(t, 'SC-0217');
+    const a = t.agent();
+    await a.post('/api/r/buka').send({ token: tok.token }).expect(200);
+    await a.post('/api/r/persetujuan').send({ agree: true, researchOptIn: false }).expect(200);
+    await a.put('/api/r/jawaban/HK-1').send({ mode: 'ya_tidak', nilai: 'ya' }).expect(200);
+    expect((await a.get('/api/r/butir/HK-2').expect(200)).body.pilihan).toEqual([]);
+    const me = (await a.get('/api/r/saya').expect(200)).body;
+    expect(me.items.find((i: any) => i.code === 'HK-2').wajib).toBe(false);
+    const x = await a.post('/api/r/kirim').send({}).expect(409);
+    expect(JSON.stringify(x.body)).not.toMatch(/HK-2/);
   });
 });

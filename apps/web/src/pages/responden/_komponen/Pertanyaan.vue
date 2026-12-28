@@ -10,10 +10,9 @@ import { ApiError, get, put } from '@/lib/api';
 import { fmtTime } from '@/lib/format';
 import Lembar from './Lembar.vue';
 import { useToast } from '@/stores/toast';
-import { tanggalPanjang } from './fmt';
-import { berikut, lastSaved, posisi, sebelum, statusButir, terlihat, useSaya, type AnswerStatus, type Person, type Saya } from './saya';
+import { answeredCount, berikut, lastSaved, posisi, sebelum, statusButir, terlihat, totalWajib, useSaya, type AnswerStatus, type Person, type Saya } from './saya';
 import './responden.css';
-import LogoCapture from '@/components/LogoCapture.vue';
+import KerangkaLaptop from './KerangkaLaptop.vue';
 
 const props = defineProps<{ saya: Saya; no: number }>();
 const emit = defineEmits<{ keluar: [kind: 'dulu' | 'perangkat'] }>();
@@ -316,7 +315,8 @@ const namaDipilih = computed(() => {
 // ------------------------------------------------------------ navigasi
 const sheet = ref<null | 'filter' | 'dipilih' | 'menu'>(null);
 const panel = ref(false);
-const answered = computed(() => tampil.value.filter((i) => i.status !== 'unanswered').length);
+const answered = computed(() => answeredCount(props.saya));
+const wajib = computed(() => totalWajib(props.saya));
 function statusOf(i: Saya['items'][number]) {
   if (i.no === props.no) {
     if (sel.value.length) return { text: `${sel.value.length} rekan`, pill: 'pill pill-brand' };
@@ -368,68 +368,18 @@ onBeforeUnmount(() => {
 
 <template>
   <!-- =============================== LAPTOP (B5) =============================== -->
-  <div v-if="desktop" class="r-desk">
-    <header style="background: var(--bg-light); border-bottom: 1px solid var(--line-grey)">
-      <div class="flex flex-wrap items-center justify-between gap-3" style="max-width: 1680px; margin: 0 auto; padding: 12px 24px">
-        <div class="flex items-center gap-3">
-          <LogoCapture :size="32" />
-          <div>
-            <div class="b2s">{{ saya.wave.name }}</div>
-            <div class="b3 muted">{{ saya.companyName }} · {{ saya.fullName }}</div>
-          </div>
-        </div>
-        <div class="flex flex-wrap items-center gap-3">
-          <span
-            v-if="saveText"
-            class="b3s flex items-center gap-1"
-            role="status"
-            :style="{ color: save.state === 'error' ? 'var(--status-alert-text)' : save.state === 'saving' ? 'var(--text-black-secondary)' : 'var(--status-good-text)' }"
-          >
-            <i :class="save.state === 'error' ? 'ri-error-warning-line' : 'ri-checkbox-circle-line'" aria-hidden="true" style="font-size: 16px"></i>{{ saveText }}
-          </span>
-          <RouterLink to="/isi/data-saya" class="btn btn-ghost btn-sm" style="min-height: 40px">Data saya</RouterLink>
-          <button type="button" class="btn btn-secondary btn-sm" style="min-height: 40px" @click="keluar('perangkat')">
-            <i class="ri-logout-box-r-line" aria-hidden="true"></i>Keluar dari perangkat ini
-          </button>
-        </div>
-      </div>
-    </header>
-
-    <main id="konten" class="flex flex-col gap-4" style="max-width: 1680px; margin: 0 auto; padding: 24px">
-      <div
-        v-if="save.state === 'error'"
-        role="alert"
-        class="flex flex-wrap items-center gap-3"
-        style="position: sticky; top: 0; z-index: 2; padding: 12px 16px; border-radius: 8px; background: var(--status-alert-bg); border: 1px solid var(--status-alert-line)"
-      >
-        <i class="ri-error-warning-line" aria-hidden="true" style="font-size: 20px; color: var(--text-error)"></i>
-        <p class="b2" style="margin: 0; flex: 1; min-width: 240px; color: var(--status-alert-text)">{{ save.msg }}</p>
-        <button type="button" class="btn btn-secondary btn-sm" style="min-height: 40px" @click="run()"><i class="ri-refresh-line" aria-hidden="true"></i>Coba lagi</button>
-      </div>
-
-      <div class="flex flex-wrap items-start" style="gap: 24px">
-        <!-- Kiri: daftar pertanyaan -->
-        <nav aria-label="Daftar pertanyaan" class="card flex flex-col gap-4" style="flex: 1 1 260px; max-width: 100%">
-          <div class="flex flex-col gap-2">
-            <span class="b2s tnum">{{ answered }} dari {{ total }} pertanyaan sudah dijawab</span>
-            <div class="bar" role="progressbar" aria-label="Pertanyaan yang sudah dijawab" aria-valuemin="0" :aria-valuemax="total" :aria-valuenow="answered">
-              <span :style="{ width: `${Math.round((answered / total) * 100)}%` }"></span>
-            </div>
-          </div>
-          <ol class="flex flex-col gap-1" style="list-style: none; margin: 0; padding: 0">
-            <li v-for="(i, k) in tampil" :key="i.code">
-              <button type="button" :class="['r-q', i.no === no ? 'r-q-on' : '']" :aria-current="i.no === no ? 'step' : undefined" @click="toNo(i.no)">
-                <span class="r-no">{{ k + 1 }}</span>
-                <span class="b2" style="flex: 1; min-width: 0">{{ i.networkLabel }}</span>
-                <span :class="statusOf(i).pill">{{ statusOf(i).text }}</span>
-              </button>
-            </li>
-          </ol>
-          <p v-if="saya.wave.endsAt" class="b3 muted flex items-center gap-1" style="margin: 0">
-            <i class="ri-calendar-line" aria-hidden="true" style="font-size: 16px"></i>Isi sampai {{ tanggalPanjang(saya.wave.endsAt) }}
-          </p>
-        </nav>
-
+  <KerangkaLaptop
+    v-if="desktop"
+    :saya="saya"
+    :no="no"
+    :save-state="save.state"
+    :save-text="saveText"
+    :save-msg="save.msg"
+    :status-of="statusOf"
+    @keluar="keluar('perangkat')"
+    @pilih="toNo"
+    @ulang="run()"
+  >
         <!-- Tengah: pertanyaan -->
         <section aria-labelledby="b5-tanya" class="card flex flex-col" style="flex: 999 1 560px; min-width: 0; gap: 20px; padding-bottom: 0">
           <div class="flex flex-col gap-2 items-start">
@@ -565,6 +515,7 @@ onBeforeUnmount(() => {
         </section>
 
         <!-- Kanan: dipilih + privasi -->
+      <template #kanan>
         <aside aria-labelledby="b5-dipilih" class="flex flex-col gap-4" style="flex: 1 1 300px; max-width: 100%">
           <div class="card flex flex-col gap-3">
             <h2 id="b5-dipilih" class="h3 tnum">{{ hitungTeks }}</h2>
@@ -586,9 +537,8 @@ onBeforeUnmount(() => {
             <p class="b3" style="margin: 0">{{ saya.privacy }}</p>
           </div>
         </aside>
-      </div>
-    </main>
-  </div>
+      </template>
+  </KerangkaLaptop>
 
   <!-- =============================== PONSEL (B3) =============================== -->
   <div v-else class="r-app">
@@ -597,16 +547,15 @@ onBeforeUnmount(() => {
         <div class="flex items-center gap-2">
           <span class="r-b1s tnum" style="flex: 1">Pertanyaan {{ pos.ke }} dari {{ total }}</span>
           <span
-            v-if="saveText"
             class="b3s flex items-center gap-1"
             role="status"
             :style="{ color: save.state === 'error' ? 'var(--status-alert-text)' : save.state === 'saving' ? 'var(--text-black-secondary)' : 'var(--status-good-text)' }"
           >
-            <i :class="save.state === 'error' ? 'ri-error-warning-line' : 'ri-checkbox-circle-line'" aria-hidden="true" style="font-size: 16px"></i>{{ saveText }}
+            <template v-if="saveText"><i :class="save.state === 'error' ? 'ri-error-warning-line' : 'ri-checkbox-circle-line'" aria-hidden="true" style="font-size: 16px"></i>{{ saveText }}</template>
           </span>
           <button type="button" class="btn btn-ghost btn-icon r-tap" style="width: 44px" aria-label="Menu" @click="sheet = 'menu'"><i class="ri-more-2-line" aria-hidden="true"></i></button>
         </div>
-        <div class="flex" style="gap: 4px; padding-right: 12px" role="img" :aria-label="`${answered} dari ${total} pertanyaan sudah dijawab`">
+        <div class="flex" style="gap: 4px; padding-right: 12px" role="img" :aria-label="`${answered} dari ${wajib} pertanyaan wajib sudah dijawab`">
           <span v-for="(i, k) in tampil" :key="i.code" :class="['r-seg', i.no === no ? 'r-seg-cur' : i.status !== 'unanswered' ? 'r-seg-done' : '']"></span>
         </div>
       </header>

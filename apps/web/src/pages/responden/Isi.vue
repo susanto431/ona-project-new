@@ -16,7 +16,7 @@ import Pertanyaan from './_komponen/Pertanyaan.vue';
 import Periksa from './_komponen/Periksa.vue';
 import PertanyaanLain from './_komponen/PertanyaanLain.vue';
 import { tanggalPanjang } from './_komponen/fmt';
-import { answeredCount, berikut, firstUnanswered, posisi, terlihat, totalWajib, useSaya, type Saya } from './_komponen/saya';
+import { answeredCount, berikut, firstUnanswered, posisi, ringkasBeban, terlihat, totalWajib, useSaya, type Saya } from './_komponen/saya';
 
 const route = useRoute();
 const router = useRouter();
@@ -304,7 +304,7 @@ const layarKecil = typeof window !== 'undefined' ? window.matchMedia('(max-width
       </p>
     </div>
     <div class="flex flex-col gap-3">
-      <div class="r-fakta"><i class="ri-survey-line" aria-hidden="true"></i><span class="r-b1">{{ s.itemCount }} pertanyaan, sekitar {{ s.estimatedMinutes }} menit</span></div>
+      <div class="r-fakta"><i class="ri-survey-line" aria-hidden="true"></i><span class="r-b1 tnum">{{ ringkasBeban(s) }}</span></div>
       <div v-if="s.wave.endsAt" class="r-fakta"><i class="ri-calendar-line" aria-hidden="true"></i><span class="r-b1">Isi sampai {{ tanggalPanjang(s.wave.endsAt) }}</span></div>
       <div class="r-fakta"><i class="ri-checkbox-circle-line" aria-hidden="true"></i><span class="r-b1">Tersimpan otomatis, bisa dilanjutkan nanti</span></div>
     </div>
@@ -330,7 +330,7 @@ const layarKecil = typeof window !== 'undefined' ? window.matchMedia('(max-width
         Jawaban Anda sudah terkirim{{ s.submittedAt ? ` ${tanggalPanjang(s.submittedAt)}` : '' }}. Anda masih bisa mengubahnya{{ s.wave.endsAt ? ` sampai ${tanggalPanjang(s.wave.endsAt)}` : '' }}.
       </p>
       <p v-else-if="lanjutNo" class="r-b1">
-        Anda sudah menjawab {{ sudah }} dari {{ jumlah }} pertanyaan. Lanjutkan dari pertanyaan {{ ke(lanjutNo) }}.
+        Anda sudah menjawab {{ sudah }} dari {{ jumlah }} pertanyaan wajib. Lanjutkan dari pertanyaan {{ ke(lanjutNo) }}.
       </p>
       <p v-else class="r-b1">Semua pertanyaan sudah dijawab. Periksa lalu kirim jawaban Anda.</p>
     </div>

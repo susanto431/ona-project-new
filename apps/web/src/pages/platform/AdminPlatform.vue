@@ -155,7 +155,7 @@ async function setuju() {
       <section class="card flex flex-col gap-4" aria-labelledby="d2-daftar">
         <div>
           <h2 id="d2-daftar" class="h2">Akun tim HCC</h2>
-          <p class="b2 muted m-0" style="margin-top: 4px">Orang yang bisa mendaftarkan klien dan mengundang admin platform lain.</p>
+          <p class="b2 muted m-0" style="margin-top: 4px">Orang yang bisa mendaftarkan perusahaan dan mengundang admin platform lain.</p>
         </div>
         <TabelGulir labelledby="d2-daftar">
           <table class="t p-tabel" style="min-width: 880px">
@@ -207,13 +207,13 @@ async function setuju() {
       <h2 id="d2-hak" class="h2">Yang bisa dilakukan admin platform</h2>
       <div class="p-hak">
         <ul class="p-daftar" aria-label="Bisa">
-          <li><i class="ri-checkbox-circle-line" style="color: var(--status-good-text)" aria-hidden="true"></i><span class="b2"><span class="sr-only">Bisa: </span>Mendaftarkan perusahaan klien dan mengundang admin perusahaannya</span></li>
+          <li><i class="ri-checkbox-circle-line" style="color: var(--status-good-text)" aria-hidden="true"></i><span class="b2"><span class="sr-only">Bisa: </span>Mendaftarkan perusahaan dan mengundang admin perusahaannya</span></li>
           <li><i class="ri-checkbox-circle-line" style="color: var(--status-good-text)" aria-hidden="true"></i><span class="b2"><span class="sr-only">Bisa: </span>Mengirim ulang undangan dan mengganti admin perusahaan</span></li>
           <li><i class="ri-checkbox-circle-line" style="color: var(--status-good-text)" aria-hidden="true"></i><span class="b2"><span class="sr-only">Bisa: </span>Mengundang dan menonaktifkan admin platform lain</span></li>
         </ul>
         <ul class="p-daftar" aria-label="Tidak bisa">
-          <li><i class="ri-close-circle-line" style="color: var(--text-error)" aria-hidden="true"></i><span class="b2"><span class="sr-only">Tidak bisa: </span>Membuka data pegawai, jawaban, atau hasil survei klien</span></li>
-          <li><i class="ri-close-circle-line" style="color: var(--text-error)" aria-hidden="true"></i><span class="b2"><span class="sr-only">Tidak bisa: </span>Mengubah kuesioner, jadwal, atau peserta klien</span></li>
+          <li><i class="ri-close-circle-line" style="color: var(--text-error)" aria-hidden="true"></i><span class="b2"><span class="sr-only">Tidak bisa: </span>Membuka data pegawai, jawaban, atau hasil survei perusahaan</span></li>
+          <li><i class="ri-close-circle-line" style="color: var(--text-error)" aria-hidden="true"></i><span class="b2"><span class="sr-only">Tidak bisa: </span>Mengubah kuesioner (selain koreksi salah ketik), jadwal, atau peserta perusahaan</span></li>
           <li><i class="ri-shield-keyhole-line" style="color: var(--text-black-secondary)" aria-hidden="true"></i><span class="b2">Wajib memasukkan kode dari email saat masuk dari perangkat baru</span></li>
         </ul>
       </div>
@@ -242,7 +242,7 @@ async function setuju() {
         />
         <div class="section flex items-start gap-3">
           <i class="ri-shield-keyhole-line" style="font-size: 20px; color: var(--text-black-secondary); flex: none" aria-hidden="true"></i>
-          <span class="b2">Admin platform bisa mendaftarkan klien dan mengundang admin platform lain, tetapi tidak bisa membuka data survei klien.</span>
+          <span class="b2">Admin platform bisa mendaftarkan perusahaan dan mengundang admin platform lain, tetapi tidak bisa membuka data survei perusahaan.</span>
         </div>
       </form>
       <template #actions>

@@ -20,6 +20,8 @@ export type Saya = {
   companyName: string;
   wave: { name: string; status: 'draft' | 'scheduled' | 'running' | 'closed' | 'cancelled'; startsAt: string | null; endsAt: string | null; closedAt: string | null };
   estimatedMinutes: number;
+  /** Perkiraan tanpa pertanyaan lanjutan (bila semua lanjutan dilewati). */
+  estimatedMinutesMin?: number;
   /** Kata pengantar dari admin perusahaan; paragraf kosong = kalimat bawaan. */
   pengantar: { paragraf: string[]; nama: string | null; jabatan: string | null };
   itemCount: number;
@@ -86,6 +88,16 @@ const wajibTerlihat = (s: Saya) => terlihat(s).filter((i) => i.wajib !== false);
 export const firstUnanswered = (s: Saya) => wajibTerlihat(s).find((i) => i.status === 'unanswered')?.no ?? 0;
 export const answeredCount = (s: Saya) => wajibTerlihat(s).filter((i) => i.status !== 'unanswered').length;
 export const totalWajib = (s: Saya) => wajibTerlihat(s).length;
+/**
+ * Kalimat beban yang sama di sambutan responden dan pratinjau admin:
+ * "9 pertanyaan (bisa bertambah 3 sesuai jawaban), ±8–12 menit".
+ */
+export function ringkasBeban(s: Saya) {
+  const tambah = s.items.length - s.itemCount;
+  const min = Math.min(s.estimatedMinutesMin ?? s.estimatedMinutes, s.estimatedMinutes);
+  const menit = min < s.estimatedMinutes ? `±${min}–${s.estimatedMinutes} menit` : `±${s.estimatedMinutes} menit`;
+  return `${s.itemCount} pertanyaan${tambah > 0 ? ` (bisa bertambah ${tambah} sesuai jawaban)` : ''}, ${menit}`;
+}
 /** Nomor tampil (1-based) dan jumlah pertanyaan yang tampil, untuk "Pertanyaan x dari y". */
 export function posisi(s: Saya, no: number) {
   const t = terlihat(s);
@@ -102,7 +114,7 @@ export function statusButir(i: Butir): { text: string; pill: string } {
   if (kind === 'divisi') {
     if (i.status === 'picked') return { text: `${i.count} divisi`, pill: 'pill pill-neutral' };
     if (i.status === 'none') return { text: 'Tidak ada', pill: 'pill pill-neutral' };
-    return { text: 'Belum', pill: 'pill pill-warn' };
+    return i.wajib === false ? { text: 'Boleh kosong', pill: 'pill pill-neutral' } : { text: 'Belum', pill: 'pill pill-warn' };
   }
   if (kind === 'teks') {
     if (i.status === 'picked') return { text: 'Terisi', pill: 'pill pill-neutral' };

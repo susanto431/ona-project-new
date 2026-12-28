@@ -55,12 +55,17 @@ function jawab(i: Saya['items'][number]) {
   const d = detail.value[i.code];
   const kind = i.kind ?? 'rekan';
   if (kind === 'teks') {
+    if (d?.hidden && i.status === 'picked') return { text: 'Terisi (tidak ditampilkan)', cls: 'b2s', ubah: 'Tulis ulang' };
     const t = d?.jawaban?.teks ?? '';
     return t ? { text: `“${t.length > 80 ? `${t.slice(0, 80)}…` : t}”`, cls: 'b2', ubah: 'Ubah' } : { text: 'Dikosongkan (boleh)', cls: 'pill pill-neutral', ubah: 'Tulis' };
   }
+  if (i.status === 'unanswered' && i.wajib === false) return { text: 'Dilewati (boleh)', cls: 'pill pill-neutral', ubah: 'Lihat' };
   if (i.status === 'unanswered') return { text: 'Belum dijawab', cls: 'pill pill-warn', ubah: 'Jawab' };
   if (kind === 'ya_tidak') return { text: (d?.jawaban?.nilai ?? i.nilai) === 'tidak' ? 'Tidak' : 'Ya', cls: 'b2s', ubah: 'Ubah' };
-  if (kind === 'divisi') return { text: d?.jawaban?.unit.join(', ') || `${i.count} divisi dipilih`, cls: 'b2s', ubah: 'Ubah' };
+  if (kind === 'divisi') {
+    if (d?.hidden) return { text: `${i.count} divisi dipilih (tidak ditampilkan)`, cls: 'b2s', ubah: 'Jawab ulang' };
+    return { text: d?.jawaban?.unit.join(', ') || `${i.count} divisi dipilih`, cls: 'b2s', ubah: 'Ubah' };
+  }
   if (i.status === 'none') return { text: 'Tidak ada yang sesuai', cls: 'pill pill-neutral', ubah: 'Ubah' };
   if (!d || d.hidden) return { text: `${i.count} rekan dipilih`, cls: 'b2s', ubah: d?.hidden ? 'Jawab ulang' : 'Ubah' };
   const names = d.picks.map((p) => p.name);
@@ -112,7 +117,7 @@ const ke = (no: number) => router.push(`/isi/pertanyaan/${no}?dari=periksa`);
   <RespFrame :company="saya.companyName">
     <div class="flex flex-col gap-2">
       <h1 class="h1">Periksa jawaban Anda</h1>
-      <p class="r-b1 tnum">{{ sudah }} dari {{ jumlah }} pertanyaan sudah dijawab.</p>
+      <p class="r-b1 tnum">{{ sudah }} dari {{ jumlah }} pertanyaan wajib sudah dijawab.</p>
     </div>
 
     <div v-if="kurangItems.length" role="alert" tabindex="-1" class="r-err flex-col" style="align-items: stretch">
@@ -131,7 +136,7 @@ const ke = (no: number) => router.push(`/isi/pertanyaan/${no}?dari=periksa`);
     </div>
     <div v-if="aksesUlang" class="info flex gap-2 items-start">
       <i class="ri-information-line" aria-hidden="true" style="font-size: 20px; flex: none"></i>
-      <span>Tautan Anda baru diterbitkan ulang. Demi keamanan, nama rekan yang sudah dipilih tidak ditampilkan lagi. Jawaban tetap tersimpan.</span>
+      <span>Tautan Anda baru diterbitkan ulang. Demi keamanan, nama rekan, divisi, dan jawaban teks yang sudah Anda isi tidak ditampilkan lagi. Jawaban tetap tersimpan.</span>
     </div>
     <div v-if="gagal" role="alert" class="r-err"><i class="ri-error-warning-line" aria-hidden="true"></i><p class="b2">{{ gagal }}</p></div>
     <div v-if="loadErr" role="alert" class="r-err">
