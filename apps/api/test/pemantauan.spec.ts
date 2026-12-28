@@ -387,7 +387,7 @@ describe('unduh data mentah (US-65)', () => {
     expect(wb.getWorksheet('Responden')!.rowCount).toBe(nResp + 1);
     expect(wb.getWorksheet('Ikatan per jaringan')!.rowCount).toBe(nPicks + 1);
     const head = (wb.getWorksheet('Responden')!.getRow(1).values as string[]).filter(Boolean);
-    expect(head).toEqual(['Kode pegawai', 'Nama', 'Divisi', 'Departemen', 'Jabatan', 'Tanggal masuk', 'Pegawai baru', 'Status', 'Mulai mengisi (WIB)', 'Selesai mengisi (WIB)', 'Lama mengisi (menit)']);
+    expect(head).toEqual(['Kode pegawai', 'Nama', 'Divisi', 'Departemen', 'Section', 'Jabatan', 'Tanggal masuk', 'Pegawai baru', 'Status', 'Mulai mengisi (WIB)', 'Selesai mengisi (WIB)', 'Lama mengisi (menit)']);
 
     const c = await a.get('/api/admin/data-mentah/unduh?format=csv&lembar=ikatan').expect(200);
     expect(c.headers['content-type']).toMatch(/text\/csv/);

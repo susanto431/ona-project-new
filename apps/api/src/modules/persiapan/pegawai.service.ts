@@ -11,12 +11,18 @@ import { badRequest, conflict, notFound } from '../../common/errors';
 import { newToken } from '../../common/crypto';
 import { EMAIL_RE, MASA_KERJA_MIN_BULAN, channelOf, isNewHire, waValid } from './util';
 
+/**
+ * Satu baris templat (keputusan PO 28 Des 2026): No, Name, Email, Position, Division, Department, Section, Cabang
+ * (+ opsional WhatsApp, Level, Tanggal masuk). Wajib: Name, Position, Email. Email boleh kosong bila WhatsApp diisi;
+ * tanpa keduanya hanya peringatan: pegawai diundang lewat akun (username + kata sandi awal dicetak admin).
+ * ID pegawai tidak diisi dari berkas: aplikasi yang membuatnya (P-0001, …), unik per perusahaan.
+ */
 export type RowIn = {
-  code: string;
   name: string;
   position: string;
   department: string;
   division: string;
+  section: string;
   branch: string;
   email: string;
   whatsapp: string;
@@ -30,22 +36,41 @@ export type RowOut = RowIn & { row: number; issues: Issue[] };
 
 export const MAX_ROWS = 5000;
 type TextField = Exclude<keyof RowIn, 'row'>;
-const FIELDS: TextField[] = ['code', 'name', 'position', 'department', 'division', 'branch', 'email', 'whatsapp', 'level', 'joinedAt'];
+const FIELDS: TextField[] = ['name', 'position', 'department', 'division', 'section', 'branch', 'email', 'whatsapp', 'level', 'joinedAt'];
 
-/** Nama kolom berkas → field. Dinormalkan: huruf kecil, tanpa spasi/tanda. */
+/**
+ * Nama kolom berkas → field. Dinormalkan: huruf kecil, tanpa spasi/tanda.
+ * Kolom No dan ID (ID, NIP, NIK, kode) sengaja tidak dibaca: ID pegawai dibuat aplikasi.
+ */
 const HEADER: Record<string, TextField> = {
-  id: 'code', idpegawai: 'code', nip: 'code', nik: 'code', kode: 'code', kodepegawai: 'code',
-  nama: 'name', namalengkap: 'name', namapegawai: 'name',
-  posisi: 'position', jabatan: 'position',
-  departemen: 'department', department: 'department', bagian: 'department',
-  divisi: 'division', division: 'division',
-  cabang: 'branch', kantorcabang: 'branch', lokasi: 'branch',
+  name: 'name', fullname: 'name', nama: 'name', namalengkap: 'name', namapegawai: 'name',
+  position: 'position', posisi: 'position', jabatan: 'position',
+  department: 'department', departemen: 'department', bagian: 'department',
+  division: 'division', divisi: 'division',
+  section: 'section', seksi: 'section', subbagian: 'section',
+  cabang: 'branch', branch: 'branch', kantorcabang: 'branch', lokasi: 'branch',
   email: 'email', emailkantor: 'email', surel: 'email',
   whatsapp: 'whatsapp', wa: 'whatsapp', nomorwhatsapp: 'whatsapp', nowa: 'whatsapp', nomorwa: 'whatsapp', nowhatsapp: 'whatsapp', hp: 'whatsapp', nomorhp: 'whatsapp',
   level: 'level', tingkat: 'level', golongan: 'level',
-  tanggalmasuk: 'joinedAt', tglmasuk: 'joinedAt', mulaibekerja: 'joinedAt',
+  tanggalmasuk: 'joinedAt', tglmasuk: 'joinedAt', mulaibekerja: 'joinedAt', joindate: 'joinedAt', joineddate: 'joinedAt',
 };
-const REQUIRED: [TextField, string][] = [['code', 'ID'], ['name', 'Nama'], ['position', 'Posisi'], ['division', 'Divisi']];
+const REQUIRED: [TextField, string][] = [['name', 'Name'], ['email', 'Email'], ['position', 'Position']];
+/** Judul kolom templat, urutan sesuai keputusan PO; tiga terakhir opsional tambahan. */
+export const TEMPLAT_KOLOM = ['No', 'Name', 'Email', 'Position', 'Division', 'Department', 'Section', 'Cabang', 'WhatsApp', 'Level', 'Tanggal masuk'];
+/** Nomor WhatsApp dinormalkan ke 628…, untuk mencocokkan pegawai tanpa email saat unggah ulang. */
+const waKey = (raw: string | null | undefined) => {
+  const d = (raw ?? '').replace(/\D/g, '');
+  return d.startsWith('62') ? d : d.startsWith('0') ? `62${d.slice(1)}` : d;
+};
+/** ID pegawai berikutnya: P-0001, P-0002, … (lanjut dari nomor P- terbesar yang pernah dipakai perusahaan ini). */
+function idBerikut(codes: Iterable<string>) {
+  let max = 0;
+  for (const c of codes) {
+    const m = /^P-(\d+)$/i.exec(c);
+    if (m) max = Math.max(max, Number(m[1]));
+  }
+  return () => `P-${String(++max).padStart(4, '0')}`;
+}
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 const lc = (s: string) => s.trim().toLowerCase();
@@ -201,8 +226,8 @@ export class PegawaiService {
   validate(input: RowIn[], existingDivs: string[], allowNew: string[] = []): RowOut[] {
     const known = new Map(existingDivs.map((d) => [lc(d), d]));
     const allowed = new Set(allowNew.map(lc));
-    const codes = new Map<string, RowOut>();
     const emails = new Map<string, RowOut>();
+    const was = new Map<string, RowOut>();
     const rows: RowOut[] = input.map((r, i) => {
       const x = Object.fromEntries(FIELDS.map((f) => [f, String(r[f] ?? '').trim()])) as unknown as RowIn;
       x.email = x.email.toLowerCase();
@@ -215,25 +240,25 @@ export class PegawaiService {
     for (const r of rows) {
       const err = (field: Issue['field'], message: string) => r.issues.push({ field, message, level: 'error' });
       const warn = (field: Issue['field'], message: string) => r.issues.push({ field, message, level: 'warning' });
-      if (!r.code) err('code', 'ID kosong.');
-      else if (r.code.length > 40) err('code', 'ID terlalu panjang (maks. 40 karakter).');
-      else {
-        const prev = codes.get(lc(r.code));
-        if (prev) err('code', `ID sama dengan baris ${prev.row} (${prev.name || 'tanpa nama'}).`);
-        else codes.set(lc(r.code), r);
-      }
       if (!r.name) err('name', 'Nama kosong.');
       else if (r.name.length > 120) err('name', 'Nama terlalu panjang (maks. 120 karakter).');
+      if (!r.position) err('position', 'Posisi kosong.');
       if (r.email) {
         if (!EMAIL_RE.test(r.email) || r.email.length > 200) err('email', 'Format email belum benar, mis. nama@perusahaan.co.id.');
         else {
           const prev = emails.get(r.email);
-          if (prev) err('email', `Email sama dengan pegawai lain (${prev.code} ${prev.name}).`);
+          if (prev) err('email', `Email sama dengan pegawai lain (baris ${prev.row}, ${prev.name || 'tanpa nama'}).`);
           else emails.set(r.email, r);
         }
-      }
+      } else if (!r.whatsapp) warn('email', 'Tanpa email dan WhatsApp: pegawai ini diundang lewat akun (username dan kata sandi awal dicetak admin).');
       if (r.whatsapp && !waValid(r.whatsapp)) err('whatsapp', 'Nomor WhatsApp tidak valid, mis. 0812-3456-7890.');
-      if (!r.division) err('division', 'Divisi kosong.');
+      else if (r.whatsapp && !r.email) {
+        // Tanpa email, pegawai dikenali lewat nomor WhatsApp saat data diunggah ulang: harus unik.
+        const prev = was.get(waKey(r.whatsapp));
+        if (prev) err('whatsapp', `Nomor WhatsApp sama dengan baris ${prev.row} (${prev.name || 'tanpa nama'}), dan keduanya tanpa email.`);
+        else was.set(waKey(r.whatsapp), r);
+      }
+      if (!r.division) warn('division', 'Divisi kosong. Pegawai ini masuk kelompok "Tanpa divisi".');
       else if (known.size) {
         const k = known.get(lc(r.division));
         if (k) r.division = k;
@@ -249,7 +274,7 @@ export class PegawaiService {
           r.joinedAt = '';
         } else r.joinedAt = d;
       }
-      for (const f of ['position', 'department', 'branch', 'level'] as const) if (r[f].length > 120) err(f, 'Isian terlalu panjang (maks. 120 karakter).');
+      for (const f of ['position', 'department', 'section', 'branch', 'level'] as const) if (r[f].length > 120) err(f, 'Isian terlalu panjang (maks. 120 karakter).');
     }
     return rows;
   }
@@ -276,7 +301,10 @@ export class PegawaiService {
     return w;
   }
 
-  /** Simpan hasil pratinjau (sudah diperbaiki). Pegawai dicocokkan per ID; yang tidak ada di berkas dinonaktifkan. */
+  /**
+   * Simpan hasil pratinjau (sudah diperbaiki). Pegawai dicocokkan lewat email, atau nomor WhatsApp bila tanpa email;
+   * yang cocok tetap memakai ID lamanya, yang baru diberi ID otomatis. Yang tidak ada di berkas dinonaktifkan.
+   */
   async apply(ctx: UserCtx, input: RowIn[], allowNew: string[]) {
     const companyId = ctx.companyId!;
     const wave = await this.waveGuard(companyId);
@@ -292,34 +320,49 @@ export class PegawaiService {
       const divByName = new Map(us.filter((u) => u.kind === 'division').map((u) => [lc(u.name), u]));
       const deptByKey = new Map(us.filter((u) => u.kind === 'department').map((u) => [`${u.parentId}|${lc(u.name)}`, u]));
       const existing = await tx.select().from(employees).where(eq(employees.companyId, companyId));
-      const byCode = new Map(existing.map((e) => [lc(e.code), e]));
+      // Pencocokan: email dulu (pegawai aktif didahulukan), lalu nomor WhatsApp, lalu nama untuk pegawai lama yang tanpa email dan WhatsApp (mis. kini diberi nomor WhatsApp).
+      const urut = [...existing].sort((a, b) => Number(b.isActive) - Number(a.isActive));
+      const byEmail = new Map<string, (typeof existing)[number]>();
+      const byWa = new Map<string, (typeof existing)[number]>();
+      const byNama = new Map<string, (typeof existing)[number]>();
+      for (const e of urut) {
+        if (e.email && !byEmail.has(lc(e.email))) byEmail.set(lc(e.email), e);
+        if (e.whatsapp && !byWa.has(waKey(e.whatsapp))) byWa.set(waKey(e.whatsapp), e);
+        if (!e.email && !e.whatsapp && !byNama.has(lc(e.name))) byNama.set(lc(e.name), e);
+      }
+      const idBaru = idBerikut(existing.map((e) => e.code));
       const keep = new Set<string>();
       for (const r of rows) {
-        let div = divByName.get(lc(r.division));
-        if (!div) {
-          [div] = await tx.insert(units).values({ companyId, name: r.division, kind: 'division' }).returning();
-          divByName.set(lc(r.division), div);
+        let divId: string | null = null;
+        if (r.division) {
+          let div = divByName.get(lc(r.division));
+          if (!div) {
+            [div] = await tx.insert(units).values({ companyId, name: r.division, kind: 'division' }).returning();
+            divByName.set(lc(r.division), div);
+          }
+          divId = div.id;
         }
         let deptId: string | null = null;
         if (r.department) {
-          const key = `${div.id}|${lc(r.department)}`;
+          const key = `${divId}|${lc(r.department)}`;
           let dept = deptByKey.get(key);
           if (!dept) {
-            [dept] = await tx.insert(units).values({ companyId, name: r.department, kind: 'department', parentId: div.id }).returning();
+            [dept] = await tx.insert(units).values({ companyId, name: r.department, kind: 'department', parentId: divId }).returning();
             deptByKey.set(key, dept);
           }
           deptId = dept.id;
         }
         const values = {
-          name: r.name, position: r.position, level: r.level || null, divisionId: div.id, departmentId: deptId,
-          branch: r.branch || null, email: r.email || null, whatsapp: r.whatsapp || null, joinedAt: r.joinedAt || null, isActive: true,
+          name: r.name, position: r.position, level: r.level || null, divisionId: divId, departmentId: deptId,
+          section: r.section || null, branch: r.branch || null, email: r.email || null, whatsapp: r.whatsapp || null, joinedAt: r.joinedAt || null, isActive: true,
         };
-        const old = byCode.get(lc(r.code));
+        const cocok = (r.email && byEmail.get(r.email)) || (r.whatsapp && byWa.get(waKey(r.whatsapp))) || byNama.get(lc(r.name)) || undefined; // byNama hanya berisi pegawai lama tanpa email dan WhatsApp
+        const old = cocok && !keep.has(cocok.id) ? cocok : undefined;
         if (old) {
           await tx.update(employees).set(values).where(eq(employees.id, old.id));
           keep.add(old.id);
         } else {
-          const [e] = await tx.insert(employees).values({ companyId, code: r.code, ...values }).returning({ id: employees.id });
+          const [e] = await tx.insert(employees).values({ companyId, code: idBaru(), ...values }).returning({ id: employees.id });
           keep.add(e.id);
         }
       }
@@ -339,7 +382,7 @@ export class PegawaiService {
       }
     });
     for (const r of revokeHeads) await this.revokeRoleSessions(r.userId, companyId, 'unit_head');
-    const divisions = [...new Set(rows.map((r) => r.division))];
+    const divisions = [...new Set(rows.map((r) => r.division).filter(Boolean))];
     await this.audit.log(ctx, 'terapkan_data_pegawai', { type: 'employees', new: { pegawai: rows.length, divisi: divisions.length } });
     const autoHeads = await this.autoHeads(ctx);
     return { saved: rows.length, divisions: divisions.length, autoHeads };
@@ -409,17 +452,18 @@ export class PegawaiService {
       canReplace: wave.status === 'draft',
       missingHeads: divisions.filter((d) => !d.head).map((d) => d.name),
       branches: [...new Set(emps.map((e) => e.branch).filter((b): b is string => !!b))].sort(),
+      tanpaDivisi: emps.filter((e) => !e.divisionId).length,
       divisions,
       employees: emps.map((e) => ({
         id: e.id, code: e.code, name: e.name, position: e.position, level: e.level,
         divisionId: e.divisionId, division: e.divisionId ? unitName.get(e.divisionId) ?? '' : '',
         departmentId: e.departmentId, department: e.departmentId ? unitName.get(e.departmentId) ?? '' : '',
-        branch: e.branch, email: e.email, whatsapp: e.whatsapp, joinedAt: e.joinedAt, channel: channelOf(e), pegawaiBaru: baru.has(e.id),
+        section: e.section, branch: e.branch, email: e.email, whatsapp: e.whatsapp, joinedAt: e.joinedAt, channel: channelOf(e), pegawaiBaru: baru.has(e.id),
       })),
     };
   }
 
-  async update(ctx: UserCtx, id: string, patch: Partial<{ name: string; position: string; branch: string | null; email: string | null; whatsapp: string | null; level: string | null }>) {
+  async update(ctx: UserCtx, id: string, patch: Partial<{ name: string; position: string; section: string | null; branch: string | null; email: string | null; whatsapp: string | null; level: string | null }>) {
     const companyId = ctx.companyId!;
     const [e] = await this.db.select().from(employees).where(and(eq(employees.id, id), eq(employees.companyId, companyId), eq(employees.isActive, true))).limit(1);
     if (!e) throw notFound('Pegawai tidak ditemukan.');
@@ -440,6 +484,7 @@ export class PegawaiService {
     }
     if (next.whatsapp && !waValid(next.whatsapp)) fields.whatsapp = 'Nomor WhatsApp tidak valid, mis. 0812-3456-7890.';
     if (next.name !== undefined && !next.name.trim()) fields.name = 'Nama wajib diisi.';
+    if (next.position !== undefined && !next.position.trim()) fields.position = 'Posisi wajib diisi.';
     if (Object.keys(fields).length) throw badRequest('validation', 'Periksa isian yang ditandai.', { fields });
     const old: Record<string, unknown> = {};
     const neu: Record<string, unknown> = {};

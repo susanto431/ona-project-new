@@ -83,7 +83,7 @@ export class InvitationService {
         const invited = !ex.has(e.id);
         await tx.insert(waveEmployeeSnapshots).values({
           waveId: w.id, companyId, employeeId: e.id, code: e.code, name: e.name, position: e.position, level: e.level,
-          division: div, department: e.departmentId ? depts.get(e.departmentId) ?? null : null, branch: e.branch,
+          division: div, department: e.departmentId ? depts.get(e.departmentId) ?? null : null, section: e.section, branch: e.branch,
           tenureMonths: tenureMonths(e.joinedAt, now), invited,
         });
         if (!invited) continue;

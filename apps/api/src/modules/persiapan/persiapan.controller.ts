@@ -31,7 +31,7 @@ class UploadErrors implements NestInterceptor {
 
 const str = (max: number) => z.string().trim().max(max, `Maksimal ${max} karakter.`);
 const RowSchema = z.object({
-  code: str(40), name: str(120), position: str(120).default(''), department: str(120).default(''), division: str(120).default(''),
+  name: str(120), position: str(120).default(''), department: str(120).default(''), division: str(120).default(''), section: str(120).default(''),
   branch: str(120).default(''), email: str(200).default(''), whatsapp: str(40).default(''), level: str(120).default(''), joinedAt: str(20).default(''),
   row: z.number().int().min(2).max(1_000_000).optional(),
 });
@@ -43,6 +43,7 @@ const nullableStr = (max: number) => z.union([str(max), z.null()]).optional();
 const PatchSchema = z.object({
   name: str(120).min(1, 'Nama wajib diisi.').optional(),
   position: str(120).optional(),
+  section: nullableStr(120),
   branch: nullableStr(120),
   email: nullableStr(200),
   whatsapp: nullableStr(40),

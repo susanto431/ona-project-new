@@ -29,7 +29,7 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
   let t: TestApp;
   let sari: Agent;
   let fajar: Agent;
-  let preview: { total: number; errorRows: number; rows: Record<string, unknown>[] & { code: string; issues: { field: string; level: string; message: string }[] }[] };
+  let preview: { total: number; errorRows: number; rows: Record<string, unknown>[] & { name: string; issues: { field: string; level: string; message: string }[] }[] };
 
   beforeAll(async () => {
     t = await testApp();
@@ -50,9 +50,14 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     preview = r.body;
     expect(r.body.total).toBe(25);
     expect(r.body.errorRows).toBe(2);
-    const dup = r.body.rows.find((x: { code: string }) => x.code === 'CN-017');
-    expect(dup.issues[0].message).toMatch(/Email sama dengan pegawai lain \(CN-012 Wulan Sari\)/);
-    const timur = r.body.rows.find((x: { code: string }) => x.code === 'CN-026');
+    const dup = r.body.rows.find((x: { name: string }) => x.name === 'Indah Permata');
+    expect(dup.issues[0].message).toMatch(/Email sama dengan pegawai lain \(baris 7, Wulan Sari\)/);
+    // Tanpa email dan WhatsApp: hanya peringatan (diundang lewat akun), bukan galat
+    const darsono = r.body.rows.find((x: { name: string }) => x.name === 'Darsono');
+    expect(darsono.issues).toEqual([expect.objectContaining({ field: 'email', level: 'warning' })]);
+    expect(darsono.section).toBe('Lini A');
+    expect(darsono).not.toHaveProperty('code');
+    const timur = r.body.rows.find((x: { name: string }) => x.name === 'Eko Prasetyo');
     expect(timur.issues[0].message).toMatch(/Produksi Timur/);
     const n = await t.db.select().from(employees).where(eq(employees.companyId, t.ids.nusaId));
     expect(n.length).toBe(0);
@@ -62,14 +67,14 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     const x = await sari.post('/api/admin/pegawai/pratinjau').attach('file', Buffer.from('PK...'), 'data.xlsm').expect(400);
     expect(x.body.message).toMatch(/xlsm/);
     const y = await sari.post('/api/admin/pegawai/pratinjau').attach('file', Buffer.from('ID,Nama,Posisi\nA1,Budi,Staf\n'), 'a.csv').expect(400);
-    expect(y.body.message).toBe('Kolom "Divisi" tidak ditemukan. Pakai templat.');
+    expect(y.body.message).toBe('Kolom "Email" tidak ditemukan. Pakai templat.');
     // Semua kolom wajib yang hilang disebut sekaligus
     const z = await sari.post('/api/admin/pegawai/pratinjau').attach('file', Buffer.from('ID,Nama\nA1,Budi\n'), 'a.csv').expect(400);
-    expect(z.body.message).toBe('Kolom "Posisi" dan "Divisi" tidak ditemukan. Pakai templat.');
+    expect(z.body.message).toBe('Kolom "Email" dan "Position" tidak ditemukan. Pakai templat.');
   });
 
   it('A2 pratinjau: nomor baris = baris berkas sebenarnya (judul = 1, baris kosong ikut dihitung)', async () => {
-    const csv = 'ID,Nama,Posisi,Divisi\nX-1,Ani,Staf,SDM\n\n\nX-1,Budi,Staf,SDM\n';
+    const csv = 'Nama,Email,Posisi,Divisi\nAni,ani@contoh.example,Staf,SDM\n\n\nBudi,ani@contoh.example,Staf,SDM\n';
     const r = await sari.post('/api/admin/pegawai/pratinjau').attach('file', Buffer.from(csv), 'b.csv').expect(200);
     expect(r.body.rows.map((x: { row: number }) => x.row)).toEqual([2, 5]);
     expect(r.body.rows[1].issues[0].message).toMatch(/baris 2/);
@@ -79,21 +84,27 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
     const rows = preview.rows.map(({ row: _r, issues: _i, ...rest }) => rest as Record<string, string>);
     const bad = await sari.post('/api/admin/pegawai/terapkan').send({ rows }).expect(400);
     expect(bad.body.code).toBe('rows_invalid');
-    const fixed = rows.map((r) => (r.code === 'CN-017' ? { ...r, email: '' } : r.code === 'CN-026' ? { ...r, division: 'Produksi' } : r));
+    const fixed = rows.map((r) => (r.name === 'Indah Permata' ? { ...r, email: '' } : r.name === 'Eko Prasetyo' ? { ...r, division: 'Produksi' } : r));
     const ok = await sari.post('/api/admin/pegawai/terapkan').send({ rows: fixed }).expect(200);
     expect(ok.body.saved).toBe(25);
     expect(ok.body.autoHeads.length).toBe(4);
     const list = await sari.get('/api/admin/pegawai').expect(200);
     expect(list.body.employees.length).toBe(25);
     expect(list.body.missingHeads).toEqual(['Pemasaran']);
-    expect(list.body.employees.find((e: { code: string }) => e.code === 'CN-022').channel).toBe('account');
+    expect(list.body.employees.find((e: { name: string }) => e.name === 'Darsono').channel).toBe('account');
+    // ID pegawai dibuat aplikasi sesuai urutan baris: P-0001, P-0002, …
+    const codes = list.body.employees.map((e: { code: string }) => e.code);
+    expect(new Set(codes).size).toBe(25);
+    expect(codes.every((c: string) => /^P-\d{4}$/.test(c))).toBe(true);
+    expect(list.body.employees.find((e: { name: string }) => e.name === 'Sari Anggraini').code).toBe('P-0001');
+    expect(list.body.employees.find((e: { name: string }) => e.name === 'Wulan Sari')).toMatchObject({ code: 'P-0006', section: 'Penerimaan barang' });
   });
 
   it('A2 tetapkan kepala divisi: kepala lama dicabut seketika + sesinya', async () => {
     const list = (await sari.get('/api/admin/pegawai').expect(200)).body;
     const pem = list.divisions.find((d: { name: string }) => d.name === 'Pemasaran');
-    const bayu = list.employees.find((e: { code: string }) => e.code === 'CN-041');
-    const citra = list.employees.find((e: { code: string }) => e.code === 'CN-042');
+    const bayu = list.employees.find((e: { name: string }) => e.name === 'Bayu Nugraha');
+    const citra = list.employees.find((e: { name: string }) => e.name === 'Citra Dewi');
     await sari.put(`/api/admin/unit/${pem.id}/kepala`).send({ employeeId: bayu.id }).expect(200);
     // Bayu punya akun kepala unit; simulasikan sesi aktif lalu ganti ke Citra.
     const [bu] = await t.db.select().from(users).where(eq(users.email, 'bayu.nugraha@contohnusantara.example'));
@@ -226,7 +237,7 @@ describe('Persiapan A1–A6 · alur Sari (PT Contoh Nusantara)', () => {
       .expect(200);
     expect(ok.body.saved).toBe(true);
 
-    const emp = (await sari.get('/api/admin/pegawai').expect(200)).body.employees.find((e: { code: string }) => e.code === 'CN-016');
+    const emp = (await sari.get('/api/admin/pegawai').expect(200)).body.employees.find((e: { name: string }) => e.name === 'Slamet Riyanto');
     const noNote = await sari.post('/api/admin/jadwal/dikeluarkan').send({ employeeId: emp.id, reason: 'other' }).expect(400);
     expect(noNote.body.fields.note).toMatch(/Lainnya/);
     const x = await sari.post('/api/admin/jadwal/dikeluarkan').send({ employeeId: emp.id, reason: 'long_leave' }).expect(200);
