@@ -249,7 +249,7 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(r.body.consent).toBe('declined');
     const [c] = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
     expect(c.agreed).toBe(false);
-    expect(c.documentVersion).toBe('v1.3 · 28 Des 2026');
+    expect(c.documentVersion).toBe('v1.4 · 28 Des 2026');
     await a.put('/api/r/jawaban/KOL-1').send({ mode: 'none' }).expect(403);
     const sebelum = (await t.db.select().from(declineReasons)).length;
     const back = await a.post('/api/r/persetujuan').send({ agree: true, researchOptIn: false }).expect(200);
@@ -315,6 +315,8 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     const teks = me.body.consentText.join(' ');
     expect(teks).not.toMatch(/sukarela|\bAI\b|24 bulan|menarik persetujuan|salinan/);
     expect(teks).toContain('tidak diberi tahu siapa yang menyebutnya');
+    // v1.4: tujuan mengikuti kata pengantar perusahaan; izin riset diminta di langkah konfirmasi
+    expect(teks).not.toMatch(/riset gabungan|Dasar hukum|memetakan alur komunikasi/);
     // Perusahaan memberi peran HR manager → ikut disebut
     const [rina] = await t.db.select().from(users).where(eq(users.email, 'rina@sinarcontoh.example'));
     const [hr] = await t.db.insert(userRoles).values({ userId: rina.id, companyId: t.ids.sinarId, role: 'hr_manager' }).returning();
