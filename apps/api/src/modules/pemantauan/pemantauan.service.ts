@@ -515,6 +515,8 @@ export class PemantauanService {
   ) {
     const out = {
       email: 0,
+      /** Email yang ditolak penyedia email (mis. kuota habis): tercatat gagal, tidak dihitung terkirim. */
+      emailGagal: 0,
       emailDilewati: 0,
       emailBaruSaja: 0,
       whatsapp: 0,
@@ -567,7 +569,8 @@ export class PemantauanService {
       } catch {
         continue;
       }
-      if (r.channel === 'email') out.email++;
+      if (r.status === 'email_failed') out.emailGagal++;
+      else if (r.channel === 'email') out.email++;
       else if (r.channel === 'whatsapp') out.whatsapp++;
       else out.akun.push({ id: p.id, nama: p.nama, username: (await this.notify.accountOf(p.id))?.username ?? null });
     }
@@ -779,6 +782,8 @@ export class PemantauanService {
       aksesDiterbitkanUlang: r.accessReissuedAt,
       kaliTerkirim: kali,
       terkirimTerakhir: lastSent ? { kanal: lastSent.channel, status: lastSent.status, waktu: lastSent.sentAt ?? lastSent.createdAt } : null,
+      /** Kiriman email terakhir ditolak penyedia email (mis. kuota habis). Undangan dicoba lagi otomatis. */
+      emailGagalTerakhir: ds[0]?.status === 'email_failed' ? { jenis: ds[0].kind, waktu: ds[0].createdAt } : null,
       perluDicek: r.channel === 'whatsapp' && !r.lastOpenedAt && r.status !== 'complete' && kali >= 3,
       pertamaDikirim: ds.length ? (ds[ds.length - 1].sentAt ?? ds[ds.length - 1].createdAt) : null,
       antreanWa: queued && w.status === 'running' ? { dispatchId: queued.id, waUrl: await this.notify.waUrlFor(r.id, queued.kind, queued.adminNote) } : null,

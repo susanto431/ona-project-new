@@ -196,6 +196,7 @@ function pengingatTeks(b: BarisOrang) {
   const d = b.pengingatTerakhir;
   if (!d) return 'Belum dikirim';
   if (d.status === 'queued') return kapan(d.waktu, false) === 'hari ini' ? 'Belum dikirim hari ini' : 'Belum dikirim';
+  if (d.status === 'email_failed') return d.jenis === 'invitation' ? `Email gagal · dicoba lagi otomatis` : `Email gagal terkirim · ${kapan(d.waktu)}`;
   if (d.kanal === 'email') return `Email terkirim · ${kapan(d.waktu)}`;
   return `Ditandai terkirim · ${kapan(d.waktu)}`;
 }

@@ -32,6 +32,7 @@ type Detail = {
   aksesDiterbitkanUlang: string | null;
   kaliTerkirim: number;
   terkirimTerakhir: { kanal: Kanal; status: string; waktu: string } | null;
+  emailGagalTerakhir: { jenis: string; waktu: string } | null;
   perluDicek: boolean;
   pertamaDikirim: string | null;
   antreanWa: { dispatchId: string; waUrl: string | null } | null;
@@ -182,6 +183,8 @@ async function tandai() {
 const sukses = computed(() => {
   if (!akses.value) return null;
   const t = jam(akses.value.waktu);
+  if (akses.value.kanal === 'email' && akses.value.status === 'email_failed')
+    return { judul: `Email gagal terkirim · ${t}.`, teks: 'Layanan pengiriman email menolak email ini (biasanya kuota harian habis). Tautan baru sudah dibuat; coba Kirim ulang akses lagi nanti.' };
   if (akses.value.kanal === 'email') return { judul: `Akses baru dikirim lewat email · ${t}.`, teks: 'Tautan lama sudah tidak berlaku. Jawaban yang sudah tersimpan tidak hilang.' };
   if (ditandai.value) return { judul: `Akses baru ditandai terkirim · ${jam(ditandai.value)}.`, teks: 'Tautan lama sudah tidak berlaku. Bila tautan baru belum dibuka, orang ini masuk antrean WhatsApp pada pengingat berikutnya.' };
   return { judul: `Akses baru dibuat · ${t}.`, teks: `${bukaLagi.value ? 'WhatsApp dibuka lagi.' : 'WhatsApp terbuka di tab baru.'} Setelah pesan terkirim, tekan Tandai terkirim.` };
@@ -192,6 +195,7 @@ const metaKontak = computed(() => {
   if (ditandai.value) return `Ditandai terkirim · ${kapan(ditandai.value)}`;
   if (akses.value?.kanal === 'whatsapp' || x.antreanWa) return 'Belum dikirim · tautan siap di antrean';
   if (x.dibukaTerakhir) return `Tautan sudah dibuka ${kapan(x.dibukaTerakhir)}`;
+  if (x.emailGagalTerakhir) return `Email terakhir gagal terkirim · ${kapan(x.emailGagalTerakhir.waktu)}${x.emailGagalTerakhir.jenis === 'invitation' ? ' · dicoba lagi otomatis' : ''}`;
   if (x.terkirimTerakhir) return `${x.terkirimTerakhir.kanal === 'email' ? 'Email terakhir terkirim' : 'Terakhir ditandai terkirim'} · ${kapan(x.terkirimTerakhir.waktu)}`;
   return 'Belum pernah dikirim';
 });

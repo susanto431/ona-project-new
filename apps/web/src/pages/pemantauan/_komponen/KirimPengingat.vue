@@ -261,6 +261,9 @@ const jamLabel = (j: string) => `${j.replace(':', '.')} WIB`;
     <template v-if="hasil">
       <div class="section flex flex-col gap-1" role="status">
         <span class="b2 tnum">{{ emailOn ? `${hasil.email} email terkirim.` : 'Email tidak dikirim.' }}</span>
+        <span v-if="emailOn && hasil.emailGagal" class="b2 tnum error-text m-0">
+          {{ hasil.emailGagal }} email gagal terkirim karena ditolak layanan pengiriman email (biasanya kuota harian habis). Coba kirim lagi nanti.
+        </span>
         <span v-if="hitung.w" class="b2 tnum">
           WhatsApp: {{ waDitandai }} dari {{ hitung.w }} ditandai terkirim hari ini{{ waAntre ? `, ${waAntre} di antrean belum dikirim.` : '.' }}
           <template v-if="hasil.whatsappSudahHariIni"> {{ hasil.whatsappSudahHariIni }} orang sudah Anda ingatkan lewat WhatsApp hari ini, jadi tidak diantrekan ulang.</template>

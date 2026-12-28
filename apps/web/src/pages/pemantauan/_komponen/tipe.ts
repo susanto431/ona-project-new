@@ -93,6 +93,8 @@ export type DaftarOrang = { total: number; halaman: number; perHalaman: number; 
 export type HasilKirim = {
   jumlah: number;
   email: number;
+  /** Email ditolak layanan pengiriman email (mis. kuota habis). */
+  emailGagal: number;
   emailDilewati: number;
   emailBaruSaja: number;
   whatsapp: number;

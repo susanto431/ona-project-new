@@ -16,7 +16,7 @@ const fmtWib = (d: Date | null) =>
     : '';
 
 export type DispatchKind = 'invitation' | 'reminder' | 'reissue';
-export type SendResult = { respondentId: string; channel: 'email' | 'whatsapp' | 'account'; status: 'sent' | 'queued' | 'manual'; waUrl?: string };
+export type SendResult = { respondentId: string; channel: 'email' | 'whatsapp' | 'account'; status: 'sent' | 'email_failed' | 'queued' | 'manual'; waUrl?: string };
 
 /**
  * Teks undangan/pengingat dan pengirimannya (satu sumber untuk A5, C2, C3, cron).
@@ -114,12 +114,17 @@ export class NotifyService {
     const url: string = link;
     if (r.channel === 'email' && e.email) {
       const { subject, text, html } = this.emailText(kind, e.name, c.name, url, p, note);
-      await this.mail.send({ companyId: r.companyId, to: e.email, subject, text, html });
+      const m = await this.mail.send({ companyId: r.companyId, to: e.email, subject, text, html });
+      const status = m.failed ? ('email_failed' as const) : ('sent' as const);
+      // Satu catatan gagal per orang per jenis: diganti oleh percobaan berikutnya (berhasil atau gagal lagi).
+      await this.db
+        .delete(dispatches)
+        .where(and(eq(dispatches.respondentId, r.id), eq(dispatches.kind, kind), eq(dispatches.status, 'email_failed')));
       await this.db.insert(dispatches).values({
         companyId: r.companyId, waveId: r.waveId, respondentId: r.id, kind, channel: 'email', mode: actorUserId ? 'manual' : 'auto',
-        status: 'sent', actorUserId, adminNote: note ?? null, sentAt: new Date(),
+        status, actorUserId, adminNote: note ?? null, sentAt: m.failed ? null : new Date(),
       });
-      return { respondentId, channel: 'email', status: 'sent' };
+      return { respondentId, channel: 'email', status };
     }
     // WhatsApp (atau email tanpa alamat → diperlakukan sebagai WhatsApp bila nomor ada)
     const phone = e.whatsapp;
