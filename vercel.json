@@ -3,6 +3,7 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build && npm run db:migrate",
   "outputDirectory": "apps/web/dist",
+  "regions": ["sin1"],
   "functions": {
     "api/index.js": { "includeFiles": "apps/api/dist/**", "maxDuration": 30 }
   },

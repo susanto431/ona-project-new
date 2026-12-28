@@ -80,6 +80,22 @@ function closedAtOf(w: Wave): Date | null {
   return w.closedAt ?? w.endsAt ?? null;
 }
 
+/**
+ * Batas per IP untuk halaman peserta. Dibuat longgar karena satu kantor/pabrik biasanya keluar ke internet
+ * lewat satu IP (NAT), jadi ratusan karyawan bisa tampak sebagai satu alamat. Pengaman utama terhadap tebakan
+ * tetap batas per akun / per tautan (masuk akun: 8 kali per 15 menit per akun; minta tautan: 3 kali per hari per tautan).
+ */
+export const BATAS_IP = {
+  /** Buka tautan pribadi, per 15 menit. */
+  buka: 1000,
+  /** Masuk dengan username dan kata sandi, per 15 menit. */
+  masukAkun: 300,
+  /** Minta tautan baru / "bukan saya", per jam. */
+  minta: 200,
+  /** Lupa username / kata sandi akun peserta, per jam. */
+  lupaAkun: 100,
+} as const;
+
 @Injectable()
 export class RespondenService {
   constructor(
@@ -254,7 +270,7 @@ export class RespondenService {
 
   async open(token: string, req: Request, res: Response) {
     // Batas longgar per IP: satu kantor bisa membuka banyak tautan dari satu IP (NAT); token 256 bit tidak bisa ditebak.
-    const ok = await this.rl.hit(`buka:ip:${req.ip ?? '-'}`, 300, 15 * 60);
+    const ok = await this.rl.hit(`buka:ip:${req.ip ?? '-'}`, BATAS_IP.buka, 15 * 60);
     if (!ok) throw tooMany();
     const [t] = await this.db.select().from(accessTokens).where(eq(accessTokens.tokenHash, sha256(token))).limit(1);
     if (!t) return { state: 'replaced' as const };
@@ -289,7 +305,7 @@ export class RespondenService {
 
   async requestNewLink(token: string, reason: 'baru' | 'bukan_saya', ip: string | null) {
     const hash = sha256(token);
-    const okIp = await this.rl.hit(`minta:ip:${ip ?? '-'}`, 30, 3600);
+    const okIp = await this.rl.hit(`minta:ip:${ip ?? '-'}`, BATAS_IP.minta, 3600);
     const okTok = await this.rl.hit(`minta:tok:${hash}`, 3, 86400);
     if (!okIp || !okTok) return;
     const [t] = await this.db.select().from(accessTokens).where(eq(accessTokens.tokenHash, hash)).limit(1);
@@ -341,7 +357,7 @@ export class RespondenService {
   async loginAccount(dto: { p: string; username: string; password: string }, req: Request, res: Response) {
     const slug = dto.p.trim().toLowerCase();
     const uname = dto.username.trim().toLowerCase();
-    const okIp = await this.rl.hit(`rakun:ip:${req.ip ?? '-'}`, 30, 15 * 60);
+    const okIp = await this.rl.hit(`rakun:ip:${req.ip ?? '-'}`, BATAS_IP.masukAkun, 15 * 60);
     const okAcc = await this.rl.hit(`rakun:acc:${slug}:${uname}`, 8, 15 * 60);
     if (!okIp || !okAcc) throw tooMany();
     const [c] = await this.db.select().from(companies).where(eq(companies.slug, slug)).limit(1);
@@ -378,7 +394,7 @@ export class RespondenService {
   async forgotAccount(dto: { p: string; kontak: string }, ip: string | null) {
     const slug = dto.p.trim().toLowerCase();
     const kontak = dto.kontak.trim().toLowerCase();
-    const okIp = await this.rl.hit(`rlupa:ip:${ip ?? '-'}`, 20, 3600);
+    const okIp = await this.rl.hit(`rlupa:ip:${ip ?? '-'}`, BATAS_IP.lupaAkun, 3600);
     const okK = await this.rl.hit(`rlupa:k:${slug}:${kontak}`, 5, 3600);
     if (!okIp || !okK) return;
     const [c] = await this.db.select().from(companies).where(eq(companies.slug, slug)).limit(1);
