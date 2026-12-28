@@ -1,26 +1,26 @@
-ID,Nama,Posisi,Departemen,Divisi,Cabang,Email,WhatsApp,Level,Tanggal masuk
-CN-001,Sari Anggraini,Staf SDM,SDM,SDM,Bandung,sari@contohnusantara.example,,Staf,2019-03-01
-CN-002,Gunawan Saputra,Kepala Divisi SDM,SDM,SDM,Bandung,gunawan.saputra@contohnusantara.example,0812-7001-0002,Kepala divisi,2012-07-01
-CN-003,Ratih Kusuma,Staf Rekrutmen,SDM,SDM,Bandung,ratih.kusuma@contohnusantara.example,,Staf,2021-01-04
-CN-004,Yoga Pratama,Staf Pelatihan,SDM,SDM,Semarang,,0813-7001-0004,Staf,2022-05-09
-CN-011,Bambang Hidayat,Kepala Divisi Operasional,Kantor Divisi,Operasional,Bandung,bambang.hidayat@contohnusantara.example,0812-7001-0011,Kepala divisi,2010-02-01
-CN-012,Wulan Sari,Supervisor Gudang,Gudang,Operasional,Bandung,wulan.sari@contohnusantara.example,,Penyelia,2016-08-15
-CN-013,Joko Santoso,Staf Gudang,Gudang,Operasional,Bandung,,0813-7001-0013,Staf,2020-11-02
-CN-014,Teguh Wibowo,Staf Gudang,Gudang,Operasional,Semarang,,0813-7001-0014,Staf,2023-02-20
-CN-015,Rahmat Hakim,Pengemudi,Armada,Operasional,Semarang,,0812-7001-0015,Staf,2018-04-10
-CN-016,Slamet Riyanto,Pengemudi,Armada,Operasional,Semarang,,,Staf,2015-06-01
-CN-017,Indah Permata,Admin Gudang,Gudang,Operasional,Bandung,wulan.sari@contohnusantara.example,0813-7001-0017,Staf,2022-09-12
-CN-021,Siska Maharani,Kepala Divisi Produksi,Kantor Divisi,Produksi,Semarang,siska.maharani@contohnusantara.example,,Kepala divisi,2011-01-10
-CN-022,Darsono,Operator Produksi,Lini Produksi,Produksi,Semarang,,,Staf,2017-03-06
-CN-023,Sumarni,Operator Produksi,Lini Produksi,Produksi,Semarang,,,Staf,2019-10-21
-CN-024,Fikri Ramadhan,Leader Lini,Lini Produksi,Produksi,Semarang,fikri.ramadhan@contohnusantara.example,0812-7001-0024,Penyelia,2016-12-01
-CN-025,Nanda Puspita,Staf Kontrol Mutu,Kontrol Mutu,Produksi,Semarang,,0813-7001-0025,Staf,2021-07-19
-CN-026,Eko Prasetyo,Teknisi Mesin,Pemeliharaan,Produksi Timur,Semarang,,0812-7001-0026,Staf,2020-02-03
-CN-027,Hesti Lestari,Analis Mutu,Kontrol Mutu,Produksi,Bandung,hesti.lestari@contohnusantara.example,,Staf,2018-05-14
-CN-031,Arif Setiawan,Kepala Divisi Keuangan,Keuangan,Keuangan,Bandung,arif.setiawan@contohnusantara.example,,Kepala divisi,2013-09-02
-CN-032,Melati Anggraini,Staf Akuntansi,Keuangan,Keuangan,Bandung,melati.anggraini@contohnusantara.example,,Staf,2020-01-06
-CN-033,Irfan Maulana,Staf Pajak,Keuangan,Keuangan,Bandung,irfan.maulana@contohnusantara.example,0812-7001-0033,Staf,2022-03-28
-CN-034,Kartini Halim,Kasir,Keuangan,Keuangan,Semarang,,0813-7001-0034,Staf,2023-06-05
-CN-041,Bayu Nugraha,Staf Penjualan,Penjualan,Pemasaran,Bandung,bayu.nugraha@contohnusantara.example,,Staf,2019-08-19
-CN-042,Citra Dewi,Staf Pemasaran,Pemasaran,Pemasaran,Bandung,citra.dewi@contohnusantara.example,0812-7001-0042,Staf,2021-11-01
-CN-043,Galih Permana,Account Executive,Penjualan,Pemasaran,Semarang,,0813-7001-0043,Staf,2024-01-15
+No,Name,Email,Position,Division,Department,Section,Cabang,WhatsApp,Level,Tanggal masuk
+1,Sari Anggraini,sari@contohnusantara.example,Staf SDM,SDM,SDM,,Bandung,,Staf,2019-03-01
+2,Gunawan Saputra,gunawan.saputra@contohnusantara.example,Kepala Divisi SDM,SDM,SDM,,Bandung,0812-7001-0002,Kepala divisi,2012-07-01
+3,Ratih Kusuma,ratih.kusuma@contohnusantara.example,Staf Rekrutmen,SDM,SDM,,Bandung,,Staf,2021-01-04
+4,Yoga Pratama,,Staf Pelatihan,SDM,SDM,,Semarang,0813-7001-0004,Staf,2022-05-09
+5,Bambang Hidayat,bambang.hidayat@contohnusantara.example,Kepala Divisi Operasional,Operasional,Kantor Divisi,,Bandung,0812-7001-0011,Kepala divisi,2010-02-01
+6,Wulan Sari,wulan.sari@contohnusantara.example,Supervisor Gudang,Operasional,Gudang,Penerimaan barang,Bandung,,Penyelia,2016-08-15
+7,Joko Santoso,,Staf Gudang,Operasional,Gudang,Penerimaan barang,Bandung,0813-7001-0013,Staf,2020-11-02
+8,Teguh Wibowo,,Staf Gudang,Operasional,Gudang,Penerimaan barang,Semarang,0813-7001-0014,Staf,2023-02-20
+9,Rahmat Hakim,,Pengemudi,Operasional,Armada,Pengiriman,Semarang,0812-7001-0015,Staf,2018-04-10
+10,Slamet Riyanto,,Pengemudi,Operasional,Armada,Pengiriman,Semarang,,Staf,2015-06-01
+11,Indah Permata,wulan.sari@contohnusantara.example,Admin Gudang,Operasional,Gudang,Penerimaan barang,Bandung,0813-7001-0017,Staf,2022-09-12
+12,Siska Maharani,siska.maharani@contohnusantara.example,Kepala Divisi Produksi,Produksi,Kantor Divisi,,Semarang,,Kepala divisi,2011-01-10
+13,Darsono,,Operator Produksi,Produksi,Lini Produksi,Lini A,Semarang,,Staf,2017-03-06
+14,Sumarni,,Operator Produksi,Produksi,Lini Produksi,Lini A,Semarang,,Staf,2019-10-21
+15,Fikri Ramadhan,fikri.ramadhan@contohnusantara.example,Leader Lini,Produksi,Lini Produksi,Lini A,Semarang,0812-7001-0024,Penyelia,2016-12-01
+16,Nanda Puspita,,Staf Kontrol Mutu,Produksi,Kontrol Mutu,,Semarang,0813-7001-0025,Staf,2021-07-19
+17,Eko Prasetyo,,Teknisi Mesin,Produksi Timur,Pemeliharaan,,Semarang,0812-7001-0026,Staf,2020-02-03
+18,Hesti Lestari,hesti.lestari@contohnusantara.example,Analis Mutu,Produksi,Kontrol Mutu,,Bandung,,Staf,2018-05-14
+19,Arif Setiawan,arif.setiawan@contohnusantara.example,Kepala Divisi Keuangan,Keuangan,Keuangan,,Bandung,,Kepala divisi,2013-09-02
+20,Melati Anggraini,melati.anggraini@contohnusantara.example,Staf Akuntansi,Keuangan,Keuangan,,Bandung,,Staf,2020-01-06
+21,Irfan Maulana,irfan.maulana@contohnusantara.example,Staf Pajak,Keuangan,Keuangan,,Bandung,0812-7001-0033,Staf,2022-03-28
+22,Kartini Halim,,Kasir,Keuangan,Keuangan,,Semarang,0813-7001-0034,Staf,2023-06-05
+23,Bayu Nugraha,bayu.nugraha@contohnusantara.example,Staf Penjualan,Pemasaran,Penjualan,,Bandung,,Staf,2019-08-19
+24,Citra Dewi,citra.dewi@contohnusantara.example,Staf Pemasaran,Pemasaran,Pemasaran,,Bandung,0812-7001-0042,Staf,2021-11-01
+25,Galih Permana,,Account Executive,Pemasaran,Penjualan,,Semarang,0813-7001-0043,Staf,2024-01-15

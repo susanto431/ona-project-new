@@ -16,14 +16,14 @@ import { CHANNEL_ICON, errFields, errMsg, useLoad } from './_komponen/useLoad';
 
 type Emp = {
   id: string; code: string; name: string; position: string; level: string | null; divisionId: string | null; division: string;
-  departmentId: string | null; department: string; branch: string | null; email: string | null; whatsapp: string | null; joinedAt: string | null;
+  departmentId: string | null; department: string; section: string | null; branch: string | null; email: string | null; whatsapp: string | null; joinedAt: string | null;
   channel: 'email' | 'whatsapp' | 'account'; pegawaiBaru: boolean;
 };
 type Div = { id: string; name: string; count: number; head: { employeeId: string; name: string; code: string; hasEmail: boolean } | null };
 type ListRes = {
   pegawaiBaru: { jumlah: number; tanpaTanggal: number; batasBulan: number; acuan: string; acuanJadwal: boolean };
-  unitHeadTitle: string; companyName: string; waveStatus: string; canReplace: boolean; missingHeads: string[]; branches: string[]; divisions: Div[]; employees: Emp[] };
-type RowIn = { code: string; name: string; position: string; department: string; division: string; branch: string; email: string; whatsapp: string; level: string; joinedAt: string };
+  unitHeadTitle: string; companyName: string; waveStatus: string; canReplace: boolean; missingHeads: string[]; branches: string[]; tanpaDivisi?: number; divisions: Div[]; employees: Emp[] };
+type RowIn = { name: string; position: string; department: string; division: string; section: string; branch: string; email: string; whatsapp: string; level: string; joinedAt: string };
 type Issue = { field: keyof RowIn | '_'; message: string; level: 'error' | 'warning' };
 type Row = RowIn & { row: number; issues: Issue[] };
 type Preview = { fileName: string; total: number; ready: number; errorRows: number; divisions: string[]; rows: Row[] };
@@ -118,7 +118,7 @@ function waOk(v: string) {
 }
 /** US-63: panel "Cara membaca" untuk penanda pegawai baru. */
 const infoBaru = ref(false);
-const FIELD_LABEL: Record<string, string> = { code: 'ID', name: 'Nama', email: 'Email', whatsapp: 'Nomor WhatsApp', division: 'Divisi', joinedAt: 'Tanggal masuk', position: 'Posisi', department: 'Departemen', branch: 'Cabang', level: 'Level' };
+const FIELD_LABEL: Record<string, string> = { section: 'Section', name: 'Nama', email: 'Email', whatsapp: 'Nomor WhatsApp', division: 'Divisi', joinedAt: 'Tanggal masuk', position: 'Posisi', department: 'Departemen', branch: 'Cabang', level: 'Level' };
 
 /** Divisi asli dari berkas per baris (opsi "tetap sebagai divisi baru" hanya untuk nama ini). */
 const origDiv = reactive<Record<number, string>>({});
@@ -129,11 +129,8 @@ function applyFix(r: Row) {
   const next = { ...r, ...e };
   if (e.division === NEW) next.division = origDiv[r.row] ?? r.division;
   let msg = '';
-  if ('code' in e) {
-    if (!next.code.trim()) msg = 'ID wajib diisi.';
-    else if (all.some((x) => x.row !== r.row && x.code.trim().toLowerCase() === next.code.trim().toLowerCase())) msg = 'ID ini sudah dipakai baris lain.';
-  }
-  if (!msg && 'name' in e && !next.name.trim()) msg = 'Nama wajib diisi.';
+  if ('name' in e && !next.name.trim()) msg = 'Nama wajib diisi.';
+  if (!msg && 'position' in e && !next.position.trim()) msg = 'Posisi wajib diisi.';
   if (!msg && 'email' in e && next.email.trim()) {
     const v = next.email.trim().toLowerCase();
     const other = all.find((x) => x.row !== r.row && x.email.trim().toLowerCase() === v);
@@ -195,7 +192,13 @@ function download(name: string, text: string) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-const TEMPLATE = 'ID,Nama,Posisi,Departemen,Divisi,Cabang,Email,WhatsApp,Level,Tanggal masuk\nP-001,Nama Lengkap,Staf,Departemen,Divisi,Jakarta,nama@perusahaan.co.id,0812-3456-7890,Staf,2024-01-15\n';
+/**
+ * Templat (keputusan PO 28 Des 2026). Wajib: Name, Email, Position (Email boleh kosong bila WhatsApp diisi).
+ * No hanya nomor urut; ID pegawai dibuat aplikasi. Tiga kolom terakhir opsional tambahan.
+ */
+const TEMPLATE = 'No,Name,Email,Position,Division,Department,Section,Cabang,WhatsApp,Level,Tanggal masuk\n1,Nama Lengkap,nama@perusahaan.co.id,Staf,Divisi,Departemen,Section,Jakarta,0812-3456-7890,Staf,2024-01-15\n';
+/** Filter divisi: pegawai tanpa divisi. */
+const TANPA_DIV = '__tanpa__';
 
 // ---------- Daftar ----------
 const q = ref('');
@@ -207,7 +210,7 @@ const words = (t: string) => t.toLowerCase().split(/[\s.\-_/]+/).filter(Boolean)
 const filtered = computed(() => {
   const qs = words(q.value);
   return (data.value?.employees ?? []).filter((e) => {
-    if (fDiv.value && e.divisionId !== fDiv.value) return false;
+    if (fDiv.value === TANPA_DIV ? !!e.divisionId : fDiv.value && e.divisionId !== fDiv.value) return false;
     if (fCab.value && e.branch !== fCab.value) return false;
     if (!qs.length) return true;
     const ws = [...words(e.name), ...words(e.code)];
@@ -222,13 +225,13 @@ const exEmployees = computed(() => (data.value?.employees ?? []).map((e) => ({ i
 
 // ---------- Ubah satu pegawai ----------
 const edit = ref<Emp | null>(null);
-const ef = reactive({ name: '', position: '', branch: '', email: '', whatsapp: '', level: '' });
+const ef = reactive({ name: '', position: '', section: '', branch: '', email: '', whatsapp: '', level: '' });
 const efErr = ref<Record<string, string>>({});
 const efMsg = ref('');
 const efSaving = ref(false);
 function openEdit(e: Emp) {
   edit.value = e;
-  Object.assign(ef, { name: e.name, position: e.position, branch: e.branch ?? '', email: e.email ?? '', whatsapp: e.whatsapp ?? '', level: e.level ?? '' });
+  Object.assign(ef, { name: e.name, position: e.position, section: e.section ?? '', branch: e.branch ?? '', email: e.email ?? '', whatsapp: e.whatsapp ?? '', level: e.level ?? '' });
   efErr.value = {};
   efMsg.value = '';
 }
@@ -238,6 +241,7 @@ async function saveEdit() {
   efMsg.value = '';
   const fe: Record<string, string> = {};
   if (!ef.name.trim()) fe.name = 'Nama wajib diisi.';
+  if (!ef.position.trim()) fe.position = 'Posisi wajib diisi.';
   if (ef.email.trim() && !EMAIL_RE.test(ef.email.trim())) fe.email = 'Format email belum benar, mis. nama@perusahaan.co.id.';
   if (ef.whatsapp.trim() && !waOk(ef.whatsapp)) fe.whatsapp = 'Nomor WhatsApp tidak valid, mis. 0812-3456-7890.';
   if (Object.keys(fe).length) {
@@ -247,7 +251,7 @@ async function saveEdit() {
   efSaving.value = true;
   try {
     await patch(`/admin/pegawai/${edit.value.id}`, {
-      name: ef.name.trim(), position: ef.position.trim(), branch: ef.branch.trim() || null, email: ef.email.trim() || null,
+      name: ef.name.trim(), position: ef.position.trim(), section: ef.section.trim() || null, branch: ef.branch.trim() || null, email: ef.email.trim() || null,
       whatsapp: ef.whatsapp.trim() || null, level: ef.level.trim() || null,
     });
     toast.show(`Data ${ef.name.trim()} tersimpan.`);
@@ -347,7 +351,10 @@ const heroStatus = computed(() => {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="a2-unggah" class="h2">{{ data.employees.length ? 'Ganti dengan berkas baru' : 'Unggah berkas pegawai' }}</h2>
-              <p class="b3 muted m-0">Kolom: ID, Nama, Posisi, Departemen, Divisi, Cabang, Email, WhatsApp, Level (opsional), Tanggal masuk (opsional). Maks. 5 MB. Berkas tidak disimpan.</p>
+              <p class="b3 muted m-0">
+                Kolom: No, Name, Email, Position, Division, Department, Section, Cabang, lalu WhatsApp, Level, Tanggal masuk. Wajib diisi: Name, Email, Position;
+                Email boleh kosong bila WhatsApp diisi. Kolom lain boleh kosong. No hanya nomor urut; ID pegawai dibuat otomatis. Maks. 5 MB. Berkas tidak disimpan.
+              </p>
             </div>
             <div class="flex flex-wrap gap-2">
               <button class="btn btn-ghost btn-sm" type="button" @click="download('templat-data-pegawai.csv', TEMPLATE)"><i class="ri-download-2-line" aria-hidden="true"></i>Unduh templat</button>
@@ -401,7 +408,7 @@ const heroStatus = computed(() => {
                 <tr v-for="r in problemRows" :key="r.row">
                   <td>
                     <div class="b2s">{{ r.name || '(tanpa nama)' }}</div>
-                    <div class="b3 muted">{{ r.code || '(tanpa ID)' }} · {{ r.division || '—' }}{{ r.branch ? ` · ${r.branch}` : '' }} · baris {{ r.row }}</div>
+                    <div class="b3 muted">{{ r.email || r.whatsapp || 'tanpa email' }} · {{ r.division || 'Tanpa divisi' }}{{ r.branch ? ` · ${r.branch}` : '' }} · baris {{ r.row }}</div>
                   </td>
                   <td>
                     <div v-for="(i, k) in r.issues" :key="k" class="b2">{{ i.message }}</div>
@@ -494,6 +501,7 @@ const heroStatus = computed(() => {
               <select id="a2-fdiv" v-model="fDiv" class="field">
                 <option value="">Semua divisi</option>
                 <option v-for="d in data.divisions" :key="d.id" :value="d.id">{{ d.name }}</option>
+                <option v-if="data.tanpaDivisi" :value="TANPA_DIV">Tanpa divisi ({{ data.tanpaDivisi }})</option>
               </select>
             </div>
             <div>
@@ -511,7 +519,7 @@ const heroStatus = computed(() => {
                   <th scope="col">ID</th>
                   <th scope="col">Nama</th>
                   <th scope="col">Posisi</th>
-                  <th scope="col">Divisi / departemen · cabang</th>
+                  <th scope="col">Divisi / departemen / section · cabang</th>
                   <th scope="col">Tanggal masuk</th>
                   <th scope="col">Kontak</th>
                   <th scope="col">Cara masuk</th>
@@ -524,7 +532,8 @@ const heroStatus = computed(() => {
                   <td class="b2s">{{ e.name }}</td>
                   <td>{{ e.position || '—' }}</td>
                   <td>
-                    {{ e.division }} <span v-if="e.department" class="muted">/ {{ e.department }}</span>
+                    <span :class="{ muted: !e.division }">{{ e.division || 'Tanpa divisi' }}</span> <span v-if="e.department" class="muted">/ {{ e.department }}</span>
+                    <span v-if="e.section" class="muted"> / {{ e.section }}</span>
                     <div v-if="e.branch" class="b3 muted">{{ e.branch }}</div>
                   </td>
                   <td class="tnum">
@@ -613,7 +622,8 @@ const heroStatus = computed(() => {
         </div>
         <div>
           <label class="label" for="ef-pos">Posisi</label>
-          <input id="ef-pos" v-model="ef.position" class="field" />
+          <input id="ef-pos" v-model="ef.position" class="field" :class="{ 'field-error': efErr.position }" />
+          <div v-if="efErr.position" class="error-text">{{ efErr.position }}</div>
         </div>
         <div>
           <label class="label" for="ef-email">Email</label>
@@ -624,6 +634,10 @@ const heroStatus = computed(() => {
           <label class="label" for="ef-wa">WhatsApp</label>
           <input id="ef-wa" v-model="ef.whatsapp" class="field" inputmode="tel" :class="{ 'field-error': efErr.whatsapp }" />
           <div v-if="efErr.whatsapp" class="error-text">{{ efErr.whatsapp }}</div>
+        </div>
+        <div>
+          <label class="label" for="ef-sec">Section <span class="b3 muted">(opsional)</span></label>
+          <input id="ef-sec" v-model="ef.section" class="field" maxlength="120" />
         </div>
         <div>
           <label class="label" for="ef-cab">Cabang</label>

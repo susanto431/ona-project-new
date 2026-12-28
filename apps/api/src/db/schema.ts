@@ -89,6 +89,8 @@ export const employees = pgTable(
     divisionId: uuid('division_id').references(() => units.id),
     departmentId: uuid('department_id').references(() => units.id),
     branch: text('branch'),
+    /** Section (bagian di bawah departemen), opsional, teks bebas dari templat. */
+    section: text('section'),
     email: text('email'),
     whatsapp: text('whatsapp'),
     joinedAt: date('joined_at'),
@@ -186,6 +188,7 @@ export const waveEmployeeSnapshots = pgTable(
     division: text('division'),
     department: text('department'),
     branch: text('branch'),
+    section: text('section'),
     tenureMonths: integer('tenure_months'),
     invited: boolean('invited').notNull(),
   },
