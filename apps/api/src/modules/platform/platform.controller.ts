@@ -28,6 +28,12 @@ const UndangDto = z.object({
 });
 const uuid = new ParseUUIDPipe({ errorHttpStatusCode: 404 });
 
+const KoreksiDto = z.object({
+  code: z.string().regex(/^[A-Z]{2,4}-\d{1,5}$/, 'Kode tidak dikenal.'),
+  teks: z.string().trim().min(10, 'Pertanyaan terlalu pendek.').max(250, 'Pertanyaan paling banyak 250 karakter.'),
+  alasan: z.string().trim().min(5, 'Tulis alasan koreksi.').max(200, 'Alasan paling banyak 200 karakter.'),
+});
+
 /** MVP-D1/D2 · admin platform (tim HCC). Semua endpoint @PlatformOnly: tidak pernah membuka data perusahaan. */
 @PlatformOnly()
 @Controller('platform')
@@ -55,6 +61,17 @@ export class PlatformController {
   @HttpCode(200)
   gantiAdmin(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string, @Body(new ZodPipe(GantiDto)) dto: z.infer<typeof GantiDto>) {
     return this.svc.gantiAdmin(ctx, id, dto);
+  }
+
+  @Get('perusahaan/:id/kuesioner')
+  kuesioner(@Param('id', uuid) id: string) {
+    return this.svc.kuesioner(id);
+  }
+
+  @Post('perusahaan/:id/kuesioner/koreksi')
+  @HttpCode(200)
+  koreksi(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string, @Body(new ZodPipe(KoreksiDto)) dto: z.infer<typeof KoreksiDto>) {
+    return this.svc.koreksiKuesioner(ctx, id, dto);
   }
 
   @Post('perusahaan/:id/admin')

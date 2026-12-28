@@ -57,6 +57,10 @@ const AnswerDto = z.discriminatedUnion('mode', [
     employeeIds: z.array(z.string().uuid('Data rekan tidak valid.')).max(50),
     shownOrder: z.record(z.string(), z.number().int().min(0).max(10_000)).optional(),
   }),
+  // A3b: jenis jawaban lain.
+  z.object({ mode: z.literal('ya_tidak'), nilai: z.enum(['ya', 'tidak'], { errorMap: () => ({ message: 'Pilih Ya atau Tidak.' }) }) }),
+  z.object({ mode: z.literal('divisi'), unitIds: z.array(z.string().uuid('Data divisi tidak valid.')).max(10) }),
+  z.object({ mode: z.literal('teks'), teks: z.string().max(2000, 'Jawaban terlalu panjang.') }),
 ]);
 const SubmitDto = z.object({ confirmPattern: z.boolean().optional() });
 const opt = z.string().trim().max(120).optional().transform((v) => (v ? v : undefined));

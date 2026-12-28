@@ -7,6 +7,7 @@ import { DB, type Db } from '../../common/db.module';
 import {
   accessTokens,
   answerItems,
+  answerValues,
   companies,
   consents,
   employees,
@@ -24,6 +25,7 @@ import {
 import type { RespondentCtx } from '../../common/auth/context';
 import { SessionService } from '../../common/auth/session.service';
 import { paragrafPengantar } from '../../common/pengantar';
+import { TEKS_MAKS, isRekan, jenisOf, langkahDasar, terlihat, wajib } from '../../common/jenis';
 import { WaveService, type Wave } from '../../common/wave.service';
 import { AuditService } from '../../common/audit.service';
 import { MailService, esc } from '../../common/mail.service';
@@ -212,9 +214,32 @@ export class RespondenService {
     return { name: a.name, department };
   }
 
-  private async recomputeSteps(respondentId: string, itemCodes: string[]) {
+  /** Langkah = pertanyaan dasar yang wajib dan sudah dijawab (lanjutan dan jawaban teks tidak dihitung). */
+  private async recomputeSteps(respondentId: string, items: QuestionItem[]) {
+    const dasar = new Set(langkahDasar(items).map((i) => i.code));
     const rows = await this.db.select().from(answerItems).where(eq(answerItems.respondentId, respondentId));
-    return rows.filter((r) => itemCodes.includes(r.itemCode) && (r.status === 'none' || r.status === 'picked')).length;
+    return rows.filter((r) => dasar.has(r.itemCode) && (r.status === 'none' || r.status === 'picked')).length;
+  }
+
+  /** Jawaban Ya/Tidak responden ini: penentu pertanyaan lanjutan mana yang muncul. */
+  private async yaTidak(respondentId: string) {
+    const rows = await this.db.select({ code: answerValues.itemCode, v: answerValues.yesNo }).from(answerValues).where(eq(answerValues.respondentId, respondentId));
+    return new Map(rows.map((r) => [r.code, r.v]));
+  }
+
+  /** Pertanyaan wajib yang tampil untuk responden ini tetapi belum dijawab. */
+  private async belumDijawab(respondentId: string, items: QuestionItem[]) {
+    const ans = await this.db.select().from(answerItems).where(eq(answerItems.respondentId, respondentId));
+    const st = (c: string) => ans.find((a) => a.itemCode === c)?.status ?? 'unanswered';
+    return terlihat(items, await this.yaTidak(respondentId)).filter((i) => wajib(i) && st(i.code) === 'unanswered').map((i) => i.code);
+  }
+
+  /** Pilihan untuk pertanyaan "pilih divisi": divisi perusahaan (tanpa divisi sendiri); bila tidak ada divisi, departemen. */
+  private async pilihanUnit(companyId: string, me?: { divisionId: string | null; departmentId: string | null }) {
+    const us = await this.db.select({ id: units.id, name: units.name, kind: units.kind }).from(units).where(eq(units.companyId, companyId));
+    const div = us.filter((u) => u.kind === 'division');
+    const list = div.length ? div.filter((u) => u.id !== me?.divisionId) : us.filter((u) => u.kind === 'department' && u.id !== me?.departmentId);
+    return list.map((u) => ({ id: u.id, name: u.name })).sort((a, b) => a.name.localeCompare(b.name, 'id'));
   }
 
   // ---------------------------------------------------------------- 1. buka tautan
@@ -424,6 +449,9 @@ export class RespondenService {
     const ditolak = new Set(permintaanAkses.filter((p) => p.keputusan !== 'setuju').map((p) => p.peran));
     const viewers = namedDataViewers(await this.hasHrManager(ctx.companyId)).filter((v) => !ditolak.has(v));
     const ps = await this.db.select({ itemCode: picks.itemCode }).from(picks).where(eq(picks.respondentId, r.id));
+    const nilaiLain = await this.db.select({ code: answerValues.itemCode, v: answerValues.yesNo, units: answerValues.unitIds }).from(answerValues).where(eq(answerValues.respondentId, r.id));
+    const yt = new Map(nilaiLain.map((x) => [x.code, x.v]));
+    const nUnit = new Map(nilaiLain.map((x) => [x.code, x.units?.length ?? 0]));
     const [acc] = await this.db.select().from(respondentAccounts).where(eq(respondentAccounts.respondentId, r.id)).limit(1);
     const name = e?.name ?? '';
     const partners = await this.db
@@ -443,7 +471,8 @@ export class RespondenService {
       estimatedMinutes: q?.estimatedMinutes ?? 12,
       /** Kata pengantar di halaman sambutan (A4 langkah 3). Kosong = kalimat bawaan di layar. */
       pengantar: { paragraf: paragrafPengantar(w.surveyIntro), nama: w.signerName ?? null, jabatan: w.signerTitle ?? null },
-      itemCount: items.length,
+      /** Jumlah pertanyaan dasar (lanjutan bisa bertambah sesuai jawaban). */
+      itemCount: items.filter((i) => !i.showIf).length,
       pickLimit: w.pickLimit,
       consent: this.consentState(consent),
       consentAt: consent?.createdAt ?? null,
@@ -460,8 +489,13 @@ export class RespondenService {
           network: it.network,
           networkLabel: it.networkLabel,
           text: it.text,
+          kind: jenisOf(it),
+          showIf: it.showIf ?? null,
+          wajib: wajib(it),
+          /** Jawaban Ya/Tidak (untuk menentukan lanjutan di layar). */
+          nilai: yt.has(it.code) ? (yt.get(it.code) ? 'ya' : yt.get(it.code) === false ? 'tidak' : null) : null,
           status: a?.status ?? 'unanswered',
-          count: ps.filter((p) => p.itemCode === it.code).length,
+          count: jenisOf(it) === 'divisi' ? (nUnit.get(it.code) ?? 0) : ps.filter((p) => p.itemCode === it.code).length,
         };
       }),
       reissued: r.accessReissuedAt != null,
@@ -500,7 +534,7 @@ export class RespondenService {
     await this.db.delete(declineReasons).where(and(eq(declineReasons.companyId, ctx.companyId), eq(declineReasons.ref, ref)));
     if (dto.agree) {
       if (r.status === 'declined') {
-        const steps = await this.recomputeSteps(r.id, (await this.items(r.waveId)).map((i) => i.code));
+        const steps = await this.recomputeSteps(r.id, await this.items(r.waveId));
         await this.db.update(respondents).set({ status: steps > 0 ? 'partial' : 'not_started', stepsDone: steps }).where(eq(respondents.id, r.id));
       }
       await this.audit.log(ctx, 'setujui_persetujuan_peserta', { type: 'respondent', id: r.id, actorLabel: 'Responden', new: { version: CONSENT_VERSION } });
@@ -508,6 +542,7 @@ export class RespondenService {
       // Tidak ikut: keluar dari penyebut & pengingat; jawaban (bila ada) dihapus.
       await this.db.delete(picks).where(and(eq(picks.respondentId, r.id), eq(picks.companyId, ctx.companyId)));
       await this.db.delete(answerItems).where(and(eq(answerItems.respondentId, r.id), eq(answerItems.companyId, ctx.companyId)));
+      await this.db.delete(answerValues).where(and(eq(answerValues.respondentId, r.id), eq(answerValues.companyId, ctx.companyId)));
       await this.db.update(respondents).set({ status: 'declined', stepsDone: 0, submittedAt: null }).where(eq(respondents.id, r.id));
       await this.audit.log(ctx, 'tidak_ikut', { type: 'respondent', id: r.id, actorLabel: 'Responden' });
       // Alasan disimpan terpisah, tanpa id responden dan tanpa waktu (US-62: tidak dikaitkan dengan nama); hanya kode samaran.
@@ -527,6 +562,7 @@ export class RespondenService {
     const idx = items.findIndex((i) => i.code === code);
     if (idx < 0) throw notFound('Pertanyaan tidak ditemukan.');
     const it = items[idx];
+    if (!isRekan(it)) return this.itemLain(ctx, r, it, idx);
     const all = await this.employeesOf(ctx.companyId);
     const me = all.find((e) => e.id === r.employeeId);
     const [a] = await this.db.select().from(answerItems).where(and(eq(answerItems.respondentId, r.id), eq(answerItems.itemCode, code))).limit(1);
@@ -562,6 +598,46 @@ export class RespondenService {
       picks: picked,
       department: me?.department ?? null,
       colleagues: sameDept.slice(0, COLLEAGUE_MAX).map((e) => this.pub(e)),
+    };
+  }
+
+  /** Butir Ya/Tidak, pilih divisi, atau teks (A3b). */
+  private async itemLain(ctx: RespondentCtx, r: typeof respondents.$inferSelect, it: QuestionItem, idx: number) {
+    const [a] = await this.db.select().from(answerItems).where(and(eq(answerItems.respondentId, r.id), eq(answerItems.itemCode, it.code))).limit(1);
+    const [v] = await this.db.select().from(answerValues).where(and(eq(answerValues.respondentId, r.id), eq(answerValues.itemCode, it.code))).limit(1);
+    const kind = jenisOf(it);
+    let pilihan: { id: string; name: string }[] = [];
+    if (kind === 'divisi') {
+      const [me] = await this.db.select({ divisionId: employees.divisionId, departmentId: employees.departmentId }).from(employees).where(eq(employees.id, r.employeeId)).limit(1);
+      pilihan = await this.pilihanUnit(ctx.companyId, me);
+    }
+    const parent = it.showIf ? (await this.items(r.waveId)).find((i) => i.code === it.showIf!.code) : null;
+    const yt = it.showIf ? await this.yaTidak(r.id) : null;
+    return {
+      no: idx + 1,
+      code: it.code,
+      kind,
+      network: it.network,
+      networkLabel: it.networkLabel,
+      text: it.text,
+      status: a?.status ?? 'unanswered',
+      maxUnits: it.maxUnits ?? 3,
+      showIf: it.showIf ?? null,
+      syaratTeks: parent?.text ?? null,
+      berlaku: !it.showIf || yt!.get(it.showIf.code) === (it.showIf.jawab === 'ya'),
+      pilihan,
+      jawaban: {
+        nilai: v?.yesNo == null ? null : v.yesNo ? 'ya' : 'tidak',
+        unitIds: v?.unitIds ?? [],
+        unit: (v?.unitIds ?? []).map((id) => pilihan.find((p) => p.id === id)?.name).filter((x): x is string => !!x),
+        teks: v?.text ?? '',
+      },
+      // Kompatibel dengan butir pilih rekan.
+      hidden: false,
+      count: kind === 'divisi' ? (v?.unitIds?.length ?? 0) : 0,
+      picks: [] as Person[],
+      department: null,
+      colleagues: [] as Person[],
     };
   }
 
@@ -636,7 +712,12 @@ export class RespondenService {
   async saveAnswer(
     ctx: RespondentCtx,
     code: string,
-    dto: { mode: 'none' } | { mode: 'picks'; employeeIds: string[]; shownOrder?: Record<string, number> },
+    dto:
+      | { mode: 'none' }
+      | { mode: 'picks'; employeeIds: string[]; shownOrder?: Record<string, number> }
+      | { mode: 'ya_tidak'; nilai: 'ya' | 'tidak' }
+      | { mode: 'divisi'; unitIds: string[] }
+      | { mode: 'teks'; teks: string },
     req: Request,
   ) {
     const r = await this.respondent(ctx);
@@ -644,59 +725,115 @@ export class RespondenService {
     this.assertRunning(w);
     await this.assertConsent(r.id);
     const items = await this.items(r.waveId);
-    if (!items.some((i) => i.code === code)) throw notFound('Pertanyaan tidak ditemukan.');
-    const ids = dto.mode === 'picks' ? dto.employeeIds : [];
-    if (new Set(ids).size !== ids.length) throw badRequest('duplicate', 'Nama rekan yang sama dipilih lebih dari sekali.');
-    if (ids.length > w.pickLimit) throw badRequest('limit', `Paling banyak ${w.pickLimit} rekan per pertanyaan.`);
-    if (ids.includes(r.employeeId)) throw badRequest('self', 'Anda tidak bisa memilih diri sendiri.');
-    if (ids.length) {
-      const valid = await this.db
-        .select({ id: employees.id })
-        .from(employees)
-        .where(and(eq(employees.companyId, ctx.companyId), inArray(employees.id, ids), eq(employees.isActive, true)));
-      if (valid.length !== ids.length) throw badRequest('invalid_peer', 'Ada rekan yang tidak ditemukan. Muat ulang halaman, lalu pilih lagi.');
+    const it = items.find((i) => i.code === code);
+    if (!it) throw notFound('Pertanyaan tidak ditemukan.');
+    const kind = jenisOf(it);
+    const cocok = kind === 'rekan' ? dto.mode === 'none' || dto.mode === 'picks' : dto.mode === kind;
+    if (!cocok) throw badRequest('wrong_kind', 'Jenis jawaban tidak sesuai pertanyaan. Muat ulang halaman, lalu jawab lagi.');
+    if (it.showIf) {
+      const yt = await this.yaTidak(r.id);
+      if (yt.get(it.showIf.code) !== (it.showIf.jawab === 'ya')) throw conflict('not_applicable', 'Pertanyaan ini tidak berlaku untuk jawaban Anda sebelumnya.');
     }
     const q = await this.waves.questionnaire(r.waveId);
     if (!q) throw notFound('Kuesioner belum tersedia.');
-
-    const existing = await this.db
-      .select({ id: picks.id, peer: picks.peerEmployeeId, createdAt: picks.createdAt })
-      .from(picks)
-      .where(and(eq(picks.respondentId, r.id), eq(picks.itemCode, code)));
-    const hidden = !!r.accessReissuedAt && existing.some((p) => p.createdAt < r.accessReissuedAt!);
-    const keep = hidden ? [] : existing.filter((p) => ids.includes(p.peer));
-    const drop = existing.filter((p) => !keep.includes(p));
-    if (drop.length) await this.db.delete(picks).where(inArray(picks.id, drop.map((p) => p.id)));
-    const have = new Set(keep.map((p) => p.peer));
-    const ua = String(req.headers['user-agent'] ?? '');
-    const add = ids.filter((id) => !have.has(id));
-    if (add.length) {
-      await this.db.insert(picks).values(
-        add.map((id) => ({
-          companyId: ctx.companyId,
-          respondentId: r.id,
-          questionnaireId: q.id,
-          itemCode: code,
-          peerEmployeeId: id,
-          shownOrder: dto.mode === 'picks' && typeof dto.shownOrder?.[id] === 'number' ? dto.shownOrder[id] : null,
-          sessionId: ctx.sessionId,
-          device: deviceOf(ua),
-        })),
-      );
-    }
-    const status = dto.mode === 'none' ? 'none' : ids.length ? 'picked' : 'unanswered';
     const now = new Date();
+    let status: 'unanswered' | 'none' | 'picked';
+    let count = 0;
+    let dihapus = 0;
+
+    if (dto.mode === 'none' || dto.mode === 'picks') {
+      const ids = dto.mode === 'picks' ? dto.employeeIds : [];
+      if (new Set(ids).size !== ids.length) throw badRequest('duplicate', 'Nama rekan yang sama dipilih lebih dari sekali.');
+      if (ids.length > w.pickLimit) throw badRequest('limit', `Paling banyak ${w.pickLimit} rekan per pertanyaan.`);
+      if (ids.includes(r.employeeId)) throw badRequest('self', 'Anda tidak bisa memilih diri sendiri.');
+      if (ids.length) {
+        const valid = await this.db
+          .select({ id: employees.id })
+          .from(employees)
+          .where(and(eq(employees.companyId, ctx.companyId), inArray(employees.id, ids), eq(employees.isActive, true)));
+        if (valid.length !== ids.length) throw badRequest('invalid_peer', 'Ada rekan yang tidak ditemukan. Muat ulang halaman, lalu pilih lagi.');
+      }
+      const existing = await this.db
+        .select({ id: picks.id, peer: picks.peerEmployeeId, createdAt: picks.createdAt })
+        .from(picks)
+        .where(and(eq(picks.respondentId, r.id), eq(picks.itemCode, code)));
+      const hidden = !!r.accessReissuedAt && existing.some((p) => p.createdAt < r.accessReissuedAt!);
+      const keep = hidden ? [] : existing.filter((p) => ids.includes(p.peer));
+      const drop = existing.filter((p) => !keep.includes(p));
+      if (drop.length) await this.db.delete(picks).where(inArray(picks.id, drop.map((p) => p.id)));
+      const have = new Set(keep.map((p) => p.peer));
+      const ua = String(req.headers['user-agent'] ?? '');
+      const add = ids.filter((id) => !have.has(id));
+      if (add.length) {
+        await this.db.insert(picks).values(
+          add.map((id) => ({
+            companyId: ctx.companyId,
+            respondentId: r.id,
+            questionnaireId: q.id,
+            itemCode: code,
+            peerEmployeeId: id,
+            shownOrder: dto.mode === 'picks' && typeof dto.shownOrder?.[id] === 'number' ? dto.shownOrder[id] : null,
+            sessionId: ctx.sessionId,
+            device: deviceOf(ua),
+          })),
+        );
+      }
+      status = dto.mode === 'none' ? 'none' : ids.length ? 'picked' : 'unanswered';
+      count = ids.length;
+    } else {
+      const val: { yesNo: boolean | null; unitIds: string[] | null; text: string | null } = { yesNo: null, unitIds: null, text: null };
+      if (dto.mode === 'ya_tidak') {
+        val.yesNo = dto.nilai === 'ya';
+        status = 'picked';
+        // Jawaban berubah: lanjutan yang tidak lagi berlaku dihapus (yang terlewati tidak disimpan).
+        const gugur = items.filter((i) => i.showIf?.code === code && i.showIf.jawab !== dto.nilai).map((i) => i.code);
+        if (gugur.length) {
+          const ada = await this.db
+            .select({ code: answerItems.itemCode })
+            .from(answerItems)
+            .where(and(eq(answerItems.respondentId, r.id), inArray(answerItems.itemCode, gugur), ne(answerItems.status, 'unanswered')));
+          dihapus = ada.length;
+          await this.db.delete(answerItems).where(and(eq(answerItems.respondentId, r.id), inArray(answerItems.itemCode, gugur)));
+          await this.db.delete(answerValues).where(and(eq(answerValues.respondentId, r.id), inArray(answerValues.itemCode, gugur)));
+          await this.db.delete(picks).where(and(eq(picks.respondentId, r.id), inArray(picks.itemCode, gugur)));
+        }
+      } else if (dto.mode === 'divisi') {
+        const ids = [...new Set(dto.unitIds)];
+        const maks = it.maxUnits ?? 3;
+        if (ids.length > maks) throw badRequest('limit', `Paling banyak ${maks} divisi.`);
+        if (ids.length) {
+          const [me] = await this.db.select({ divisionId: employees.divisionId, departmentId: employees.departmentId }).from(employees).where(eq(employees.id, r.employeeId)).limit(1);
+          const boleh = new Set((await this.pilihanUnit(ctx.companyId, me)).map((u) => u.id));
+          if (ids.some((id) => !boleh.has(id))) throw badRequest('invalid_unit', 'Ada divisi yang tidak ditemukan. Muat ulang halaman, lalu pilih lagi.');
+        }
+        val.unitIds = ids;
+        status = ids.length ? 'picked' : 'unanswered';
+        count = ids.length;
+      } else {
+        // eslint-disable-next-line no-control-regex
+        const t = dto.teks.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+        if (t.length > TEKS_MAKS) throw badRequest('too_long', `Paling banyak ${TEKS_MAKS} karakter.`);
+        val.text = t || null;
+        status = t ? 'picked' : 'none';
+      }
+      await this.db
+        .insert(answerValues)
+        .values({ companyId: ctx.companyId, respondentId: r.id, questionnaireId: q.id, itemCode: code, ...val, updatedAt: now })
+        .onConflictDoUpdate({ target: [answerValues.respondentId, answerValues.itemCode], set: { ...val, updatedAt: now } });
+    }
+
     await this.db
       .insert(answerItems)
       .values({ companyId: ctx.companyId, respondentId: r.id, itemCode: code, status, updatedAt: now })
       .onConflictDoUpdate({ target: [answerItems.respondentId, answerItems.itemCode], set: { status, updatedAt: now } });
-    const steps = await this.recomputeSteps(r.id, items.map((i) => i.code));
-    const nextStatus = r.status === 'complete' && steps === items.length ? 'complete' : 'partial';
+    const steps = await this.recomputeSteps(r.id, items);
+    const sisa = await this.belumDijawab(r.id, items);
+    const nextStatus = r.status === 'complete' && sisa.length === 0 ? 'complete' : 'partial';
     await this.db
       .update(respondents)
       .set({ status: nextStatus, stepsDone: steps, startedAt: r.startedAt ?? now, submittedAt: nextStatus === 'complete' ? r.submittedAt : null })
       .where(eq(respondents.id, r.id));
-    return { code, status, count: ids.length, stepsDone: steps, respondentStatus: nextStatus, savedAt: now };
+    return { code, status, count, stepsDone: steps, respondentStatus: nextStatus, savedAt: now, dihapus };
   }
 
   // ---------------------------------------------------------------- 9. kirim
@@ -709,13 +846,15 @@ export class RespondenService {
     const items = await this.items(r.waveId);
     const ans = await this.db.select().from(answerItems).where(eq(answerItems.respondentId, r.id));
     const st = (c: string) => ans.find((a) => a.itemCode === c)?.status ?? 'unanswered';
-    const missing = items.filter((i) => st(i.code) === 'unanswered').map((i) => i.code);
+    const missing = await this.belumDijawab(r.id, items);
     if (missing.length) {
       throw conflict('incomplete', `${missing.length} pertanyaan belum dijawab.`, { items: missing });
     }
     const ps = await this.db.select({ itemCode: picks.itemCode }).from(picks).where(eq(picks.respondentId, r.id));
-    const limitItems = items.filter((i) => ps.filter((p) => p.itemCode === i.code).length >= w.pickLimit).map((i) => i.code);
-    const noneItems = items.filter((i) => st(i.code) === 'none').map((i) => i.code);
+    // Pola jawaban hanya untuk pertanyaan pilih rekan.
+    const rekan = items.filter(isRekan);
+    const limitItems = rekan.filter((i) => ps.filter((p) => p.itemCode === i.code).length >= w.pickLimit).map((i) => i.code);
+    const noneItems = rekan.filter((i) => st(i.code) === 'none').map((i) => i.code);
     const isLimit = limitItems.length >= PATTERN_LIMIT_MIN_ITEMS;
     const isNone = noneItems.length >= PATTERN_NONE_MIN_ITEMS;
     if ((isLimit || isNone) && !confirmPattern) {
@@ -724,7 +863,7 @@ export class RespondenService {
     if (isLimit) await this.db.insert(patternLogs).values({ companyId: ctx.companyId, respondentId: r.id, kind: 'limit_reached', detail: { items: limitItems } });
     if (isNone) await this.db.insert(patternLogs).values({ companyId: ctx.companyId, respondentId: r.id, kind: 'many_none', detail: { items: noneItems } });
     const now = new Date();
-    await this.db.update(respondents).set({ status: 'complete', submittedAt: now, stepsDone: items.length, startedAt: r.startedAt ?? now }).where(eq(respondents.id, r.id));
+    await this.db.update(respondents).set({ status: 'complete', submittedAt: now, stepsDone: langkahDasar(items).length, startedAt: r.startedAt ?? now }).where(eq(respondents.id, r.id));
     await this.audit.log(ctx, 'kirim_jawaban', { type: 'respondent', id: r.id, actorLabel: 'Responden' });
     return { status: 'complete' as const, submittedAt: now };
   }

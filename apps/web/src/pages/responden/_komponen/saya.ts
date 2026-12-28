@@ -3,7 +3,12 @@ import { ref } from 'vue';
 import { ApiError, get } from '@/lib/api';
 
 export type AnswerStatus = 'unanswered' | 'none' | 'picked';
-export type Butir = { no: number; code: string; network: string; networkLabel: string; text: string; status: AnswerStatus; count: number };
+export type Jenis = 'rekan' | 'ya_tidak' | 'divisi' | 'teks';
+export type Butir = {
+  no: number; code: string; network: string; networkLabel: string; text: string; status: AnswerStatus; count: number;
+  /** A3b: jenis jawaban; lanjutan membawa syarat munculnya; teks tidak wajib. */
+  kind: Jenis; showIf: { code: string; jawab: 'ya' | 'tidak' } | null; wajib: boolean; nilai: 'ya' | 'tidak' | null;
+};
 export type Person = { id: string; code: string; name: string; position: string; department: string | null; division: string | null; branch: string | null };
 export type Saya = {
   firstName: string;
@@ -71,6 +76,39 @@ export function useSaya() {
   return { saya, loading, error, noSession, load, clear };
 }
 
-/** Butir pertama yang belum dijawab (1-based); 0 bila semua sudah dijawab. */
-export const firstUnanswered = (s: Saya) => s.items.find((i) => i.status === 'unanswered')?.no ?? 0;
-export const answeredCount = (s: Saya) => s.items.filter((i) => i.status !== 'unanswered').length;
+/** Butir yang tampil bagi responden: pertanyaan lanjutan hanya bila jawaban pintunya sesuai. */
+export function terlihat(s: Saya) {
+  const nilai = new Map(s.items.map((i) => [i.code, i.nilai]));
+  return s.items.filter((i) => !i.showIf || nilai.get(i.showIf.code) === i.showIf.jawab);
+}
+const wajibTerlihat = (s: Saya) => terlihat(s).filter((i) => i.wajib !== false);
+/** Butir wajib pertama yang belum dijawab (nomor urut kuesioner); 0 bila semua sudah dijawab. */
+export const firstUnanswered = (s: Saya) => wajibTerlihat(s).find((i) => i.status === 'unanswered')?.no ?? 0;
+export const answeredCount = (s: Saya) => wajibTerlihat(s).filter((i) => i.status !== 'unanswered').length;
+export const totalWajib = (s: Saya) => wajibTerlihat(s).length;
+/** Nomor tampil (1-based) dan jumlah pertanyaan yang tampil, untuk "Pertanyaan x dari y". */
+export function posisi(s: Saya, no: number) {
+  const t = terlihat(s);
+  return { ke: Math.max(1, t.findIndex((i) => i.no === no) + 1), dari: t.length };
+}
+/** Butir tampil sesudah/sebelum nomor `no`; null bila tidak ada. */
+export const berikut = (s: Saya, no: number) => terlihat(s).find((i) => i.no > no) ?? null;
+export const sebelum = (s: Saya, no: number) => [...terlihat(s)].reverse().find((i) => i.no < no) ?? null;
+
+/** Label status singkat di menu dan daftar periksa, sesuai jenis jawaban. */
+export function statusButir(i: Butir): { text: string; pill: string } {
+  const kind = i.kind ?? 'rekan';
+  if (kind === 'ya_tidak') return i.nilai ? { text: i.nilai === 'ya' ? 'Ya' : 'Tidak', pill: 'pill pill-neutral' } : { text: 'Belum', pill: 'pill pill-warn' };
+  if (kind === 'divisi') {
+    if (i.status === 'picked') return { text: `${i.count} divisi`, pill: 'pill pill-neutral' };
+    if (i.status === 'none') return { text: 'Tidak ada', pill: 'pill pill-neutral' };
+    return { text: 'Belum', pill: 'pill pill-warn' };
+  }
+  if (kind === 'teks') {
+    if (i.status === 'picked') return { text: 'Terisi', pill: 'pill pill-neutral' };
+    return { text: i.status === 'none' ? 'Dilewati' : 'Boleh kosong', pill: 'pill pill-neutral' };
+  }
+  if (i.status === 'picked') return { text: `${i.count} rekan`, pill: 'pill pill-neutral' };
+  if (i.status === 'none') return { text: 'Tidak ada', pill: 'pill pill-neutral' };
+  return { text: 'Belum', pill: 'pill pill-warn' };
+}

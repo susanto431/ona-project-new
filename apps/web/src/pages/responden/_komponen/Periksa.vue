@@ -6,13 +6,16 @@ import { ApiError, get, post } from '@/lib/api';
 import RespFrame from './RespFrame.vue';
 import Lembar from './Lembar.vue';
 import { tanggalPanjang } from './fmt';
-import { useSaya, type Person, type Saya } from './saya';
+import { answeredCount, posisi, terlihat, totalWajib, useSaya, type Person, type Saya } from './saya';
 
 const props = defineProps<{ saya: Saya }>();
 const emit = defineEmits<{ sent: [submittedAt: string] }>();
 const router = useRouter();
 
-type Detail = { hidden: boolean; count: number; picks: Person[] };
+type Detail = { hidden: boolean; count: number; picks: Person[]; jawaban?: { nilai: 'ya' | 'tidak' | null; unit: string[]; teks: string } };
+/** A3b: hanya pertanyaan yang tampil bagi responden ini. */
+const tampil = computed(() => terlihat(props.saya));
+const noTampil = (no: number) => posisi(props.saya, no).ke;
 const detail = ref<Record<string, Detail>>({});
 const loading = ref(true);
 const loadErr = ref('');
@@ -25,10 +28,11 @@ async function load() {
   loading.value = true;
   loadErr.value = '';
   try {
-    const rows = await Promise.all(props.saya.items.map((i) => get<Detail & { status: Saya['items'][number]['status'] }>(`/r/butir/${encodeURIComponent(i.code)}`)));
+    const list = tampil.value;
+    const rows = await Promise.all(list.map((i) => get<Detail & { status: Saya['items'][number]['status'] }>(`/r/butir/${encodeURIComponent(i.code)}`)));
     const d: Record<string, Detail> = {};
     rows.forEach((r, k) => {
-      const it = props.saya.items[k];
+      const it = list[k];
       d[it.code] = r;
       it.status = r.status;
       it.count = r.count;
@@ -42,13 +46,21 @@ async function load() {
 }
 onMounted(load);
 
-const sudah = computed(() => props.saya.items.filter((i) => i.status !== 'unanswered').length);
+const sudah = computed(() => answeredCount(props.saya));
+const jumlah = computed(() => totalWajib(props.saya));
 const aksesUlang = computed(() => Object.values(detail.value).some((d) => d.hidden));
 const kurangItems = computed(() => props.saya.items.filter((i) => kurang.value.includes(i.code)));
 
 function jawab(i: Saya['items'][number]) {
   const d = detail.value[i.code];
+  const kind = i.kind ?? 'rekan';
+  if (kind === 'teks') {
+    const t = d?.jawaban?.teks ?? '';
+    return t ? { text: `“${t.length > 80 ? `${t.slice(0, 80)}…` : t}”`, cls: 'b2', ubah: 'Ubah' } : { text: 'Dikosongkan (boleh)', cls: 'pill pill-neutral', ubah: 'Tulis' };
+  }
   if (i.status === 'unanswered') return { text: 'Belum dijawab', cls: 'pill pill-warn', ubah: 'Jawab' };
+  if (kind === 'ya_tidak') return { text: (d?.jawaban?.nilai ?? i.nilai) === 'tidak' ? 'Tidak' : 'Ya', cls: 'b2s', ubah: 'Ubah' };
+  if (kind === 'divisi') return { text: d?.jawaban?.unit.join(', ') || `${i.count} divisi dipilih`, cls: 'b2s', ubah: 'Ubah' };
   if (i.status === 'none') return { text: 'Tidak ada yang sesuai', cls: 'pill pill-neutral', ubah: 'Ubah' };
   if (!d || d.hidden) return { text: `${i.count} rekan dipilih`, cls: 'b2s', ubah: d?.hidden ? 'Jawab ulang' : 'Ubah' };
   const names = d.picks.map((p) => p.name);
@@ -100,7 +112,7 @@ const ke = (no: number) => router.push(`/isi/pertanyaan/${no}?dari=periksa`);
   <RespFrame :company="saya.companyName">
     <div class="flex flex-col gap-2">
       <h1 class="h1">Periksa jawaban Anda</h1>
-      <p class="r-b1 tnum">{{ sudah }} dari {{ saya.items.length }} pertanyaan sudah dijawab.</p>
+      <p class="r-b1 tnum">{{ sudah }} dari {{ jumlah }} pertanyaan sudah dijawab.</p>
     </div>
 
     <div v-if="kurangItems.length" role="alert" tabindex="-1" class="r-err flex-col" style="align-items: stretch">
@@ -113,7 +125,7 @@ const ke = (no: number) => router.push(`/isi/pertanyaan/${no}?dari=periksa`);
         style="min-height: 44px; display: flex; align-items: center; background: none; border: 0; padding: 0; cursor: pointer; text-align: left"
         @click="ke(k.no)"
       >
-        Jawab pertanyaan {{ k.no }} · {{ k.networkLabel }}
+        Jawab pertanyaan {{ noTampil(k.no) }} · {{ k.networkLabel }}
       </button>
       <p class="b2" style="color: var(--text-black)">Bila tidak ada rekan yang cocok, pilih “Tidak ada yang sesuai”.</p>
     </div>
@@ -129,14 +141,14 @@ const ke = (no: number) => router.push(`/isi/pertanyaan/${no}?dari=periksa`);
     </div>
 
     <ol style="list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-grey)">
-      <li v-for="i in saya.items" :key="i.code" class="flex gap-2 items-start" style="padding: 12px 0; border-bottom: 1px solid var(--line-grey)">
+      <li v-for="(i, n) in tampil" :key="i.code" class="flex gap-2 items-start" style="padding: 12px 0; border-bottom: 1px solid var(--line-grey)">
         <div class="flex flex-col gap-1 items-start" style="flex: 1; min-width: 0">
-          <span class="b3 muted">Pertanyaan {{ i.no }} · {{ i.networkLabel }}</span>
+          <span class="b3 muted">Pertanyaan {{ n + 1 }} · {{ i.networkLabel }}{{ i.wajib === false ? ' · boleh kosong' : '' }}</span>
           <span class="b2 r-clamp">{{ i.text }}</span>
           <span v-if="loading" class="r-skel" style="height: 16px; width: 50%"></span>
           <span v-else :class="jawab(i).cls">{{ jawab(i).text }}</span>
         </div>
-        <button type="button" class="btn btn-ghost r-tap" :aria-label="`${jawab(i).ubah} pertanyaan ${i.no}`" @click="ke(i.no)">{{ jawab(i).ubah }}</button>
+        <button type="button" class="btn btn-ghost r-tap" :aria-label="`${jawab(i).ubah} pertanyaan ${n + 1}`" @click="ke(i.no)">{{ jawab(i).ubah }}</button>
       </li>
     </ol>
     <p v-if="saya.wave.endsAt" class="b2 muted">Setelah dikirim, Anda masih bisa mengubah jawaban sampai {{ tanggalPanjang(saya.wave.endsAt) }}.</p>

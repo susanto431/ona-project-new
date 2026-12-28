@@ -196,7 +196,37 @@ export const waveEmployeeSnapshots = pgTable(
  * Satu pertanyaan di kuesioner. `aspect` = hal yang diukur pertanyaan itu (US-66).
  * `custom` = berasal dari bank soal perusahaan, bukan pustaka baku.
  */
-export type QuestionItem = { code: string; network: string; networkLabel: string; text: string; aspect?: string; custom?: boolean };
+export type JenisJawaban = 'rekan' | 'ya_tidak' | 'divisi' | 'teks';
+/** Pertanyaan lanjutan (A3b): hanya muncul bila pertanyaan Ya/Tidak `code` dijawab `jawab`. Satu tingkat. */
+export type Syarat = { code: string; jawab: 'ya' | 'tidak' };
+/**
+ * A3b (disetujui 28 Des 2026): `kind` jenis jawaban (kosong = pilih rekan), `showIf` syarat muncul,
+ * `maxUnits` batas pilih divisi, `paket` asal paket pustaka baku (mis. "hambatan").
+ */
+export type QuestionItem = {
+  code: string;
+  network: string;
+  networkLabel: string;
+  text: string;
+  aspect?: string;
+  custom?: boolean;
+  kind?: JenisJawaban;
+  showIf?: Syarat;
+  maxUnits?: number;
+  paket?: string;
+};
+/** Catatan koreksi teks setelah kuesioner dikunci (A3b 4b). */
+export type KoreksiTeks = {
+  code: string;
+  lama: string;
+  baru: string;
+  alasan: string;
+  oleh: string;
+  peran: string;
+  at: string;
+  /** Jumlah responden yang sudah menjawab pertanyaan ini sebelum koreksi. */
+  jawabanSebelum: number;
+};
 
 /**
  * Bank soal per perusahaan (US-66): aspek, jaringan, dan pertanyaan buatan perusahaan.
@@ -215,6 +245,9 @@ export const questionBank = pgTable(
     text: text('text').notNull(),
     /** Kode item pustaka baku bila disalin lalu diubah. */
     basedOn: text('based_on'),
+    /** A3b: jenis jawaban (rekan, ya_tidak, divisi, teks) dan batas pilih divisi. */
+    kind: text('kind').$type<JenisJawaban>().notNull().default('rekan'),
+    maxUnits: integer('max_units'),
     createdBy: uuid('created_by'),
     createdAt: createdAt(),
   },
@@ -251,6 +284,7 @@ export const questionnaires = pgTable('questionnaires', {
   estimatedMinutes: integer('estimated_minutes').notNull().default(12),
   lockedAt: ts('locked_at'),
   lockedBy: uuid('locked_by'),
+  corrections: jsonb('corrections').$type<KoreksiTeks[]>().notNull().default([]),
   createdAt: createdAt(),
 });
 
@@ -332,6 +366,25 @@ export const answerItems = pgTable(
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.respondentId, t.itemCode] })],
+);
+
+/**
+ * A3b: jawaban selain pilih rekan, satu baris per responden per pertanyaan.
+ * ya_tidak → yes_no · divisi → unit_ids (id unit) · teks → text (hanya dibuka tim analis).
+ */
+export const answerValues = pgTable(
+  'answer_values',
+  {
+    companyId: uuid('company_id').notNull().references(() => companies.id),
+    respondentId: uuid('respondent_id').notNull().references(() => respondents.id),
+    questionnaireId: uuid('questionnaire_id').notNull().references(() => questionnaires.id),
+    itemCode: text('item_code').notNull(),
+    yesNo: boolean('yes_no'),
+    unitIds: jsonb('unit_ids').$type<string[]>(),
+    text: text('text'),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.respondentId, t.itemCode] }), index('answer_values_company_idx').on(t.companyId)],
 );
 
 /** Edge list: satu baris = satu pilihan rekan pada satu butir. */

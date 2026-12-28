@@ -85,7 +85,7 @@ const DevCronDto = z.object({ jenis: z.enum(['pengingat', 'gambar-harian']) });
 const KodeDto = z.object({ kode: z.string().trim().min(1, 'Masukkan kode 6 angka dari email.').max(20) });
 const UnduhQuery = z.object({
   format: z.enum(['xlsx', 'csv']).default('xlsx'),
-  lembar: z.enum(['responden', 'ikatan', 'alasan', 'panduan']).default('responden'),
+  lembar: z.enum(['responden', 'ikatan', 'jawaban', 'alasan', 'panduan']).default('responden'),
 });
 
 /** US-65: unduh data mentah. Hanya tim analis dan HR manager (bukan admin, bukan kepala unit); kode email dulu; tiap unduhan tercatat. */

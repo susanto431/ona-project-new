@@ -93,6 +93,10 @@ export const ACTION_LABEL: Record<string, string> = {
   tambah_pertanyaan_bank: 'Menambah pertanyaan ke bank soal',
   pakai_pertanyaan_bank: 'Memakai pertanyaan dari bank soal',
   lepas_pertanyaan_bank: 'Melepas pertanyaan bank soal dari kuesioner',
+  pakai_paket_pustaka: 'Memakai paket pertanyaan dari pustaka baku',
+  lepas_paket_pustaka: 'Melepas paket pertanyaan pustaka baku',
+  ubah_jalur_pertanyaan: 'Mengubah kapan pertanyaan muncul',
+  koreksi_teks_pertanyaan: 'Mengoreksi teks pertanyaan',
   simpan_jadwal: 'Menyimpan jadwal dan akses',
   ubah_ambang: 'Mengubah batas minimal pengisian',
   ubah_kalimat_pengantar: 'Mengubah kalimat pengantar survei',
@@ -145,6 +149,7 @@ const KEY_LABEL: Record<string, string> = {
   total: 'Batas total', beriTahu: 'Beri tahu responden', versi: 'Versi', pertanyaan: 'Pertanyaan', version: 'Versi', aktif: 'Pengingat otomatis',
   undangan: 'Pesan undangan', halaman: 'Kata pengantar halaman survei', jabatan: 'Jabatan', diubah: 'Bagian yang diubah',
   jam: 'Jam', hari: 'Hari', dikunci: 'Dikunci', kode: 'ID', nama: 'Nama', posisi: 'Posisi', cabang: 'Cabang', jenis: 'Jenis',
+  syarat: 'Muncul bila', lanjutan: 'Pertanyaan lanjutan', paket: 'Paket', jawabanSebelum: 'Jawaban masuk sebelum koreksi', aspek: 'Aspek', dariPustaka: 'Disalin dari',
 };
 /** Kunci per tindakan yang artinya berbeda dari umum. */
 const KEY_BY_ACTION: Record<string, Record<string, string>> = {
@@ -156,7 +161,7 @@ const ROLE_VALUE: Record<string, string> = {
 };
 const VALUE_LABEL: Record<string, string> = {
   email: 'Email', whatsapp: 'WhatsApp', account: 'Akun', invitation: 'Undangan', reminder: 'Pengingat', reissue: 'Akses baru', closed: 'Ditutup',
-  running: 'Berjalan', mati: 'Mati', ya: 'Ya', dikonfirmasi: 'Dikonfirmasi',
+  running: 'Berjalan', mati: 'Mati', ya: 'Ya', dikonfirmasi: 'Dikonfirmasi', selalu: 'Selalu muncul', hapus: 'Ikut dihapus',
 };
 const HIDDEN_KEY = /hash|token|password|sandi|^ua$|^ip$|id$|^gelombangBaru$/i;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
