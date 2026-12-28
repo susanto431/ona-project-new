@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** B2 · lembar persetujuan peserta (3 butir + detail dilipat + centang terpisah) dan B2b · konfirmasi tidak ikut. */
+/** B2 · lembar persetujuan peserta (2 butir + detail dilipat + centang terpisah; tujuan survei ada di kata pengantar perusahaan, keputusan PO 28 Des 2026) dan B2b · konfirmasi tidak ikut. */
 import { computed, nextTick, ref } from 'vue';
 import { ApiError, post } from '@/lib/api';
 import RespFrame from './RespFrame.vue';
@@ -103,13 +103,6 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
     </div>
     <div class="flex flex-col gap-4">
       <div class="r-butir">
-        <i class="ri-git-merge-line" aria-hidden="true"></i>
-        <div class="r-det">
-          <h2 class="r-b1s r-p0">Untuk memetakan alur komunikasi</h2>
-          <p class="b2">Survei ini memetakan alur komunikasi dan kerja sama dalam organisasi. Hasilnya berupa peta jaringan, dan nama tidak tampil di laporan untuk manajemen.</p>
-        </div>
-      </div>
-      <div class="r-butir">
         <i class="ri-team-line" aria-hidden="true"></i>
         <div class="r-det">
           <h2 class="r-b1s r-p0">Bukan penilaian kinerja</h2>
@@ -141,10 +134,6 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
         Detail lengkap<i :class="buka ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'" aria-hidden="true"></i>
       </button>
       <div v-if="buka" id="b2-detail" class="flex flex-col gap-4" style="padding: 4px 0 16px">
-        <div class="r-det">
-          <h3 class="b2s">Untuk apa</h3>
-          <p class="b2">Pemetaan alur komunikasi dalam organisasi: siapa berbagi informasi, saran, dan dukungan dengan siapa, agar kerja antartim makin lancar.</p>
-        </div>
         <div class="r-det">
           <h3 class="b2s">Cara hasil dilaporkan</h3>
           <p class="b2">Manajemen hanya menerima angka gabungan tanpa nama. Unit berisi kurang dari 5 orang digabung dengan unit lain.</p>
