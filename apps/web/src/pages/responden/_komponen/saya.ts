@@ -15,6 +15,8 @@ export type Saya = {
   companyName: string;
   wave: { name: string; status: 'draft' | 'scheduled' | 'running' | 'closed' | 'cancelled'; startsAt: string | null; endsAt: string | null; closedAt: string | null };
   estimatedMinutes: number;
+  /** Kata pengantar dari admin perusahaan; paragraf kosong = kalimat bawaan. */
+  pengantar: { paragraf: string[]; nama: string | null; jabatan: string | null };
   itemCount: number;
   pickLimit: number;
   consent: 'none' | 'agreed' | 'declined' | 'withdrawn';

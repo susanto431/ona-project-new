@@ -78,6 +78,13 @@
       "when": 1798390061724,
       "tag": "0010_platform_admin",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798414533292,
+      "tag": "0011_kalimat_pengantar",
+      "breakpoints": true
     }
   ]
 }

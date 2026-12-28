@@ -147,6 +147,12 @@ export const waves = pgTable(
     closeNote: text('close_note'),
     cancelledAt: ts('cancelled_at'),
     lastReminderRunAt: ts('last_reminder_run_at'),
+    /** Kalimat pengantar (A4 langkah 3): kosong = teks bawaan. Teks polos, tanpa tautan. */
+    inviteIntro: text('invite_intro'),
+    reminderIntro: text('reminder_intro'),
+    surveyIntro: text('survey_intro'),
+    signerName: text('signer_name'),
+    signerTitle: text('signer_title'),
     createdAt: createdAt(),
   },
   (t) => [index('waves_company_idx').on(t.companyId)],

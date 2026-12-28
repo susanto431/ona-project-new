@@ -79,6 +79,9 @@ export const ACTION_LABEL: Record<string, string> = {
   daftar_perusahaan: 'Perusahaan didaftarkan di Capture Network',
   kirim_ulang_undangan_admin: 'Admin platform mengirim ulang undangan admin perusahaan',
   ganti_admin_perusahaan: 'Admin platform mengganti admin perusahaan',
+  tambah_admin_perusahaan: 'Admin platform menambah admin perusahaan',
+  cabut_admin_perusahaan: 'Admin platform mencabut akses admin perusahaan',
+  batalkan_undangan_admin: 'Admin platform membatalkan undangan admin perusahaan',
   cabut_admin_lama: 'Akses admin perusahaan lama dicabut (admin baru menerima undangan)',
   undang_admin_platform: 'Mengundang admin platform',
   kirim_ulang_undangan_admin_platform: 'Mengirim ulang undangan admin platform',
@@ -92,6 +95,7 @@ export const ACTION_LABEL: Record<string, string> = {
   lepas_pertanyaan_bank: 'Melepas pertanyaan bank soal dari kuesioner',
   simpan_jadwal: 'Menyimpan jadwal dan akses',
   ubah_ambang: 'Mengubah batas minimal pengisian',
+  ubah_kalimat_pengantar: 'Mengubah kalimat pengantar survei',
   keluarkan_pegawai: 'Mengeluarkan pegawai dari survei',
   undang_kembali_pegawai: 'Mengundang kembali pegawai',
   jadwalkan_pengumpulan: 'Menjadwalkan pengumpulan',
@@ -139,6 +143,7 @@ const KEY_LABEL: Record<string, string> = {
   pengingat: 'Pengingat', diundang: 'Diundang', whatsapp: 'WhatsApp', pegawai: 'Pegawai', sasaran: 'Sasaran', jumlah: 'Jumlah', catatan: 'Catatan',
   sebutan: 'Sebutan', status: 'Status', ditutupPada: 'Ditutup pada', diBawahAmbang: 'Di bawah batas minimal', alasan: 'Alasan', persen: 'Persentase',
   total: 'Batas total', beriTahu: 'Beri tahu responden', versi: 'Versi', pertanyaan: 'Pertanyaan', version: 'Versi', aktif: 'Pengingat otomatis',
+  undangan: 'Pesan undangan', halaman: 'Kata pengantar halaman survei', jabatan: 'Jabatan', diubah: 'Bagian yang diubah',
   jam: 'Jam', hari: 'Hari', dikunci: 'Dikunci', kode: 'ID', nama: 'Nama', posisi: 'Posisi', cabang: 'Cabang', jenis: 'Jenis',
 };
 /** Kunci per tindakan yang artinya berbeda dari umum. */
