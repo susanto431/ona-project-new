@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNull, ne } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
 import ExcelJS from 'exceljs';
 import { DB, type Db } from '../../common/db.module';
-import { companies, employees, sessions, units, userRoles, users, waveExclusions } from '../../db/schema';
+import { companies, employees, sessions, units, unitWorkNatures, userRoles, users, waveExclusions, type SifatKerja } from '../../db/schema';
 import type { Role, UserCtx } from '../../common/auth/context';
 import { AuditService } from '../../common/audit.service';
 import { WaveService } from '../../common/wave.service';
@@ -57,6 +57,28 @@ const HEADER: Record<string, TextField> = {
 const REQUIRED: [TextField, string][] = [['name', 'Name'], ['email', 'Email'], ['position', 'Position']];
 /** Judul kolom templat, urutan sesuai keputusan PO; tiga terakhir opsional tambahan. */
 export const TEMPLAT_KOLOM = ['No', 'Name', 'Email', 'Position', 'Division', 'Department', 'Section', 'Cabang', 'WhatsApp', 'Level', 'Tanggal masuk'];
+/**
+ * Lembar kedua templat "Divisi" (G2-2, papan MVP-A2): kolom Divisi | Sifat kerja, satu baris per divisi, daftar pilihan.
+ * Sel kosong atau isi yang tidak dikenal dibaca "Tidak tahu". Lembar tidak ada = semua "Tidak tahu" (bukan galat).
+ */
+export const LEMBAR_DIVISI = 'Divisi';
+export const PILIHAN_SIFAT: [SifatKerja, string][] = [
+  ['mandiri', 'Sebagian besar kerja mandiri di dalam divisi'],
+  ['saling', 'Saling bergantung dengan divisi lain'],
+  ['melayani', 'Melayani banyak divisi'],
+  ['tidak_tahu', 'Tidak tahu'],
+];
+export function bacaSifat(raw: string): SifatKerja {
+  const n = norm(raw);
+  if (!n) return 'tidak_tahu';
+  for (const [k, label] of PILIHAN_SIFAT) if (n === norm(k) || n === norm(label)) return k;
+  if (n.startsWith('mandiri') || n.startsWith('sebagianbesarkerjamandiri')) return 'mandiri';
+  if (n.startsWith('saling')) return 'saling';
+  if (n.startsWith('melayani')) return 'melayani';
+  return 'tidak_tahu';
+}
+export type SifatDivisiIn = { divisi: string; nilai: SifatKerja };
+
 /** Nomor WhatsApp dinormalkan ke 628…, untuk mencocokkan pegawai tanpa email saat unggah ulang. */
 export const waKey = (raw: string | null | undefined) => {
   const d = (raw ?? '').replace(/\D/g, '');
@@ -208,6 +230,67 @@ export class PegawaiService {
     });
   }
 
+  /** Lembar "Divisi" (hanya .xlsx). null = lembar tidak ada. */
+  async readSifatDivisi(file: UploadedFile | undefined): Promise<SifatDivisiIn[] | null> {
+    if (!file || !file.originalname.toLowerCase().endsWith('.xlsx')) return null;
+    const wb = new ExcelJS.Workbook();
+    try {
+      await wb.xlsx.load(file.buffer as unknown as ArrayBuffer);
+    } catch {
+      return null;
+    }
+    const ws = wb.worksheets.find((w, i) => i > 0 && norm(w.name) === norm(LEMBAR_DIVISI));
+    if (!ws) return null;
+    let kolDiv = 1;
+    let kolSifat = 2;
+    const out = new Map<string, SifatDivisiIn>();
+    let judul = true;
+    ws.eachRow({ includeEmpty: false }, (r) => {
+      const vals: string[] = [];
+      for (let c = 1; c <= Math.max(r.cellCount, 2); c++) vals.push(cellText(r.getCell(c).value).trim());
+      if (judul) {
+        judul = false;
+        const iDiv = vals.findIndex((v) => ['divisi', 'division'].includes(norm(v)));
+        const iSifat = vals.findIndex((v) => ['sifatkerja', 'worknature'].includes(norm(v)));
+        if (iDiv >= 0) kolDiv = iDiv + 1;
+        if (iSifat >= 0) kolSifat = iSifat + 1;
+        if (iDiv >= 0 || iSifat >= 0) return;
+      }
+      const divisi = (vals[kolDiv - 1] ?? '').trim();
+      if (!divisi || out.has(lc(divisi)) || out.size >= 200) return;
+      out.set(lc(divisi), { divisi: divisi.slice(0, 120), nilai: bacaSifat(vals[kolSifat - 1] ?? '') });
+    });
+    return [...out.values()];
+  }
+
+  /** Templat .xlsx: lembar "Pegawai" (judul kolom + contoh) dan lembar "Divisi" (Divisi | Sifat kerja, daftar pilihan). */
+  async templat(): Promise<Buffer> {
+    const wb = new ExcelJS.Workbook();
+    const peg = wb.addWorksheet('Pegawai');
+    peg.addRow(TEMPLAT_KOLOM);
+    peg.addRow([1, 'Nama Lengkap', 'nama@perusahaan.co.id', 'Staf', 'Divisi', 'Departemen', 'Section', 'Jakarta', '0812-3456-7890', 'Staf', '2024-01-15']);
+    peg.getRow(1).font = { bold: true };
+    peg.columns.forEach((c) => (c.width = 20));
+    const div = wb.addWorksheet(LEMBAR_DIVISI);
+    div.addRow(['Divisi', 'Sifat kerja']);
+    div.addRow(['Divisi', '']);
+    div.getRow(1).font = { bold: true };
+    div.getColumn(1).width = 28;
+    div.getColumn(2).width = 48;
+    const daftar = `"${PILIHAN_SIFAT.map(([, l]) => l).join(',')}"`;
+    for (let r = 2; r <= 201; r++) {
+      div.getCell(r, 2).dataValidation = {
+        type: 'list',
+        allowBlank: true,
+        formulae: [daftar],
+        showErrorMessage: true,
+        errorTitle: 'Sifat kerja',
+        error: 'Pilih dari daftar. Kosongkan bila tidak tahu.',
+      };
+    }
+    return Buffer.from(await wb.xlsx.writeBuffer());
+  }
+
   private unreadable() {
     return badRequest('file_unreadable', 'Berkas gagal dibaca. Pastikan formatnya .xlsx atau .csv, atau pakai templat.', { fields: { file: 'Berkas gagal dibaca.' } });
   }
@@ -281,7 +364,8 @@ export class PegawaiService {
 
   async preview(ctx: UserCtx, file: UploadedFile | undefined) {
     const rows = this.validate(await this.readFile(file), await this.existingDivisions(ctx.companyId!));
-    return this.summarize(rows, file?.originalname ?? '');
+    // G2-2: isian sifat kerja per divisi dari lembar "Divisi" (null = lembar tidak ada; semua "Tidak tahu").
+    return { ...this.summarize(rows, file?.originalname ?? ''), sifatKerja: await this.readSifatDivisi(file) };
   }
 
   summarize(rows: RowOut[], fileName = '') {
@@ -305,7 +389,7 @@ export class PegawaiService {
    * Simpan hasil pratinjau (sudah diperbaiki). Pegawai dicocokkan lewat email, atau nomor WhatsApp bila tanpa email;
    * yang cocok tetap memakai ID lamanya, yang baru diberi ID otomatis. Yang tidak ada di berkas dinonaktifkan.
    */
-  async apply(ctx: UserCtx, input: RowIn[], allowNew: string[]) {
+  async apply(ctx: UserCtx, input: RowIn[], allowNew: string[], sifatKerja?: SifatDivisiIn[]) {
     const companyId = ctx.companyId!;
     const wave = await this.waveGuard(companyId);
     if (!input.length) throw badRequest('rows_empty', 'Belum ada baris untuk disimpan.');
@@ -385,7 +469,39 @@ export class PegawaiService {
     const divisions = [...new Set(rows.map((r) => r.division).filter(Boolean))];
     await this.audit.log(ctx, 'terapkan_data_pegawai', { type: 'employees', new: { pegawai: rows.length, divisi: divisions.length } });
     const autoHeads = await this.autoHeads(ctx);
-    return { saved: rows.length, divisions: divisions.length, autoHeads };
+    const sifat = sifatKerja ? await this.simpanSifatDivisi(ctx, wave.id, sifatKerja) : 0;
+    return { saved: rows.length, divisions: divisions.length, autoHeads, sifatKerja: sifat };
+  }
+
+  /**
+   * G2-2: isian admin sifat kerja per divisi saat unggah (lembar "Divisi", bisa diubah di layar sebelum Simpan).
+   * Divisi yang tidak disebut = "Tidak tahu". Divisi yang sudah dijawab kepala divisinya tidak diubah.
+   */
+  private async simpanSifatDivisi(ctx: UserCtx, waveId: string, isian: SifatDivisiIn[]) {
+    const companyId = ctx.companyId!;
+    const divs = await this.db.select().from(units).where(and(eq(units.companyId, companyId), eq(units.kind, 'division')));
+    const aktif = await this.db
+      .select({ divisionId: employees.divisionId })
+      .from(employees)
+      .where(and(eq(employees.companyId, companyId), eq(employees.isActive, true)));
+    const dipakai = new Set(aktif.map((a) => a.divisionId));
+    const nilai = new Map(isian.map((x) => [lc(x.divisi), x.nilai]));
+    const now = new Date();
+    const ringkas: Record<string, SifatKerja> = {};
+    for (const d of divs.filter((x) => dipakai.has(x.id))) {
+      const v = nilai.get(lc(d.name)) ?? 'tidak_tahu';
+      await this.db.insert(unitWorkNatures).values({ companyId, waveId, unitId: d.id }).onConflictDoNothing();
+      const upd = await this.db
+        .update(unitWorkNatures)
+        .set({ adminValue: v, adminSetBy: ctx.userId, adminSetAt: now, updatedAt: now })
+        .where(and(eq(unitWorkNatures.companyId, companyId), eq(unitWorkNatures.waveId, waveId), eq(unitWorkNatures.unitId, d.id), isNull(unitWorkNatures.headValue)))
+        .returning({ unitId: unitWorkNatures.unitId });
+      if (upd.length) ringkas[d.name] = v;
+    }
+    if (Object.keys(ringkas).length) {
+      await this.audit.log(ctx, 'isi_sifat_kerja_admin', { type: 'unit_work_nature', new: { sumber: 'unggah', divisi: ringkas } });
+    }
+    return Object.keys(ringkas).length;
   }
 
   /** Divisi tanpa pimpinan: bila tepat satu anggota berposisi/level "Kepala divisi" (atau sebutan perusahaan), tetapkan otomatis. */
