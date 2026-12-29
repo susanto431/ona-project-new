@@ -9,6 +9,7 @@
 import type { KategoriWarna, KelompokAgregat, Peran } from '../../analisis';
 import type { PembacaDivisi, PembacaPerusahaan, SalinanTerbit, TemuanTerbit } from '../analisis/salinan-terbit';
 import { desimal, gabung, persen1, persenBulat, porsi, satuDesimal, tgl, tglLengkap, tglPendek, waktuLengkap } from './format';
+import { KATALOG } from '../parameter/katalog';
 
 export type Blok =
   | { t: 'sampul'; kicker: string; judul: string; sub: string; baris: [string, string][] }
@@ -152,6 +153,35 @@ function sampul(b: BahanLaporan, kicker: string, judul: string, sub: string, res
   };
 }
 
+/** Bagian kedua nama untuk baris katalog yang mengatur lebih dari satu kunci mesin (uji 1). */
+const SUB_KUNCI: Record<string, string> = { uji1TotalMinimal: 'batas total', uji1DivisiMinimal: 'batas per divisi' };
+
+/**
+ * US-29 AC4: parameter yang diubah ditulis dengan nama dan nilai yang terbaca di lampiran (nama baris E11 dan label pilihannya),
+ * bukan kunci mesin atau JSON. Menerima kunci mesin (`kelompokMinimal`) maupun kunci baris E11 (`kmin`).
+ */
+export function labelParameter(kunci: string, nilai: unknown, jaringan: { kunci: string; label: string }[]): { nama: string; nilai: string } {
+  const butir = KATALOG.find((b) => b.kunci === kunci || (b.mesin as string[]).includes(kunci));
+  const mesin = butir && (butir.mesin as string[]).includes(kunci) ? kunci : (butir?.mesin[0] as string | undefined);
+  const nama = butir ? `${butir.nama}${butir.no ? ` (uji ${butir.no})` : ''}${butir.mesin.length > 1 && mesin && SUB_KUNCI[mesin] ? `, ${SUB_KUNCI[mesin]}` : ''}` : 'Parameter lain';
+  if (butir?.jaringan) {
+    const pilih = Array.isArray(nilai) ? (nilai as string[]) : [];
+    const daftar = jaringan.filter((j) => !j.kunci.startsWith('__'));
+    const label = pilih.length ? daftar.filter((j) => pilih.includes(j.kunci)).map((j) => j.label) : [];
+    return { nama, nilai: pilih.length ? (label.length ? label.join(' + ') : `${pilih.length} jaringan`) : 'Semua jaringan' };
+  }
+  const opsi = butir && mesin ? butir.opsi.find((o) => JSON.stringify((o.nilai as Record<string, unknown>)[mesin]) === JSON.stringify(nilai)) : undefined;
+  if (opsi) {
+    // Satu pilihan E11 mengatur dua kunci (uji 1): tampilkan hanya bagian kunci ini bila labelnya bertitik tengah.
+    const bagian = opsi.l.split(' · ');
+    const i = butir!.mesin.indexOf(mesin as never);
+    return { nama, nilai: butir!.mesin.length > 1 && bagian.length === butir!.mesin.length ? bagian[i] : opsi.l };
+  }
+  if (typeof nilai === 'number') return { nama, nilai: nilai.toLocaleString('id-ID') };
+  if (typeof nilai === 'string' || typeof nilai === 'boolean') return { nama, nilai: String(nilai) };
+  return { nama, nilai: 'Diubah dari rekomendasi' };
+}
+
 function lampiranMetode(b: BahanLaporan, divisi: { nama: string; selesai: number; diundang: number } | null): Bagian {
   const s = b.salinan;
   const p = s.parameter;
@@ -189,7 +219,10 @@ function lampiranMetode(b: BahanLaporan, divisi: { nama: string; selesai: number
           t: 'tabel',
           kolom: ['Parameter', 'Nilai dipakai', 'Alasan'],
           lebar: [0.3, 0.25, 0.45],
-          baris: s.parameterDiubah.map((x) => [x.kunci, typeof x.nilai === 'object' ? JSON.stringify(x.nilai) : String(x.nilai), x.alasan ?? '—']),
+          baris: s.parameterDiubah.map((x) => {
+            const l = labelParameter(x.kunci, x.nilai, s.pembaca.management.tampilan.jaringan);
+            return [l.nama, l.nilai, x.alasan ?? '—'];
+          }),
         }
       : { t: 'p', teks: 'Tidak ada. Semua parameter memakai nilai rekomendasi library metode Capture Network versi 1.0.' },
     { t: 'h', teks: 'Keterbatasan' },

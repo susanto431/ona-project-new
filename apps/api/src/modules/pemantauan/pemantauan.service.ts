@@ -1,4 +1,5 @@
 import { SusulanService } from './susulan.service';
+import { AnalisisOtomatisService, KALIMAT_ANALISIS_OTOMATIS } from '../analisis/analisis-otomatis.service';
 import { Inject, Injectable } from '@nestjs/common';
 import { langkahDasar } from '../../common/jenis';
 import * as bcrypt from 'bcryptjs';
@@ -57,6 +58,7 @@ export class PemantauanService {
     private readonly auth: AuthService,
     private readonly akses: PerubahanAksesService,
     private readonly susulan: SusulanService,
+    private readonly otomatis: AnalisisOtomatisService,
   ) {}
 
   // ---------------------------------------------------------------- bantuan umum
@@ -952,6 +954,8 @@ export class PemantauanService {
       old: { status: 'running', tutup: w.endsAt?.toISOString() ?? null },
       new: { status: 'closed', ditutupPada: now.toISOString(), diBawahAmbang: diBawah, alasan, persen: rk.angka.persen },
     });
+    // US-67: uji kualitas dan metrik masuk antrean; cron berikutnya menghitung dan memberi tahu tim analis.
+    await this.otomatis.antre(companyId, w.id).catch(() => null);
     const company = await this.waves.company(companyId);
     const analis = await this.analysts(companyId);
     for (const a of analis) {
@@ -964,6 +968,8 @@ export class PemantauanService {
           `${ctx.userName} menutup pengumpulan survei jaringan kerja ${company.name} pada ${fmtTutup(now)}.`,
           `${rk.angka.selesai} dari ${rk.angka.diundang} orang selesai (${String(rk.angka.persen).replace('.', ',')}%).`,
           diBawah ? `Ditutup di bawah ambang. Alasan admin: "${alasan}"` : 'Ambang tercapai.',
+          KALIMAT_ANALISIS_OTOMATIS,
+          `${config.appUrl}/analisis`,
           'Pesan ini dikirim otomatis oleh Capture Network.',
         ].join('\n\n'),
       });

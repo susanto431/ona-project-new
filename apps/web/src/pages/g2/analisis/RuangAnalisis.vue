@@ -135,7 +135,7 @@ function catatan(c: Catatan): string {
     case 'terbit':
       return `Versi ${c.versi} terbit ${waktuLengkap(c.pada)}.`;
     case 'kurang':
-      return `Masih kurang: ${gabung(c.daftar)}. Terbitkan membuat Versi 1.0.`;
+      return c.daftar.length ? `Masih kurang: ${gabung(c.daftar)}. Terbitkan membuat Versi 1.0.` : 'Langkah 1–4 selesai. Terbitkan membuat Versi 1.0.';
   }
 }
 

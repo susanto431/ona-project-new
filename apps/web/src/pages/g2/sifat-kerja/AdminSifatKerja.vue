@@ -122,7 +122,13 @@ const kartuTidakTahu = computed(() => {
   const t = div.value.filter((x) => x.admin.nilai === 'tidak_tahu');
   if (!t.length) return 'Semua divisi Anda isi dengan salah satu pilihan.';
   if (t.length > 2) return `${gabung(t.map((x) => x.nama))} · kepala divisinya memilih sendiri saat konfirmasi.`;
-  return t.map((x) => `${x.nama} · ${x.kepalaDivisi ? `${x.kepalaDivisi.nama ?? 'kepala divisi'} sudah memilih sendiri` : `${kepalaNama(x)} memilih sendiri${diSurvei(x) ? ' di langkah akhir survei' : ''}`}`).join('; ') + '.';
+  // Hanya yang sudah terjadi ditulis sebagai fakta: kepala divisi yang belum/tidak menjawab tidak disebut "memilih sendiri".
+  const satu = (x: Divisi) => {
+    if (x.kepalaDivisi) return `${x.kepalaDivisi.nama ?? 'kepala divisi'} sudah memilih sendiri`;
+    if (ditutup.value) return x.analis ? `${kepalaNama(x)} tidak menjawab, jadi tim analis yang mengisi` : `${kepalaNama(x)} tidak menjawab sampai pengumpulan ditutup`;
+    return `menunggu ${kepalaNama(x)} memilih sendiri ${diSurvei(x) ? 'di langkah akhir survei' : 'lewat halaman Sifat kerja divisi'}`;
+  };
+  return t.map((x) => `${x.nama} · ${satu(x)}`).join('; ') + '.';
 });
 const caraDijawab = computed<[string, string][]>(() => [
   ['Apa yang diukur', 'Divisi yang sifat kerjanya sudah disetujui, dikoreksi, atau diisi sendiri oleh kepala divisinya.'],

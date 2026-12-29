@@ -4,11 +4,14 @@ import { DB, type Db } from '../../common/db.module';
 import {
   accessApprovals, accessRequests, analysisRuns, auditLogs, employees, identityAccessEvents, identityAccessSessions, respondents, resultVersions, userRoles, users,
 } from '../../db/schema';
-import { MFA_ROLES, ROLE_LABEL, type Role, type UserCtx } from '../../common/auth/context';
+import { MFA_ROLES, ROLE_LABEL as ROLE_LABEL_UMUM, type Role, type UserCtx } from '../../common/auth/context';
 import { WaveService } from '../../common/wave.service';
 import { AuditService } from '../../common/audit.service';
 import { PERAN_AKSES } from '../../common/perubahan-akses.service';
 import { WIB_OFFSET_MS, wibDate, wibAt } from '../../common/time';
+
+/** Sebutan peran di E12 mengikuti istilah G2: "Kepala divisi", bukan "Kepala unit". */
+const ROLE_LABEL: Record<Role, string> = { ...ROLE_LABEL_UMUM, unit_head: 'Kepala divisi' };
 
 export const KATEGORI = ['buka', 'unduh', 'ekspor', 'perubahan_akses', 'sistem'] as const;
 export type Kategori = (typeof KATEGORI)[number];

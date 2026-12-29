@@ -7,7 +7,7 @@
  * Membaca layar hasil tidak dicatat (kanon §12.13); unduhan PDF dicatat di report_downloads, riwayat akses, dan riwayat perubahan.
  */
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { DB, type Db } from '../../common/db.module';
 import { AuditService } from '../../common/audit.service';
 import { RiwayatAksesService } from '../../common/riwayat-akses.service';
@@ -29,6 +29,7 @@ import {
 } from '../../db/schema';
 import { kategoriTingkatRespons, labelKategori } from '../../analisis';
 import { versiBerlaku } from '../analisis/terbit.service';
+import { keadaanAnalisis } from '../analisis/analisis-otomatis.service';
 import type { PembacaDivisi, PembacaPerusahaan, SalinanTerbit, TemuanTerbit } from '../analisis/salinan-terbit';
 import type { UjiTersimpan } from '../analisis/analisis.service';
 import { triangulasiUntukLaporan } from '../analisis/triangulasi/laporan';
@@ -172,18 +173,15 @@ export class HasilService {
     return { persen, selesai, diundang, kategori, labelKategori: labelKategori(kategori), batas: 80 };
   }
 
-  /** Tahap survei untuk state "Belum terbit" (tanpa angka analisis). */
+  /**
+   * Tahap survei untuk state "Belum terbit" (tanpa angka analisis), menurut keadaan analisis yang sebenarnya:
+   * uji selesai · sedang dianalisis (run berjalan) · menunggu analisis tim (antre otomatis, belum dijalankan, atau gagal).
+   */
   private async tahap(companyId: string, w: Wave) {
     const ditutup = w.status === 'closed';
-    const [run] = ditutup
-      ? await this.db
-          .select({ selesai: analysisRuns.finishedAt })
-          .from(analysisRuns)
-          .where(and(eq(analysisRuns.companyId, companyId), eq(analysisRuns.waveId, w.id), eq(analysisRuns.status, 'selesai')))
-          .orderBy(asc(analysisRuns.finishedAt))
-          .limit(1)
-      : [];
-    const ujiSelesai = !!run?.selesai;
+    const a = ditutup ? await keadaanAnalisis(this.db, companyId, w.id) : null;
+    const ujiSelesai = a?.keadaan === 'selesai' && !!a.selesaiPada;
+    const berjalan = a?.keadaan === 'berjalan';
     return [
       ditutup
         ? { kunci: 'tutup', judul: 'Pengumpulan ditutup', keterangan: waktuLengkap(w.closedAt ?? w.endsAt), status: 'selesai' }
@@ -191,8 +189,8 @@ export class HasilService {
       {
         kunci: 'uji',
         judul: 'Uji kualitas data otomatis',
-        keterangan: ujiSelesai ? `Selesai ${tgl(run!.selesai)} pukul ${jam(run!.selesai)} WIB` : ditutup ? 'Sedang berjalan' : 'Menunggu pengumpulan ditutup',
-        status: ujiSelesai ? 'selesai' : ditutup ? 'berjalan' : 'terkunci',
+        keterangan: ujiSelesai ? `Selesai ${tgl(a!.selesaiPada!)} pukul ${jam(a!.selesaiPada!)} WIB` : berjalan ? 'Sedang dianalisis' : ditutup ? 'Menunggu analisis tim' : 'Menunggu pengumpulan ditutup',
+        status: ujiSelesai ? 'selesai' : berjalan ? 'berjalan' : 'terkunci',
       },
       { kunci: 'periksa', judul: 'Pemeriksaan tim analis', keterangan: ujiSelesai ? 'Sedang berjalan' : 'Menunggu uji kualitas selesai', status: ujiSelesai ? 'berjalan' : 'terkunci' },
       { kunci: 'terbit', judul: 'Hasil terbit untuk manajemen, kepala divisi, dan HR manager', keterangan: 'Menunggu pemeriksaan selesai', status: 'terkunci' },

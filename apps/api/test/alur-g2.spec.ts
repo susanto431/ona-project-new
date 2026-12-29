@@ -67,6 +67,10 @@ describe('Alur G2 lintas peran (QA persona)', () => {
     expect(p.keadaan).toBe('belum_terbit');
     expect(JSON.stringify(p)).toContain(KALIMAT_BAKU);
     await rina.get('/api/hasil').expect(403);
+    // Temuan 2: belum ada yang berjalan, jadi tahap uji tidak boleh "Sedang berjalan".
+    const uji = ((await irawan.get('/api/hasil').expect(200)).body.belum.tahap as { kunci: string; keterangan: string }[]).find((x) => x.kunci === 'uji');
+    expect(uji?.keterangan).toBe('Menunggu analisis tim');
+    expect((await rina.get('/api/admin/beranda').expect(200)).body.hasil).toBeNull();
   });
 
   it('tim analis: jalankan → tinjau uji → isi sifat kerja Keuangan → validasi → terbitkan Versi 1.0', async () => {
@@ -93,6 +97,10 @@ describe('Alur G2 lintas peran (QA persona)', () => {
     expect(k.divisi.nama).toBe('Produksi');
     for (const isi of [m, h, k]) for (const n of NAMA_TOKOH) expect(JSON.stringify(isi)).not.toContain(n);
     for (const u of ['/api/hasil', '/api/hasil/laporan', '/api/program', '/api/unit/hasil']) await rina.get(u).expect(403);
+    // Temuan 5: beranda admin tahu hasil sudah terbit (tanpa isi).
+    const b = (await rina.get('/api/admin/beranda').expect(200)).body;
+    expect(b.hasil).toMatchObject({ versi: '1.0', gelombangIni: true });
+    expect(JSON.stringify(b)).not.toMatch(/temuan|silo/i);
   });
 
   it('manajemen menetapkan program dari bank saran; kepala divisi Produksi melihat tawaran dan ikut', async () => {
@@ -136,6 +144,13 @@ describe('Alur G2 lintas peran (QA persona)', () => {
     expect(r.body.status).toBe('terjadwal');
     const baru = await t.db.select().from(waves).where(eq(waves.previousWaveId, t.ids.waveId));
     expect(baru).toHaveLength(1);
+    // Temuan 5: beranda admin membaca gelombang ukur ulang (draf) dengan tanggal tersimpan dan hasil gelombang sebelumnya.
+    const b = (await rina.get('/api/admin/beranda').expect(200)).body;
+    expect(b.wave).toMatchObject({ status: 'draft', ukurUlang: true });
+    expect(b.wave.schedule?.startDate).toBe(buka);
+    expect(b.hasil).toMatchObject({ versi: '1.0', gelombangIni: false });
+    // Beranda tim analis tetap Ruang analisis selama gelombang ukur ulang masih draf.
+    expect((await fajar.get('/api/auth/me').expect(200)).body.home).toBe('/analisis');
 
     const m = (await irawan.get('/api/hasil').expect(200)).body;
     expect(m).toMatchObject({ keadaan: 'terbit', versi: { versi: '1.0' } });

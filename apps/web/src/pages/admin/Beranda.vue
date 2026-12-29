@@ -12,7 +12,9 @@ type Sched = { startDate: string; startTime: string; endDate: string; endTime: s
 type Beranda = {
   company: { name: string; unitHeadTitle: string };
   today: string;
-  wave: { id: string; name: string; status: 'draft' | 'scheduled' | 'running' | 'closed'; thresholdTotal: number; thresholdUnit: number; thresholdDefault: boolean; schedule: Sched | null };
+  /** Versi hasil yang sudah terbit (tanpa isi). gelombangIni = false: hasil gelombang sebelumnya, gelombang ini ukur ulang. */
+  hasil: { versi: string; terbitPada: string | null; gelombangIni: boolean } | null;
+  wave: { id: string; name: string; status: 'draft' | 'scheduled' | 'running' | 'closed'; ukurUlang: boolean; thresholdTotal: number; thresholdUnit: number; thresholdDefault: boolean; schedule: Sched | null };
   questionnaire: { locked: boolean; lockedAt: string | null; version: string; questions: number; networks: number; minutes: number } | null;
   checks: { key: string; title: string; done: boolean; detail: string }[];
   summary: { employees: number; invited: number; excluded: number; channels: { email: number; whatsapp: number; account: number } };
@@ -40,6 +42,7 @@ const view = computed(() => {
   type Step = { n: number; title: string; status: string; state: 'done' | 'now' | 'next'; to?: string; link?: string };
   const prepNow = !dataOk ? 1 : !locked ? 2 : 3;
   const st3: Step['state'] = scheduled ? 'done' : prepNow === 3 ? 'now' : 'next';
+  const hasilIni = d.hasil?.gelombangIni ? d.hasil : null;
   const steps: Step[] = [
     {
       n: 1, title: 'Data pegawai', state: dataOk ? 'done' : 'now', to: '/admin/pegawai', link: dataOk ? 'Lihat' : 'Buka',
@@ -47,11 +50,19 @@ const view = computed(() => {
     },
     {
       n: 2, title: 'Kuesioner', state: locked ? 'done' : prepNow === 2 ? 'now' : 'next', to: '/admin/kuesioner', link: 'Lihat',
-      status: locked && d.questionnaire?.lockedAt ? `Dikunci ${fmtDateShort(d.questionnaire.lockedAt)} · v${d.questionnaire.version}` : 'Menunggu tim analis',
+      status: locked && d.questionnaire?.lockedAt
+        ? `Dikunci ${fmtDateShort(d.questionnaire.lockedAt)} · v${d.questionnaire.version}`
+        : d.wave.ukurUlang ? 'Salinan gelombang sebelumnya · menunggu dikunci tim analis' : 'Menunggu tim analis',
     },
     {
-      n: 3, title: 'Jadwal & akses', state: st3, to: scheduled ? '/admin/tinjau' : undefined, link: scheduled ? 'Lihat akses' : undefined,
-      status: scheduled && s ? `Terjadwal ${fmtYmd(s.startDate, false)} – ${fmtYmd(s.endDate, false)}` : st3 === 'now' ? (saved ? 'Tersimpan · tinggal dijadwalkan' : 'Anda di sini') : 'Belum diatur',
+      n: 3, title: 'Jadwal & akses', state: st3,
+      to: scheduled ? '/admin/tinjau' : saved ? '/admin/jadwal' : undefined, link: scheduled ? 'Lihat akses' : saved ? 'Lihat' : undefined,
+      // Tanggal ukur ulang disimpan dari E15 sebelum kuesioner dikunci: tampilkan apa adanya, jangan "Belum diatur".
+      status: scheduled && s
+        ? `Terjadwal ${fmtYmd(s.startDate, false)} – ${fmtYmd(s.endDate, false)}`
+        : saved && s
+          ? st3 === 'now' ? 'Tersimpan · tinggal dijadwalkan' : `Tanggal tersimpan ${fmtYmd(s.startDate, false)} – ${fmtYmd(s.endDate, false)} · undangan belum dijadwalkan`
+          : st3 === 'now' ? 'Anda di sini' : 'Belum diatur',
     },
     {
       n: 4, title: 'Pengumpulan', state: st === 'running' ? 'now' : st === 'closed' ? 'done' : 'next', to: st === 'running' || st === 'closed' ? '/admin/pemantauan' : undefined, link: st === 'running' ? 'Pantau' : st === 'closed' ? 'Lihat' : undefined,
@@ -64,7 +75,11 @@ const view = computed(() => {
               ? `Dibuka ${fmtYmd(s.startDate, false)}, ${hm(s.startTime)}`
               : 'Belum dijadwalkan',
     },
-    { n: 5, title: 'Analisis & laporan', state: 'next', status: s ? `Oleh tim analis sesudah ${fmtYmd(s.endDate, false).replace(/ \d{4}$/, '')}` : 'Oleh tim analis sesudah pengumpulan' },
+    hasilIni
+      ? { n: 5, title: 'Analisis & laporan', state: 'done', status: `Hasil terbit · Versi ${hasilIni.versi} · Anda tidak melihat isinya` }
+      : st === 'closed'
+        ? { n: 5, title: 'Analisis & laporan', state: 'now', status: 'Tim analis menyiapkan hasil' }
+        : { n: 5, title: 'Analisis & laporan', state: 'next', status: s ? `Oleh tim analis sesudah ${fmtYmd(s.endDate, false).replace(/ \d{4}$/, '')}` : 'Oleh tim analis sesudah pengumpulan' },
   ];
 
   let eyebrow = `${todayLabel.value} · Persiapan langkah ${prepNow} dari 5`;
@@ -81,8 +96,16 @@ const view = computed(() => {
   } else if (st === 'closed') {
     eyebrow = `${todayLabel.value} · Pengumpulan ditutup`;
     title = `Survei jaringan kerja ${year} · Pengumpulan ditutup`;
-    status = d.progress ? `${fmtNum(d.progress.complete)} dari ${fmtNum(d.progress.invited)} orang selesai. Tim analis menyiapkan hasil.` : 'Pengumpulan sudah ditutup.';
-    cta = { label: 'Lihat pemantauan', to: '/admin/pemantauan' };
+    const isi = d.progress ? `${fmtNum(d.progress.complete)} dari ${fmtNum(d.progress.invited)} orang selesai.` : 'Pengumpulan sudah ditutup.';
+    if (hasilIni) {
+      eyebrow = `${todayLabel.value} · Hasil terbit`;
+      title = `Survei jaringan kerja ${year} · Hasil terbit`;
+      status = `${isi} Hasil Versi ${hasilIni.versi} terbit${hasilIni.terbitPada ? ` ${fmtDateShort(hasilIni.terbitPada)}` : ''} untuk manajemen, kepala divisi, dan HR manager. Anda tidak melihat isinya. Langkah berikutnya: jadwalkan ukur ulang.`;
+      cta = { label: 'Jadwalkan ukur ulang', to: '/admin/ukur-ulang' };
+    } else {
+      status = `${isi} Tim analis menyiapkan hasil.`;
+      cta = { label: 'Lihat pemantauan', to: '/admin/pemantauan' };
+    }
   } else if (st === 'scheduled') {
     eyebrow = `${todayLabel.value} · Terjadwal`;
     title = `Survei jaringan kerja ${year} · Terjadwal`;
@@ -94,6 +117,10 @@ const view = computed(() => {
   } else if (!dataOk) {
     status = `Data pegawai sudah ada, tetapi ${d.checks.find((c) => c.key === 'heads')!.detail}.`;
     cta = { label: 'Lanjutkan ke Data pegawai', to: '/admin/pegawai' };
+  } else if (!locked && d.wave.ukurUlang) {
+    eyebrow = `${todayLabel.value} · Ukur ulang disiapkan`;
+    status = `${saved && s ? `Tanggal ukur ulang tersimpan: dibuka ${fmtYmd(s.startDate)}, ${hm(s.startTime)} WIB. ` : ''}Kuesioner salinan menunggu dikunci tim analis. Undangan belum dijadwalkan: periksa cara masuk dan undangan di Jadwal & akses, lalu jadwalkan setelah kuesioner dikunci.`;
+    cta = { label: 'Lanjutkan ke Jadwal & akses', to: '/admin/jadwal' };
   } else if (!locked) {
     status = 'Data pegawai sudah siap. Kuesioner sedang disiapkan tim analis; Anda bisa mengatur jadwal sambil menunggu.';
     cta = { label: 'Lanjutkan ke Jadwal & akses', to: '/admin/jadwal' };
@@ -112,6 +139,13 @@ const view = computed(() => {
 const tidakIkut = computed(() => (data.value?.progress ? Math.max(0, data.value.summary.invited - data.value.progress.invited) : 0));
 const tingkat = computed(() => (data.value?.progress ? tingkatDari(data.value.progress.percent, data.value.wave.thresholdTotal) : null));
 const infoOpen = ref(false);
+
+/** Catatan bawah: status rilis hasil (admin tidak pernah melihat isinya). */
+const catatanRilis = computed(() => {
+  const h = data.value?.hasil;
+  if (!h) return CATATAN_RILIS;
+  return `Hasil Versi ${h.versi}${h.gelombangIni ? '' : ' gelombang sebelumnya'} sudah terbit${h.terbitPada ? ` ${fmtDateShort(h.terbitPada)}` : ''} untuk manajemen, kepala divisi, dan HR manager. Admin perusahaan tidak melihat isinya.`;
+});
 
 const dotStyle = (s: 'done' | 'now' | 'next') =>
   s === 'done'
@@ -230,7 +264,7 @@ const dotStyle = (s: 'done' | 'now' | 'next') =>
 
         <div class="section flex items-center gap-3" style="background: var(--bg-light)">
           <i class="ri-pie-chart-2-line" style="font-size: 20px; color: var(--text-black-secondary)" aria-hidden="true"></i>
-          <span class="b2">{{ CATATAN_RILIS }}</span>
+          <span class="b2">{{ catatanRilis }}</span>
         </div>
       </template>
     </LoadState>
