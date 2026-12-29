@@ -15,7 +15,7 @@
 export type StatusRespons = 'not_started' | 'partial' | 'complete' | 'declined';
 
 /** Sifat kerja divisi (MVP-E3). `tidak_tahu` hanya mungkin dari isian admin. */
-export type SifatKerja = 'mandiri' | 'saling_bergantung' | 'melayani' | 'tidak_tahu';
+export type SifatKerja = 'mandiri' | 'saling' | 'melayani' | 'tidak_tahu';
 
 /** Asal isian sifat kerja. Label silo hanya dipakai bila sifat kerja sudah tervalidasi (bukan isian admin saja). */
 export type StatusSifatKerja = 'isian_admin' | 'dikonfirmasi' | 'dikoreksi_kepala' | 'diisi_analis' | 'direvisi_analis';
