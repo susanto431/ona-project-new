@@ -6,7 +6,8 @@ import { DataMentahService } from './data-mentah.service';
 import { PemantauanService } from './pemantauan.service';
 import { JadwalService } from './jadwal.service';
 import { SusulanService } from './susulan.service';
+import { UkurUlangModule } from '../ukur-ulang/ukur-ulang.module';
 
 /** Pembangun C: pemantauan, pengingat, detail responden, perpanjang/tutup, kepala unit, cron (C1–C5) */
-@Module({ imports: [AuthModule, PersiapanModule], controllers: [PemantauanController, UnitController, CronController, DataMentahController], providers: [PemantauanService, JadwalService, DataMentahService, SusulanService] })
+@Module({ imports: [AuthModule, PersiapanModule, UkurUlangModule], controllers: [PemantauanController, UnitController, CronController, DataMentahController], providers: [PemantauanService, JadwalService, DataMentahService, SusulanService] })
 export class PemantauanModule {}
