@@ -1,3 +1,4 @@
+import { LaporanBukanSayaService } from '../../common/laporan-bukan-saya.service';
 import { PerubahanAksesService } from '../../common/perubahan-akses.service';
 import { Inject, Injectable } from '@nestjs/common';
 import { and, desc, eq, inArray, isNull, ne, or, gt } from 'drizzle-orm';
@@ -106,6 +107,7 @@ export class RespondenService {
     private readonly mail: MailService,
     private readonly rl: RateLimitService,
     private readonly akses: PerubahanAksesService,
+    private readonly laporan: LaporanBukanSayaService,
   ) {}
 
   // ---------------------------------------------------------------- bantu
@@ -291,7 +293,8 @@ export class RespondenService {
     }
     const expiresAt = new Date((w.endsAt ?? new Date(Date.now() + 30 * DAY)).getTime() + SESSION_AFTER_CLOSE_MS);
     await this.sessions.createRespondentSession(res, req, { respondentId: r.id, companyId: r.companyId, accessTokenId: t.id, expiresAt });
-    await this.db.update(respondents).set({ lastOpenedAt: new Date() }).where(eq(respondents.id, r.id));
+    // "Dibuka" di Pemantauan baru dicatat saat orangnya menekan Mulai (/r/mulai), bukan saat halaman dimuat:
+    // pemindai keamanan email ikut memuat setiap tautan (MVP-B1d). Muatan tetap tercatat di log keamanan di bawah.
     await this.audit.log({ companyId: r.companyId, ip: req.ip ?? null }, 'buka_tautan', {
       type: 'respondent',
       id: r.id,
@@ -312,17 +315,25 @@ export class RespondenService {
     if (!t) return;
     // Permintaan tautan baru hanya untuk tautan yang sudah tidak aktif; "bukan milik saya" boleh untuk tautan apa pun.
     if (reason === 'baru' && t.isActive) return;
+    if (reason === 'bukan_saya') return this.laporan.lapor(t.companyId, t.respondentId, ip);
     await this.notifyAdmins(t.companyId, t.respondentId, reason, ip);
   }
 
+  /** "Saya bukan …" sesudah konfirmasi (MVP-B1d): laporan dicatat, email ke admin ditunda 30 menit. */
   async notMe(ctx: RespondentCtx, res: Response) {
-    await this.notifyAdmins(ctx.companyId, ctx.respondentId, 'bukan_saya', ctx.ip);
+    await this.laporan.lapor(ctx.companyId, ctx.respondentId, ctx.ip);
     await this.sessions.revoke(ctx.sessionId);
     this.sessions.clearRespondentCookie(res);
     return { ok: true };
   }
 
-  private async notifyAdmins(companyId: string, respondentId: string, reason: 'baru' | 'bukan_saya', ip: string | null) {
+  /** Orangnya menekan Mulai / Lanjutkan: inilah "tautan dibuka" di Pemantauan (MVP-B1d). */
+  async mulai(ctx: RespondentCtx) {
+    await this.db.update(respondents).set({ lastOpenedAt: new Date() }).where(and(eq(respondents.id, ctx.respondentId), eq(respondents.companyId, ctx.companyId)));
+    return { ok: true };
+  }
+
+  private async notifyAdmins(companyId: string, respondentId: string, reason: 'baru', ip: string | null) {
     const [p] = await this.db
       .select({ name: employees.name, code: employees.code })
       .from(respondents)
@@ -330,12 +341,8 @@ export class RespondenService {
       .where(and(eq(respondents.id, respondentId), eq(respondents.companyId, companyId)))
       .limit(1);
     if (!p) return;
-    const subject =
-      reason === 'baru' ? `${p.name} (${p.code}) meminta tautan baru` : `Tautan ${p.name} (${p.code}) dibuka orang lain`;
-    const body =
-      reason === 'baru'
-        ? `${p.name} (${p.code}) membuka tautan lama yang sudah tidak berlaku dan meminta tautan baru.\n\nBuka Capture Network > Pemantauan > ${p.name}, lalu kirim ulang akses.`
-        : `Seseorang yang membuka tautan pribadi ${p.name} (${p.code}) menyatakan bukan orang tersebut.\n\nPeriksa kontak ${p.name} di Capture Network, perbaiki bila perlu, lalu kirim ulang akses (tautan lama otomatis batal).`;
+    const subject = `${p.name} (${p.code}) meminta tautan baru`;
+    const body = `${p.name} (${p.code}) membuka tautan lama yang sudah tidak berlaku dan meminta tautan baru.\n\nBuka Capture Network > Pemantauan > ${p.name}, lalu kirim ulang akses.`;
     for (const a of await this.adminsOf(companyId)) {
       await this.mail.send({
         companyId,
@@ -345,7 +352,7 @@ export class RespondenService {
         html: `<p>Halo ${esc(a.name)},</p><p>${esc(body).replace(/\n/g, '<br>')}</p><p><a href="${config.appUrl}/admin/pemantauan">Buka pemantauan</a></p>`,
       });
     }
-    await this.audit.log({ companyId, ip }, reason === 'baru' ? 'minta_tautan_baru' : 'tautan_bukan_milik_saya', {
+    await this.audit.log({ companyId, ip }, 'minta_tautan_baru', {
       type: 'respondent',
       id: respondentId,
       actorLabel: 'Responden',
@@ -555,6 +562,8 @@ export class RespondenService {
       ip: req.ip ?? null,
       userAgent: String(req.headers['user-agent'] ?? '').slice(0, 300),
     });
+    // Menyetujui atau tidak ikut pasti dilakukan orangnya sendiri: juga dihitung "tautan dibuka" (MVP-B1d).
+    await this.db.update(respondents).set({ lastOpenedAt: new Date() }).where(eq(respondents.id, r.id));
     // US-62: satu alasan per orang. Berubah pikiran → alasan lama dihapus; tidak ikut lagi → alasan diganti.
     const ref = samaran('alasan-tidak-ikut', r.id);
     await this.db.delete(declineReasons).where(and(eq(declineReasons.companyId, ctx.companyId), eq(declineReasons.ref, ref)));

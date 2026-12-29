@@ -9,7 +9,12 @@ import { notFound } from '../../common/errors';
 import { PerubahanAksesService } from '../../common/perubahan-akses.service';
 
 const TokenDto = z.object({ token: z.string().trim().min(10, 'Tautan tidak lengkap.').max(200) });
-const RequestLinkDto = TokenDto.extend({ alasan: z.enum(['baru', 'bukan_saya']).default('baru') });
+const RequestLinkDto = TokenDto.extend({ alasan: z.enum(['baru', 'bukan_saya']).default('baru'), yakin: z.boolean().optional() }).refine(
+  (v) => v.alasan !== 'bukan_saya' || v.yakin === true,
+  { message: 'Centang pernyataan bahwa tautan ini bukan untuk Anda.', path: ['yakin'] },
+);
+/** MVP-B1d: laporan "Saya bukan …" hanya sesudah orangnya mencentang pernyataan di layar konfirmasi. */
+const NotMeDto = z.object({ yakin: z.literal(true, { errorMap: () => ({ message: 'Centang pernyataan bahwa tautan ini bukan untuk Anda.' }) }) });
 const AccountDto = z.object({
   p: z.string().trim().min(1, 'Tautan masuk tidak lengkap. Minta tautan masuk ke admin perusahaan.').max(100),
   username: z.string().trim().min(1, 'Isi username Anda.').max(100),
@@ -152,8 +157,16 @@ export class RespondenController {
   @RespondentOnly()
   @Post('bukan-saya')
   @HttpCode(200)
-  notMe(@CurrentCtx() ctx: RespondentCtx, @Res({ passthrough: true }) res: Response) {
+  notMe(@CurrentCtx() ctx: RespondentCtx, @Body(new ZodPipe(NotMeDto)) _dto: z.infer<typeof NotMeDto>, @Res({ passthrough: true }) res: Response) {
     return this.svc.notMe(ctx, res);
+  }
+
+  /** MVP-B1d: orangnya menekan Mulai / Lanjutkan → "tautan dibuka" di Pemantauan. */
+  @RespondentOnly()
+  @Post('mulai')
+  @HttpCode(200)
+  mulai(@CurrentCtx() ctx: RespondentCtx) {
+    return this.svc.mulai(ctx);
   }
 
   @RespondentOnly()

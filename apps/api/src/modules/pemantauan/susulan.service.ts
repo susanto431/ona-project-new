@@ -10,6 +10,7 @@ import {
   consents,
   dataRequests,
   dispatches,
+  notMeReports,
   employees,
   patternLogs,
   picks,
@@ -267,8 +268,11 @@ export class SusulanService {
   async alasanTidakBisaHapus(r: typeof respondents.$inferSelect, employeeId: string): Promise<string | null> {
     if (!r.addedLateAt) return 'Hanya peserta susulan yang bisa dihapus. Peserta awal bisa dipindahkan divisinya.';
     if (r.lastOpenedAt || r.status !== 'not_started') return 'Orang ini sudah membuka tautannya, jadi tidak bisa dihapus agar jawabannya tidak hilang. Bila salah divisi, pakai Pindahkan divisi.';
-    const [s] = await this.db.select({ x: sql`1` }).from(sessions).where(eq(sessions.respondentId, r.id)).limit(1);
-    if (s) return 'Orang ini sudah masuk dengan akunnya, jadi tidak bisa dihapus.';
+    // Sesi dari tautan pribadi bisa dibuat pemindai keamanan email (MVP-B1d), jadi hanya masuk akun yang menghalangi.
+    if (r.channel === 'account') {
+      const [s] = await this.db.select({ x: sql`1` }).from(sessions).where(eq(sessions.respondentId, r.id)).limit(1);
+      if (s) return 'Orang ini sudah masuk dengan akunnya, jadi tidak bisa dihapus.';
+    }
     const [p] = await this.db
       .select({ x: sql`1` })
       .from(picks)
@@ -288,7 +292,7 @@ export class SusulanService {
     await this.db.transaction(async (tx) => {
       const [cur] = await tx.select({ lastOpenedAt: respondents.lastOpenedAt, status: respondents.status }).from(respondents).where(eq(respondents.id, r.id)).for('update');
       if (!cur || cur.lastOpenedAt || cur.status !== 'not_started') throw conflict('cannot_delete', 'Orang ini baru saja membuka tautannya, jadi tidak bisa dihapus.');
-      for (const t of [dispatches, accessTokens, respondentAccounts, sessions, consents, answerItems, answerValues, picks, patternLogs, dataRequests, accessApprovals] as const) {
+      for (const t of [dispatches, accessTokens, respondentAccounts, sessions, consents, answerItems, answerValues, picks, patternLogs, dataRequests, accessApprovals, notMeReports] as const) {
         await tx.delete(t).where(eq(t.respondentId, r.id));
       }
       await tx.delete(respondents).where(eq(respondents.id, r.id));
