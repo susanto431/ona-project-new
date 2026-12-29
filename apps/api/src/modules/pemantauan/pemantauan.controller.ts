@@ -7,6 +7,7 @@ import { ZodPipe } from '../../common/zod.pipe';
 import { notFound } from '../../common/errors';
 import { config } from '../../config';
 import { PemantauanService } from './pemantauan.service';
+import { LaporanBukanSayaService } from '../../common/laporan-bukan-saya.service';
 import { JadwalService } from './jadwal.service';
 import { DataMentahService } from './data-mentah.service';
 import { SusulanService } from './susulan.service';
@@ -301,17 +302,31 @@ export class UnitController {
 /** Vercel Cron memanggil dengan GET + Authorization: Bearer CRON_SECRET. */
 @Controller('cron')
 export class CronController {
-  constructor(private readonly jadwal: JadwalService) {}
+  constructor(
+    private readonly jadwal: JadwalService,
+    private readonly laporan: LaporanBukanSayaService,
+  ) {}
+
+  /** MVP-B1d: laporan "Saya bukan …" yang sudah lewat 30 menit ikut diputuskan di setiap cron. */
+  private async prosesLaporan() {
+    try {
+      return await this.laporan.proses();
+    } catch {
+      return null;
+    }
+  }
 
   @CronOnly()
   @Get('pengingat')
-  pengingat() {
-    return this.jadwal.cronPengingat();
+  async pengingat() {
+    const laporanBukanSaya = await this.prosesLaporan();
+    return { ...(await this.jadwal.cronPengingat()), laporanBukanSaya };
   }
 
   @CronOnly()
   @Get('gambar-harian')
-  gambar() {
-    return this.jadwal.cronGambarHarian();
+  async gambar() {
+    const laporanBukanSaya = await this.prosesLaporan();
+    return { ...(await this.jadwal.cronGambarHarian()), laporanBukanSaya };
   }
 }

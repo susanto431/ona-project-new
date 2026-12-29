@@ -15,6 +15,7 @@ import Persetujuan from './_komponen/Persetujuan.vue';
 import Pertanyaan from './_komponen/Pertanyaan.vue';
 import Periksa from './_komponen/Periksa.vue';
 import PertanyaanLain from './_komponen/PertanyaanLain.vue';
+import KonfirmasiBukanSaya from './_komponen/KonfirmasiBukanSaya.vue';
 import { tanggalPanjang } from './_komponen/fmt';
 import { answeredCount, berikut, firstUnanswered, posisi, ringkasBeban, terlihat, totalWajib, useSaya, type Saya } from './_komponen/saya';
 
@@ -23,6 +24,10 @@ const router = useRouter();
 const { saya, error, noSession, load } = useSaya();
 const keluarState = ref<null | 'dulu' | 'perangkat' | 'bukan'>(null);
 const keluarNo = ref(1);
+/** MVP-B1d: layar konfirmasi "Saya bukan …" terbuka; nama & perusahaan disimpan untuk layar terima kasih (data responden dikosongkan). */
+const konfirmasiBukan = ref(false);
+const bukanErr = ref('');
+const bukanInfo = ref<{ nama: string; perusahaan: string } | null>(null);
 /** Sesi lewat akun (username + kata sandi), bukan tautan pribadi. Disimpan saat keluar karena data responden dikosongkan. */
 const keluarAkun = ref(false);
 const akun = computed(() => saya.value?.channel === 'account' || !!saya.value?.account);
@@ -38,10 +43,11 @@ const qNo = computed(() => {
   return Number.isInteger(n) && n >= 1 && n <= max ? n : 0;
 });
 
-type View = 'memuat' | 'gagal' | 'tanpa-sesi' | 'keluar' | 'jadwal' | 'ganti-sandi' | 'menolak' | 'sambutan' | 'lanjut' | 'persetujuan' | 'pertanyaan' | 'periksa' | 'selesai';
+type View = 'memuat' | 'gagal' | 'tanpa-sesi' | 'keluar' | 'bukan-konfirmasi' | 'jadwal' | 'ganti-sandi' | 'menolak' | 'sambutan' | 'lanjut' | 'persetujuan' | 'pertanyaan' | 'periksa' | 'selesai';
 const view = computed<View>(() => {
   if (keluarState.value) return 'keluar';
   const s = saya.value;
+  if (s && konfirmasiBukan.value) return 'bukan-konfirmasi';
   if (!s) return noSession.value ? 'tanpa-sesi' : error.value ? 'gagal' : 'memuat';
   if (s.wave.status !== 'running') return 'jadwal';
   if (s.account?.mustChangePassword) return 'ganti-sandi';
@@ -118,18 +124,34 @@ async function keluar(kind: 'dulu' | 'perangkat') {
   }
   keluarState.value = kind;
 }
+function bukaKonfirmasiBukan() {
+  bukanErr.value = '';
+  konfirmasiBukan.value = true;
+}
 async function bukanSaya() {
-  if (keluarBusy.value) return;
+  if (keluarBusy.value || !saya.value) return;
   keluarBusy.value = true;
+  bukanErr.value = '';
   try {
-    await post('/r/bukan-saya');
+    const info = { nama: saya.value.fullName, perusahaan: saya.value.companyName };
+    await post('/r/bukan-saya', { yakin: true });
+    bukanInfo.value = info;
     saya.value = null;
+    konfirmasiBukan.value = false;
     keluarState.value = 'bukan';
   } catch (e) {
-    useToast().show((e as Error).message);
+    bukanErr.value = (e as Error).message;
   } finally {
     keluarBusy.value = false;
   }
+}
+/** MVP-B1d: menekan Mulai / Lanjutkan inilah yang dihitung "tautan dibuka" di Pemantauan (pemindai email hanya memuat halaman). */
+function tandaiMulai() {
+  void post('/r/mulai').catch(() => undefined);
+}
+function mulai() {
+  tandaiMulai();
+  void router.push('/isi/persetujuan');
 }
 function lanjutMengisi() {
   keluarState.value = null;
@@ -195,8 +217,8 @@ const layarKecil = typeof window !== 'undefined' ? window.matchMedia('(max-width
       v-else-if="keluarState === 'bukan'"
       icon="ri-checkbox-circle-line"
       tone="good"
-      title="Terima kasih sudah memberi tahu"
-      text="Mohon jangan isi survei ini. Admin perusahaan menerima pemberitahuan dan akan menonaktifkan tautan ini. Anda boleh menutup halaman ini."
+      title="Terima kasih"
+      :text="bukanInfo ? `Admin ${bukanInfo.perusahaan} akan memeriksa kontak ${bukanInfo.nama}. Mohon jangan isi survei ini. Anda boleh menutup halaman ini.` : 'Admin perusahaan akan memeriksa kontak pemilik tautan ini. Mohon jangan isi survei ini. Anda boleh menutup halaman ini.'"
     />
     <InfoLayar
       v-else
@@ -291,6 +313,18 @@ const layarKecil = typeof window !== 'undefined' ? window.matchMedia('(max-width
     </template>
   </RespFrame>
 
+  <!-- MVP-B1d konfirmasi "Saya bukan …" -->
+  <KonfirmasiBukanSaya
+    v-else-if="view === 'bukan-konfirmasi'"
+    :company="s.companyName"
+    :nama="s.fullName"
+    :wa="s.channel === 'whatsapp'"
+    :busy="keluarBusy"
+    :error="bukanErr"
+    @laporkan="bukanSaya"
+    @kembali="konfirmasiBukan = false"
+  />
+
   <!-- B1 sambutan -->
   <RespFrame v-else-if="view === 'sambutan'" :company="s.companyName">
     <div class="flex flex-col gap-2">
@@ -316,8 +350,8 @@ const layarKecil = typeof window !== 'undefined' ? window.matchMedia('(max-width
     </section>
     <p class="b2 muted">Ini bukan penilaian kinerja.{{ akun ? '' : ' Tautan ini khusus untuk Anda.' }}</p>
     <template #kaki>
-      <RouterLink to="/isi/persetujuan" class="btn btn-primary r-big r-full">Mulai</RouterLink>
-      <button v-if="!akun" type="button" class="btn btn-ghost r-tap" @click="bukanSaya">Saya bukan {{ s.fullName }}</button>
+      <button type="button" class="btn btn-primary r-big r-full" @click="mulai">Mulai</button>
+      <button v-if="!akun" type="button" class="btn btn-ghost r-tap" @click="bukaKonfirmasiBukan">Saya bukan {{ s.fullName }}</button>
       <button v-else type="button" class="btn btn-ghost r-tap" @click="keluar('perangkat')">Keluar dari perangkat ini</button>
     </template>
   </RespFrame>
@@ -342,8 +376,8 @@ const layarKecil = typeof window !== 'undefined' ? window.matchMedia('(max-width
     </div>
     <div v-if="s.wave.endsAt" class="r-fakta"><i class="ri-calendar-line" aria-hidden="true"></i><span class="r-b1">Isi sampai {{ tanggalPanjang(s.wave.endsAt) }}</span></div>
     <template #kaki>
-      <RouterLink v-if="s.status === 'complete' || !lanjutNo" to="/isi/periksa" class="btn btn-primary r-big r-full">{{ s.status === 'complete' ? 'Periksa atau ubah jawaban' : 'Periksa dan kirim' }}</RouterLink>
-      <RouterLink v-else :to="`/isi/pertanyaan/${lanjutNo}`" class="btn btn-primary r-big r-full">Lanjutkan pertanyaan {{ ke(lanjutNo) }}</RouterLink>
+      <RouterLink v-if="s.status === 'complete' || !lanjutNo" to="/isi/periksa" class="btn btn-primary r-big r-full" @click="tandaiMulai">{{ s.status === 'complete' ? 'Periksa atau ubah jawaban' : 'Periksa dan kirim' }}</RouterLink>
+      <RouterLink v-else :to="`/isi/pertanyaan/${lanjutNo}`" class="btn btn-primary r-big r-full" @click="tandaiMulai">Lanjutkan pertanyaan {{ ke(lanjutNo) }}</RouterLink>
       <RouterLink to="/isi/data-saya" class="btn btn-ghost r-tap">Data saya dan persetujuan</RouterLink>
     </template>
   </RespFrame>

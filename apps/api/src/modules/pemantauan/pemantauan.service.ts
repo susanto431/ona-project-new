@@ -757,11 +757,17 @@ export class PemantauanService {
       } else if (l.action === 'pindah_unit_peserta') {
         const unitTeks = (v: Record<string, string | null>) => [v.divisi ?? 'Tanpa divisi', v.departemen].filter(Boolean).join(' · ');
         ev.push({ waktu: l.createdAt, kejadian: 'Dipindahkan ke unit lain', oleh: l.actorLabel ?? 'Admin', nilai: `${unitTeks(o)} → ${unitTeks(n)}` });
+      } else if (l.action === 'tautan_bukan_milik_saya') {
+        ev.push({ waktu: l.createdAt, kejadian: 'Dilaporkan bukan pemilik tautan · email ke admin menunggu 30 menit', oleh: 'Pembuka tautan', nilai: null });
+      } else if (l.action === 'laporan_bukan_saya_dikirim') {
+        ev.push({ waktu: l.createdAt, kejadian: 'Laporan "bukan pemilik tautan" dikirim ke admin lewat email', oleh: 'Sistem', nilai: null });
+      } else if (l.action === 'laporan_bukan_saya_dibatalkan') {
+        ev.push({ waktu: l.createdAt, kejadian: `Laporan "bukan pemilik tautan" dibatalkan otomatis karena ${first} lalu ${n.alasan ?? 'melanjutkan pengisian'}`, oleh: 'Sistem', nilai: null });
       } else if (l.action === 'atur_ulang_sandi_akun') {
         ev.push({ waktu: l.createdAt, kejadian: 'Kata sandi awal dibuat ulang · yang lama dibatalkan', oleh: l.actorLabel ?? 'Admin', nilai: null });
       }
     }
-    if (r.lastOpenedAt) ev.push({ waktu: r.lastOpenedAt, kejadian: r.channel === 'account' ? 'Masuk dengan akun (terakhir)' : 'Tautan sudah dibuka (terakhir)', oleh: first, nilai: null });
+    if (r.lastOpenedAt) ev.push({ waktu: r.lastOpenedAt, kejadian: r.channel === 'account' ? 'Masuk dengan akun (terakhir)' : 'Tautan dibuka, menekan Mulai (terakhir)', oleh: first, nilai: null });
     if (r.submittedAt) ev.push({ waktu: r.submittedAt, kejadian: 'Menyelesaikan pengisian', oleh: first, nilai: null });
     ev.sort((a, b) => b.waktu.getTime() - a.waktu.getTime());
 
