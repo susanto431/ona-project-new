@@ -404,3 +404,12 @@ Dasar kode warna per angka (ringkas):
 - **Versi ditarik (E9)**: PDF versi itu tidak bisa diunduh lagi; pengunduh sebelumnya menerima email bahwa laporannya tidak berlaku (sesuai E6).
 - **Warna tingkat respons di G1 (C1/C5, saat pengumpulan)**: kode G1 masih memakai aturan "kurang hingga 10 poin dari ambang". Disamakan ke Baik ≥ 80%, Perlu perhatian 60–79%, Alert < 60% bersama rilis G2, setelah PO mengonfirmasi (contoh §1 69,3% akan menjadi Perlu perhatian).
 - **Pemberitahuan peserta (B2)**: kalimat bahwa catatan tindak lanjut individu dibagikan ke atasan langsung masuk versi pemberitahuan berikutnya (v1.6), menunggu persetujuan teks dari PO. Sampai itu, catatan individu hanya dibuat untuk peserta yang menyetujui pemberitahuan versi yang memuat kalimat itu, atau HR mematikan berbagi ke atasan.
+
+### 12.14 Seed lokal G2 (dibuat agen fondasi data, 29 Des 2026)
+- Jalankan: `npm run db:reset && npm run db:seed:g2 -w apps/api` (atau `ONA_SKENARIO=g2`). Uji: `testApp({ skenario: 'g2' })`. Seed G1 dan ujinya tidak berubah; seed G2 menjalankan seed G1 dengan "hari ini" mundur 15 hari lalu melanjutkan sampai pengumpulan ditutup. Hari ini di skenario G2 = Rabu 27 Jan 2027.
+- Angka persis: 140 diundang, 117 selesai, 6 sebagian, 17 belum mulai; per divisi sesuai §12.2 (Produksi 31/2/7).
+- Pilihan rekan dibentuk RNG ber-seed mengikuti pola papan, bukan semua angka papan (beberapa angka papan tidak mungkin dipenuhi bersamaan). Hasil seed: Kolaborasi 1.062, Informasi 832, Dukungan 602 hubungan; lintas divisi 39 / 43 / 36%; Produksi 86% ke dalam di Informasi; 38% sebutan informasi lintas divisi ke TI; Dedy dan Andi menjembatani Gudang & Logistik–Produksi; Lina di pinggiran Dukungan. **Layar menampilkan angka hasil hitungan mesin dari seed**, bukan angka papan.
+- Sifat kerja: 5 dari 6 divisi dikonfirmasi (SDM dikoreksi kepala divisinya); Keuangan sengaja kosong untuk alur E3.
+- Persetujuan akses HR manager: 123 terdampak, 101 setuju, 3 tidak setuju, 19 belum menjawab → 22 orang disembunyikan dari HR manager.
+- Akun demo (kata sandi sama dengan seed G1): `irawan@sinarcontoh.example` (Manajemen perusahaan), `yuni@sinarcontoh.example` (HR manager, SC-0108, wajib kode email).
+- Hasil analisis (run, temuan, versi terbit) tidak di-seed; dihasilkan mesin analisis.

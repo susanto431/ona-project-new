@@ -3,7 +3,7 @@ import { and, desc, eq, gt, isNotNull, isNull, or } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
 import { randomInt } from 'node:crypto';
 import { DB, type Db } from '../../common/db.module';
-import { companies, mfaCodes, passwordResets, platformAdmins, units, userRoles, users } from '../../db/schema';
+import { companies, mfaCodes, passwordResets, platformAdmins, sessions, units, userRoles, users } from '../../db/schema';
 import { MFA_ROLES, type Role, type UserCtx } from '../../common/auth/context';
 import { newToken, sha256 } from '../../common/crypto';
 import { RateLimitService } from '../../common/rate-limit.service';
@@ -13,6 +13,7 @@ import { SessionService } from '../../common/auth/session.service';
 import { badRequest, forbidden, tooMany } from '../../common/errors';
 import { config } from '../../config';
 import { cabutPeranAdmin } from '../platform/undangan';
+import { BATAS_KODE_SALAH, izinIdentitasSampai, KUNCI_KODE_MENIT, VERIFIKASI_BARU_MENIT } from '../../common/auth/verifikasi-baru';
 
 let DUMMY_HASH: string | undefined;
 
@@ -35,6 +36,7 @@ export const HOME_BY_ROLE: Record<Role, string> = {
   analyst: '/admin/kuesioner',
   hr_manager: '/admin/pemantauan', // beranda HR manager di luar MVP: sementara Pemantauan (baca saja)
   operator: '/admin',
+  management: '/hasil', // G2 · E7 "Hasil survei" (layar dibuat pembangun G2)
 };
 
 /** Beranda mode admin platform (MVP-D1). */
@@ -148,9 +150,9 @@ export class AuthService {
     const uniqueCompanies = new Set(ch.map((c) => c.companyId));
     if (ch.length >= 1 && uniqueCompanies.size === 1) {
       // Satu perusahaan: pilih peran utama (admin > analis > kepala unit > lainnya).
-      const order: Role[] = ['company_admin', 'analyst', 'hr_manager', 'unit_head', 'operator'];
+      const order: Role[] = ['company_admin', 'analyst', 'hr_manager', 'management', 'unit_head', 'operator'];
       const pick = [...ch].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
-      await this.sessions.update(ctx.sessionId, { companyId: pick.companyId, activeRole: pick.role, downloadUntil: null, platformMode: false });
+      await this.sessions.update(ctx.sessionId, { companyId: pick.companyId, activeRole: pick.role, downloadUntil: null, platformMode: false, identityVerifiedAt: null, identityUsedAt: null });
       ctx.companyId = pick.companyId;
       ctx.role = pick.role;
       await this.terimaPeran(ctx, pick.companyId, pick.role);
@@ -162,7 +164,7 @@ export class AuthService {
     const c = ch.find((x) => x.companyId === companyId && x.role === role);
     if (!c) throw forbidden('Anda tidak punya peran ini di perusahaan tersebut.');
     if (MFA_ROLES.includes(role) && !ctx.mfaPassed) throw forbidden('Selesaikan verifikasi dua langkah terlebih dahulu.');
-    await this.sessions.update(ctx.sessionId, { companyId, activeRole: role, downloadUntil: null, platformMode: false });
+    await this.sessions.update(ctx.sessionId, { companyId, activeRole: role, downloadUntil: null, platformMode: false, identityVerifiedAt: null, identityUsedAt: null });
     ctx.platformMode = false;
     await this.terimaPeran(ctx, companyId, role);
     await this.audit.log(ctx, 'masuk_sebagai', { companyId, type: 'role', new: { role } });
@@ -208,7 +210,7 @@ export class AuthService {
   }
 
   private async enterPlatform(ctx: UserCtx) {
-    await this.sessions.update(ctx.sessionId, { platformMode: true, companyId: null, activeRole: null, downloadUntil: null });
+    await this.sessions.update(ctx.sessionId, { platformMode: true, companyId: null, activeRole: null, downloadUntil: null, identityVerifiedAt: null, identityUsedAt: null });
     ctx.platformMode = true;
     ctx.companyId = null;
     ctx.role = null;
@@ -234,8 +236,9 @@ export class AuthService {
   /**
    * Kirim kode baru ke email pengguna. Jeda 60 detik antar-kiriman; maks. 5 kiriman per 15 menit.
    * tujuan 'unduh' = kode sebelum mengunduh data mentah (US-65); memakai tabel yang sama, tetapi batasnya terpisah agar unduhan tidak menghabiskan jatah kode masuk.
+   * tujuan 'identitas' = verifikasi ulang sebelum membuka data dengan identitas peserta (G2 · US-69), batas kiriman juga terpisah.
    */
-  async mfaSend(ctx: UserCtx, untuk: 'masuk' | 'unduh' = 'masuk') {
+  async mfaSend(ctx: UserCtx, untuk: 'masuk' | 'unduh' | 'identitas' = 'masuk') {
     const [u] = await this.db.select().from(users).where(eq(users.id, ctx.userId)).limit(1);
     const tujuan = maskEmail(u.email);
     const [last] = await this.db
@@ -246,18 +249,25 @@ export class AuthService {
       .limit(1);
     const sisa = last && !last.usedAt ? Math.ceil((last.createdAt.getTime() + 60_000 - Date.now()) / 1000) : 0;
     if (sisa > 0) return { tujuan, jedaDetik: sisa, devCode: config.devTools ? this.devCodes.get(u.id) : undefined };
-    if (!(await this.rl.hit(`mfa-kirim${untuk === 'unduh' ? '-unduh' : ''}:${u.id}`, 5, 15 * 60))) throw tooMany('Terlalu sering meminta kode. Coba lagi 15 menit lagi.');
+    if (!(await this.rl.hit(`mfa-kirim${untuk === 'masuk' ? '' : `-${untuk}`}:${u.id}`, 5, 15 * 60))) throw tooMany('Terlalu sering meminta kode. Coba lagi 15 menit lagi.');
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     // Kode lama tidak berlaku lagi
     await this.db.update(mfaCodes).set({ usedAt: new Date() }).where(and(eq(mfaCodes.userId, u.id), isNull(mfaCodes.usedAt)));
     await this.db.insert(mfaCodes).values({ userId: u.id, codeHash: this.codeHash(u.id, code), expiresAt: new Date(Date.now() + 10 * 60_000) });
     await this.mail.send({
       to: u.email,
-      subject: untuk === 'unduh' ? 'Kode untuk mengunduh data mentah Capture Network' : 'Kode verifikasi masuk Capture Network',
+      subject:
+        untuk === 'unduh'
+          ? 'Kode untuk mengunduh data mentah Capture Network'
+          : untuk === 'identitas'
+            ? 'Kode untuk membuka data dengan identitas peserta Capture Network'
+            : 'Kode verifikasi masuk Capture Network',
       text:
         untuk === 'unduh'
           ? `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai, untuk mengunduh data mentah survei.\n\nBila Anda tidak sedang mengunduh data, jangan berikan kode ini kepada siapa pun dan segera ganti kata sandi Anda.`
-          : `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai.\n\nBila Anda tidak sedang masuk ke Capture Network, abaikan email ini dan segera ganti kata sandi Anda.`,
+          : untuk === 'identitas'
+            ? `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai, untuk membuka data dengan identitas peserta survei. Setelah itu kode diminta lagi bila data tidak dipakai lebih dari ${VERIFIKASI_BARU_MENIT} menit.\n\nBila Anda tidak sedang membuka data peserta, jangan berikan kode ini kepada siapa pun dan segera ganti kata sandi Anda.`
+            : `Halo ${u.name},\n\nKode verifikasi Anda: ${code}\nBerlaku 10 menit dan hanya sekali pakai.\n\nBila Anda tidak sedang masuk ke Capture Network, abaikan email ini dan segera ganti kata sandi Anda.`,
     });
     if (config.devTools) this.devCodes.set(u.id, code);
     return { tujuan, jedaDetik: 60, devCode: config.devTools ? code : undefined };
@@ -265,15 +275,25 @@ export class AuthService {
 
   async mfaVerify(ctx: UserCtx, code: string) {
     await this.consumeCode(ctx, code);
+    // Kode masuk tidak membuka data dengan identitas: memilih perusahaan/peran selalu mengosongkan izin itu (verifikasi ulang terpisah).
     await this.sessions.update(ctx.sessionId, { mfaPassed: true });
     ctx.mfaPassed = true;
     await this.audit.log(ctx, 'verifikasi_dua_langkah', { type: 'user', id: ctx.userId });
   }
 
-  /** Cocokkan dan habiskan kode email (salah 5 kali → tunggu 15 menit). Dipakai masuk dan unduh data mentah. */
+  /**
+   * Cocokkan dan habiskan kode email. Salah 5 kali → dikunci 15 menit sejak kesalahan ke-5 (kode benar pun ditolak).
+   * Hitungan dipakai bersama untuk masuk, unduh data mentah, dan verifikasi ulang data dengan identitas.
+   */
   async consumeCode(ctx: UserCtx, code: string) {
-    const ok = await this.rl.hit(`mfa:${ctx.userId}`, 5, 15 * 60);
-    if (!ok) throw tooMany('Kode salah 5 kali. Coba lagi 15 menit lagi.');
+    const key = `mfa:${ctx.userId}`;
+    const pesanKunci = `Kode salah ${BATAS_KODE_SALAH} kali. Coba lagi ${KUNCI_KODE_MENIT} menit lagi.`;
+    if (await this.rl.lockedUntil(key)) throw tooMany(pesanKunci);
+    const salahKe = await this.rl.count(key, KUNCI_KODE_MENIT * 60);
+    if (salahKe > BATAS_KODE_SALAH) {
+      await this.rl.lock(key, KUNCI_KODE_MENIT * 60);
+      throw tooMany(pesanKunci);
+    }
     const clean = code.replace(/\s|-/g, '');
     const [c] = /^\d{6}$/.test(clean)
       ? await this.db
@@ -289,10 +309,39 @@ export class AuthService {
           )
           .limit(1)
       : [];
-    if (!c) throw badRequest('mfa_wrong', 'Kode tidak cocok atau sudah kedaluwarsa. Periksa email terbaru, atau minta kode baru.', { fields: { code: 'Kode tidak cocok.' } });
+    if (!c) {
+      if (salahKe >= BATAS_KODE_SALAH) await this.rl.lock(key, KUNCI_KODE_MENIT * 60);
+      throw badRequest('mfa_wrong', 'Kode tidak cocok atau sudah kedaluwarsa. Periksa email terbaru, atau minta kode baru.', { fields: { code: 'Kode tidak cocok.' } });
+    }
     await this.db.update(mfaCodes).set({ usedAt: new Date() }).where(eq(mfaCodes.id, c.id));
     await this.rl.reset(`mfa:${ctx.userId}`);
     this.devCodes.delete(ctx.userId);
+  }
+
+  // ---------- G2 · US-69: verifikasi ulang untuk data dengan identitas peserta ----------
+
+  async identitasStatus(ctx: UserCtx) {
+    const [s] = await this.db
+      .select({ identityVerifiedAt: sessions.identityVerifiedAt, identityUsedAt: sessions.identityUsedAt })
+      .from(sessions)
+      .where(eq(sessions.id, ctx.sessionId))
+      .limit(1);
+    const sampai = s ? izinIdentitasSampai(s) : null;
+    return { berlaku: !!sampai, sampai, menit: VERIFIKASI_BARU_MENIT };
+  }
+
+  async identitasVerify(ctx: UserCtx, code: string) {
+    await this.consumeCode(ctx, code);
+    const now = new Date();
+    await this.sessions.update(ctx.sessionId, { identityVerifiedAt: now, identityUsedAt: now });
+    await this.audit.log(ctx, 'verifikasi_ulang_identitas', { type: 'user', id: ctx.userId });
+    return this.identitasStatus(ctx);
+  }
+
+  async identitasAkhiri(ctx: UserCtx) {
+    await this.sessions.update(ctx.sessionId, { identityVerifiedAt: null, identityUsedAt: null });
+    await this.audit.log(ctx, 'akhiri_akses_identitas', { type: 'user', id: ctx.userId });
+    return this.identitasStatus(ctx);
   }
 
   async acceptTerms(ctx: UserCtx) {

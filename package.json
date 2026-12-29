@@ -18,6 +18,7 @@
     "db:generate": "npm run db:generate -w apps/api",
     "db:migrate": "npm run db:migrate -w apps/api",
     "db:seed": "npm run db:seed -w apps/api",
+    "db:seed:g2": "npm run db:seed:g2 -w apps/api",
     "db:reset": "npm run db:reset -w apps/api",
     "cek-rahasia": "node scripts/cek-rahasia.mjs",
     "uji-asap": "node scripts/uji-asap.mjs"

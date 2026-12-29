@@ -166,12 +166,13 @@ function buildPeople(): Person[] {
 }
 
 /** Isi data contoh ke database yang SUDAH dimigrasi. Dipakai skrip seed dan tes (PGlite di memori). */
-export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: boolean } = {}) {
+export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: boolean; hariIni?: string } = {}) {
   seedState = 20270105;
 
   const pw = await bcrypt.hash(DEMO_PASSWORD, 12);
   const now = new Date();
-  const today = wibDate(now);
+  /** "Hari ini" prototipe G1 (Selasa 12 Jan 2027). Bawaan = tanggal WIB sekarang; skenario G2 menggesernya. */
+  const today = opts.hariIni ?? wibDate(now);
   const startDay = addDays(today, -7);
   const endDay = addDays(today, 7);
   const prepDay = addDays(today, -13);
@@ -415,7 +416,7 @@ export async function seedDemo(db: Db, opts: { writeFile?: boolean; quiet?: bool
     fs.writeFileSync(path.join(dir, 'akun-demo.txt'), out);
   }
   if (!opts.quiet) console.log(out);
-  return { sinarId: sinar.id, nusaId: nusa.id, waveId: wave.id, draftWaveId: w2.id, empId, platformAdminId: platformAdmin.id };
+  return { sinarId: sinar.id, nusaId: nusa.id, waveId: wave.id, draftWaveId: w2.id, empId, platformAdminId: platformAdmin.id, akunDemo: out };
 }
 
 async function main() {
@@ -433,7 +434,25 @@ async function main() {
     await h.close();
     return;
   }
-  await seedDemo(h.db, { writeFile: true });
+  // Skenario: bawaan G1 (pengumpulan berjalan). `--skenario g2` (atau ONA_SKENARIO=g2) = G2, pengumpulan sudah ditutup.
+  // `--hari-ini=YYYY-MM-DD` (atau ONA_HARI_INI) menggeser "hari ini" prototipe (G1: Sel 12 Jan 2027, G2: Rab 27 Jan 2027).
+  const arg = (nama: string) => {
+    const sama = process.argv.find((x) => x.startsWith(`--${nama}=`));
+    const i = process.argv.indexOf(`--${nama}`);
+    return sama ? sama.slice(nama.length + 3) : i >= 0 ? process.argv[i + 1] : undefined;
+  };
+  const skenario = arg('skenario') ?? process.env.ONA_SKENARIO ?? 'g1';
+  const hariIniArg = arg('hari-ini') ?? process.env.ONA_HARI_INI;
+  if (hariIniArg && !/^\d{4}-\d{2}-\d{2}$/.test(hariIniArg)) throw new Error('Format --hari-ini=YYYY-MM-DD.');
+  if (skenario === 'g2') {
+    const { seedG2 } = await import('./seed-g2');
+    await seedG2(h.db, { writeFile: true, hariIni: hariIniArg });
+  } else if (skenario === 'g1') {
+    await seedDemo(h.db, { writeFile: true, hariIni: hariIniArg });
+  } else {
+    await h.close();
+    throw new Error(`Skenario "${skenario}" tidak dikenal. Pilih g1 atau g2.`);
+  }
   console.log(`\nTersimpan juga di ${path.join(REPO_ROOT, '.data', 'akun-demo.txt')}`);
   await h.close();
 }

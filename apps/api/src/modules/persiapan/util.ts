@@ -161,7 +161,7 @@ const KEY_BY_ACTION: Record<string, Record<string, string>> = {
   terapkan_data_pegawai: { pegawai: 'Jumlah pegawai', divisi: 'Jumlah divisi' },
 };
 const ROLE_VALUE: Record<string, string> = {
-  company_admin: 'Admin perusahaan', analyst: 'Tim analis', hr_manager: 'HR manager', unit_head: 'Kepala unit', super_admin: 'Admin platform',
+  company_admin: 'Admin perusahaan', analyst: 'Tim analis', hr_manager: 'HR manager', unit_head: 'Kepala unit', super_admin: 'Admin platform', management: 'Manajemen perusahaan',
 };
 const VALUE_LABEL: Record<string, string> = {
   email: 'Email', whatsapp: 'WhatsApp', account: 'Akun', invitation: 'Undangan', reminder: 'Pengingat', reissue: 'Akses baru', closed: 'Ditutup',

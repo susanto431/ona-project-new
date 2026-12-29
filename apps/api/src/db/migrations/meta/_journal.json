@@ -120,6 +120,13 @@
       "when": 1798520600756,
       "tag": "0016_bukan_saya_aman",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798558682089,
+      "tag": "0017_g2_fondasi",
+      "breakpoints": true
     }
   ]
 }
