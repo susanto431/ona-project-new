@@ -18,6 +18,7 @@ const ROLE_LABEL: Record<string, string> = {
   analyst: 'Tim analis',
   hr_manager: 'HR manager',
   operator: 'Operator platform',
+  management: 'Manajemen perusahaan',
 };
 const HR_MAX = 2;
 
@@ -81,7 +82,7 @@ export class PenggunaService {
     const pending = heads
       .filter((h) => !items.some((i) => i.role === 'unit_head' && !i.deactivatedAt && i.unit === h.unit))
       .map((h) => ({ unitId: h.unitId, unit: h.unit, employeeId: h.empId, name: h.name, email: h.email, position: h.pos }));
-    const order: Record<string, number> = { company_admin: 0, analyst: 1, hr_manager: 2, unit_head: 3, operator: 4 };
+    const order: Record<string, number> = { company_admin: 0, analyst: 1, hr_manager: 2, management: 3, unit_head: 4, operator: 5 };
     items.sort((a, b) => (a.deactivatedAt ? 1 : 0) - (b.deactivatedAt ? 1 : 0) || order[a.role] - order[b.role] || a.name.localeCompare(b.name, 'id'));
     const hrActive = items.filter((i) => i.role === 'hr_manager' && (i.status === 'active' || i.status === 'invited' || i.status === 'not_invited')).length;
     const divisions = await this.db

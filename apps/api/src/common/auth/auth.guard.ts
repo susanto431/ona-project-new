@@ -4,11 +4,13 @@ import { and, eq, gt, isNull, or } from 'drizzle-orm';
 import type { Request } from 'express';
 import { DB, type Db } from '../db.module';
 import { accessTokens, platformAdmins, respondents, userRoles, users } from '../../db/schema';
-import { ACCESS_KEY, type Access } from './decorators';
+import { ACCESS_KEY, VERIFIKASI_BARU_KEY, type Access } from './decorators';
+import { izinIdentitasSampai, VERIFIKASI_BARU_MENIT } from './verifikasi-baru';
 import { MFA_ROLES, type RespondentCtx, type UserCtx } from './context';
 import { RESP_COOKIE, SessionService, USER_COOKIE } from './session.service';
 import { config } from '../../config';
-import { forbidden, unauthorized } from '../errors';
+import { AppError, forbidden, unauthorized } from '../errors';
+import { HttpStatus } from '@nestjs/common';
 import { safeEqual } from '../crypto';
 
 /**
@@ -94,7 +96,7 @@ export class AuthGuard implements CanActivate {
         )
         .limit(1);
       if (!ur) {
-        await this.sessions.update(s.id, { companyId: null, activeRole: null, downloadUntil: null });
+        await this.sessions.update(s.id, { companyId: null, activeRole: null, downloadUntil: null, identityVerifiedAt: null, identityUsedAt: null });
         throw forbidden('Peran Anda di perusahaan ini sudah tidak aktif.');
       }
       unitId = ur.unitId;
@@ -134,11 +136,25 @@ export class AuthGuard implements CanActivate {
       return true;
     }
 
-    if (access.roles === 'any') return true;
+    const perluVerifikasiBaru = this.reflector.getAllAndOverride<boolean | undefined>(VERIFIKASI_BARU_KEY, [ec.getHandler(), ec.getClass()]);
+    if (access.roles === 'any' && !perluVerifikasiBaru) return true;
     if (!ctx.companyId || !ctx.role) throw forbidden('Pilih perusahaan terlebih dahulu.');
-    if (!access.roles.includes(ctx.role)) throw forbidden();
+    if (access.roles !== 'any' && !access.roles.includes(ctx.role)) throw forbidden();
     if (MFA_ROLES.includes(ctx.role) && !ctx.mfaPassed) throw forbidden('Selesaikan verifikasi dua langkah terlebih dahulu.');
     if (!u.termsAcceptedAt) throw forbidden('Setujui syarat dan ketentuan terlebih dahulu.');
+    if (perluVerifikasiBaru) {
+      // Data dengan identitas peserta hanya untuk peran yang wajib verifikasi dua langkah (tim analis, HR manager).
+      if (!MFA_ROLES.includes(ctx.role)) throw forbidden();
+      const now = new Date();
+      if (!izinIdentitasSampai(s, now)) {
+        throw new AppError(
+          HttpStatus.FORBIDDEN,
+          'perlu_verifikasi_ulang',
+          `Masukkan kode verifikasi dari email untuk membuka data dengan identitas peserta. Kode diminta lagi bila data tidak dipakai lebih dari ${VERIFIKASI_BARU_MENIT} menit.`,
+        );
+      }
+      await this.sessions.update(s.id, { identityUsedAt: now });
+    }
     return true;
   }
 }

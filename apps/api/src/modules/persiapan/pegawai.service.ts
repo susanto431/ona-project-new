@@ -4,7 +4,7 @@ import * as bcrypt from 'bcryptjs';
 import ExcelJS from 'exceljs';
 import { DB, type Db } from '../../common/db.module';
 import { companies, employees, sessions, units, userRoles, users, waveExclusions } from '../../db/schema';
-import type { UserCtx } from '../../common/auth/context';
+import type { Role, UserCtx } from '../../common/auth/context';
 import { AuditService } from '../../common/audit.service';
 import { WaveService } from '../../common/wave.service';
 import { badRequest, conflict, notFound } from '../../common/errors';
@@ -407,7 +407,7 @@ export class PegawaiService {
   }
 
   /** Cabut sesi pengguna yang sedang memakai peran ini di perusahaan ini. */
-  async revokeRoleSessions(userId: string, companyId: string, role: 'unit_head' | 'company_admin' | 'analyst' | 'hr_manager' | 'operator') {
+  async revokeRoleSessions(userId: string, companyId: string, role: Role) {
     await this.db
       .update(sessions)
       .set({ revokedAt: new Date() })
@@ -514,7 +514,7 @@ export class PegawaiService {
   }
 
   /** Cabut satu peran; sesi yang memakai peran itu di perusahaan ini langsung dicabut. */
-  async deactivateRole(roleId: string, userId: string, companyId: string, role: 'unit_head' | 'company_admin' | 'analyst' | 'hr_manager' | 'operator') {
+  async deactivateRole(roleId: string, userId: string, companyId: string, role: Role) {
     await this.db.update(userRoles).set({ deactivatedAt: new Date() }).where(eq(userRoles.id, roleId));
     await this.revokeRoleSessions(userId, companyId, role);
     // Tidak ada peran aktif lain → semua sesi pengguna ini dicabut.
