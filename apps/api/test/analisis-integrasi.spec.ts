@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { KUNCI_GABUNGAN, analisisGelombang, cariIdentitas, untukKepalaDivisi, untukManajemen, type DataGelombang, type HasilAnalisis } from '../src/analisis';
 import { buatDataSintetis } from '../src/analisis/sintetis';
+import { acakIdData } from './acak-id';
 
 /**
  * Data sintetis berbentuk PT Sinar Contoh: 140 diundang, 117 selesai, 6 divisi
@@ -131,6 +132,21 @@ describe('Integrasi · PT Sinar Contoh sintetis', () => {
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
     const c = analisisGelombang(data, { jumlahPermutasi: 300, seed: 99 });
     expect(c.jaringan[1].perDivisi.find((d) => d.divisiId === divisi.Produksi)!.silo.lebihKeDalam).toBe(true);
+  });
+
+  it('tidak bergantung pada UUID: id diganti UUID acak dan urutan masukan diacak (3 kali) memberi hasil identik', () => {
+    const dasar = JSON.parse(JSON.stringify(analisisGelombang(data, { jumlahPermutasi: 300 })));
+    for (let run = 1; run <= 3; run++) {
+      const acak = acakIdData(data, run);
+      expect(acak.kembalikan(analisisGelombang(acak.data, { jumlahPermutasi: 300 }))).toEqual(dasar);
+    }
+  });
+
+  it('tanpa kode pegawai, urutan masukan yang diacak tetap memberi hasil identik (urut menurut id)', () => {
+    const tanpaKode = { ...data, orang: data.orang.map(({ kode: _k, ...o }) => o) };
+    const dasar = JSON.stringify(analisisGelombang(tanpaKode, { jumlahPermutasi: 300 }));
+    const balik = { ...tanpaKode, orang: [...tanpaKode.orang].reverse(), unit: [...tanpaKode.unit].reverse(), pilihan: [...tanpaKode.pilihan].reverse() };
+    expect(JSON.stringify(analisisGelombang(balik, { jumlahPermutasi: 300 }))).toBe(dasar);
   });
 
   it('metode "hanya responden lengkap": 117 titik dan uji 11 tidak dijalankan', () => {

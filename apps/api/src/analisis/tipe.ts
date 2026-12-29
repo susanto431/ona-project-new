@@ -23,6 +23,11 @@ export type StatusSifatKerja = 'isian_admin' | 'dikonfirmasi' | 'dikoreksi_kepal
 export interface OrangGelombang {
   /** employee_id. Hanya dipakai di dalam mesin dan tampilan tim analis. */
   id: string;
+  /**
+   * Kode pegawai (wave_employee_snapshots.code). Dipakai untuk mengurutkan orang secara stabil agar hasil
+   * tidak bergantung pada urutan id acak (UUID). Bila kosong, urutan memakai id.
+   */
+  kode?: string | null;
   divisiId: string | null;
   departemenId?: string | null;
   cabang?: string | null;

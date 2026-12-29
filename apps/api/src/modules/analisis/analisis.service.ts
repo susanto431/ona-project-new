@@ -27,6 +27,7 @@ import {
   KUNCI_GABUNGAN,
   VERSI_MESIN,
   analisisGelombang,
+  bandingkanHipotesis,
   pastikanTanpaIdentitas,
   type DataGelombang,
   type HasilAnalisis,
@@ -286,7 +287,9 @@ export class AnalisisService {
   }
 
   /**
-   * Upsert hipotesis awal ke tabel findings. Kode T1… tetap untuk kunci hipotesis yang sama.
+   * Upsert hipotesis awal ke tabel findings. Kode T1… tetap untuk kunci hipotesis yang sama (idempoten).
+   * Draf baru diberi nomor berikutnya menurut urutan kanon §12.5 (bandingkanHipotesis di mesin.ts): bukan temuan paling akhir,
+   * lalu kategori Alert > Perlu perhatian > Baik > netral, lalu keyakinan Tinggi > Sedang > Rendah, lalu kunci.
    * Temuan yang sudah diputuskan dikembalikan ke "Perlu ditinjau" bila keyakinan, tanda dugaan, atau kategori warnanya berubah,
    * atau bila polanya tidak muncul lagi. Teks yang sudah diubah tim analis tidak pernah ditimpa.
    */
@@ -299,7 +302,8 @@ export class AnalisisService {
     let baru = 0;
     const now = new Date();
 
-    const pilih = hasil.hipotesis.filter(masukDraf);
+    // hasil.hipotesis sudah berurutan (seri dipecah kunci di mesin); sort stabil ini menjaga aturan urutan bila mesin berubah.
+    const pilih = hasil.hipotesis.filter(masukDraf).sort(bandingkanHipotesis);
     for (const h of pilih) {
       const draf = susunTeks(h, hasil, unit, sifat);
       const evidence = pastikanTanpaIdentitas(buktiTemuan(h, hasil), ids);

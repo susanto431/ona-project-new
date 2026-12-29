@@ -1,6 +1,7 @@
 /**
  * Mesin analisis Gelombang 2: satu panggilan per gelombang setelah pengumpulan ditutup.
- * Hasilnya disimpan (oleh modul lain) lalu dibaca layar E1–E9. Fungsi ini murni dan deterministik untuk seed yang sama.
+ * Hasilnya disimpan (oleh modul lain) lalu dibaca layar E1–E9. Fungsi ini murni dan deterministik untuk seed yang sama,
+ * dan tidak bergantung pada id acak (UUID) atau urutan baris masukan: data diurutkan dulu secara kanonik (kanonkanData).
  */
 import { buatAcak, turunanSeed } from './acak';
 import type { DasarGraf, Graf } from './graf';
@@ -193,6 +194,37 @@ interface Konteks {
   kepala: Set<string>;
 }
 
+/** Pembanding string per titik kode (tidak bergantung locale), untuk urutan yang sama di semua mesin. */
+const banding = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Urutan masukan yang stabil dan tidak bergantung pada id acak (UUID) maupun urutan baris dari database:
+ * - orang menurut kode pegawai, lalu id (indeks titik graf, pemecah seri peran, dan aliran bilangan acak mengikuti urutan ini);
+ * - unit: departemen lebih dulu, lalu nama, nama induk, kode kepala unit, dan terakhir id.
+ * Urutan unit juga menentukan arah pasangan "sedikit orang" (unit pertama menjadi subjek judul).
+ */
+export function kanonkanData(data: DataGelombang): DataGelombang {
+  const kodeOrang = new Map(data.orang.map((o) => [o.id, o.kode ?? '']));
+  const orang = [...data.orang].sort((a, b) => banding(a.kode ?? '', b.kode ?? '') || banding(a.id, b.id));
+  const namaUnit = new Map(data.unit.map((u) => [u.id, u.nama]));
+  const kunciUnit = (u: DataGelombang['unit'][number]) => [
+    u.jenis === 'department' ? '0' : '1',
+    u.nama,
+    u.indukId ? (namaUnit.get(u.indukId) ?? '') : '',
+    u.kepalaId ? (kodeOrang.get(u.kepalaId) ?? '') : '',
+  ];
+  const unit = [...data.unit].sort((a, b) => {
+    const ka = kunciUnit(a);
+    const kb = kunciUnit(b);
+    for (let i = 0; i < ka.length; i++) {
+      const c = banding(ka[i], kb[i]);
+      if (c) return c;
+    }
+    return banding(a.id, b.id);
+  });
+  return { ...data, orang, unit };
+}
+
 const MODE_UTAMA: Record<ParameterAnalisis['metodeDataHilang'], ModeData> = {
   imp: 'apa_adanya',
   lengkap: 'responden_lengkap',
@@ -201,7 +233,9 @@ const MODE_UTAMA: Record<ParameterAnalisis['metodeDataHilang'], ModeData> = {
 
 function buatKonteks(data: DataGelombang, p: ParameterAnalisis): Konteks {
   const dasar = siapkanDasar(data);
-  const divisiUnit = data.unit.filter((u) => u.jenis === 'division').sort((a, b) => a.nama.localeCompare(b.nama, 'id') || a.id.localeCompare(b.id));
+  // data.unit sudah berurutan kanonik (kanonkanData); sort stabil, jadi nama yang sama tetap mengikuti urutan itu.
+  const urutanUnit = new Map(data.unit.map((u, i) => [u.id, i]));
+  const divisiUnit = data.unit.filter((u) => u.jenis === 'division').sort((a, b) => a.nama.localeCompare(b.nama, 'id'));
   const divisiIndeks = new Map(divisiUnit.map((u, i) => [u.id, i]));
   const divisiOrang = new Map<string, number>();
   const cabangNama = [...new Set(data.orang.map((o) => o.cabang).filter((c): c is string => !!c))].sort((a, b) => a.localeCompare(b, 'id'));
@@ -218,7 +252,7 @@ function buatKonteks(data: DataGelombang, p: ParameterAnalisis): Konteks {
     departemenIdOrang.set(o.id, o.departemenId ?? null);
     if (o.masaKerjaBulan !== null && o.masaKerjaBulan !== undefined && o.masaKerjaBulan < p.batasPegawaiBaruBulan) pegawaiBaru.add(o.id);
   }
-  const unitPola = new Map<string, UnitPola>(data.unit.map((u) => [u.id, { id: u.id, nama: u.nama, jenis: u.jenis, indukId: u.indukId ?? null }]));
+  const unitPola = new Map<string, UnitPola>(data.unit.map((u) => [u.id, { id: u.id, nama: u.nama, jenis: u.jenis, indukId: u.indukId ?? null, urutan: urutanUnit.get(u.id)! }]));
   const kepala = new Set(data.unit.map((u) => u.kepalaId).filter((x): x is string => !!x));
   return {
     data,
@@ -420,8 +454,9 @@ function hitungRespons(orang: DataGelombang['orang']): Respons {
  * @param data data gelombang (lihat tipe.ts)
  * @param ubahParameter nilai parameter yang diubah tim analis; selebihnya nilai rekomendasi
  */
-export function analisisGelombang(data: DataGelombang, ubahParameter: Partial<ParameterAnalisis> = {}): HasilAnalisis {
+export function analisisGelombang(dataMasuk: DataGelombang, ubahParameter: Partial<ParameterAnalisis> = {}): HasilAnalisis {
   const p = siapkanParameter(ubahParameter);
+  const data = kanonkanData(dataMasuk);
   const ctx = buatKonteks(data, p);
   const { dasar, modeUtama } = ctx;
   const catatan: string[] = [];
@@ -614,7 +649,11 @@ function hitungUjiKualitas(
         if (!perubahan11.some((x) => x.jaringan === c.jaringan && x.kelompok === c.kelompok)) perubahan11.push(c);
       }
     }
-    perubahan11 = perubahan11.sort((a, b) => a.jaringan.localeCompare(b.jaringan) || a.kelompok.localeCompare(b.kelompok));
+    const kunciKelompok = (k: string) => {
+      const u = ctx.unitPola.get(k);
+      return u ? `u${String(u.urutan).padStart(6, '0')}` : k;
+    };
+    perubahan11 = perubahan11.sort((a, b) => banding(a.jaringan, b.jaringan) || banding(kunciKelompok(a.kelompok), kunciKelompok(b.kelompok)));
   }
   const u11 = uji11KepekaanDataHilang({
     dijalankan: jalan11,
@@ -816,7 +855,35 @@ function susunHipotesis(ctx: Konteks, hasilJaringan: HasilJaringan[], uji: Hasil
       });
     }
   }
-  return out.sort((a, b) => urutanKeyakinan(b.keyakinan.tingkat) - urutanKeyakinan(a.keyakinan.tingkat) || a.kunci.localeCompare(b.kunci));
+  // Kunci urut = kunci hipotesis dengan id unit diganti urutan kanonik unit, agar seri tidak dipecah oleh UUID.
+  const kunciUrut = new Map(
+    out.map((h) => [
+      h,
+      h.kunci
+        .split(':')
+        .map((x) => {
+          const u = ctx.unitPola.get(x);
+          return u ? `u${String(u.urutan).padStart(6, '0')}` : x;
+        })
+        .join(':'),
+    ]),
+  );
+  return out.sort((a, b) => bandingkanHipotesis(a, b) || banding(kunciUrut.get(a)!, kunciUrut.get(b)!));
+}
+
+/**
+ * Urutan hipotesis (dan urutan penomoran T draf baru), kanon §12.5:
+ * bukan temuan paling akhir; lalu kategori Alert > Perlu perhatian > Baik > netral; lalu keyakinan Tinggi > Sedang > Rendah.
+ * Seri berikutnya dipecah dengan kunci (lihat susunHipotesis).
+ */
+export function bandingkanHipotesis(a: Pick<HipotesisAwal, 'keyakinan' | 'kategori'>, b: Pick<HipotesisAwal, 'keyakinan' | 'kategori'>): number {
+  const bukanA = a.keyakinan.tingkat === 'bukan_temuan' ? 1 : 0;
+  const bukanB = b.keyakinan.tingkat === 'bukan_temuan' ? 1 : 0;
+  return bukanA - bukanB || urutanKategori(b.kategori) - urutanKategori(a.kategori) || urutanKeyakinan(b.keyakinan.tingkat) - urutanKeyakinan(a.keyakinan.tingkat);
+}
+
+function urutanKategori(k: KategoriWarna | null): number {
+  return k === null ? 0 : { alert: 3, perlu_perhatian: 2, baik: 1 }[k];
 }
 
 function urutanKeyakinan(t: TingkatKeyakinan): number {
