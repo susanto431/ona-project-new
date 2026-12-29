@@ -6,7 +6,7 @@ import { AuditService } from './audit.service';
 import { WaveService } from './wave.service';
 import { badRequest, conflict, notFound } from './errors';
 import { sha256 } from './crypto';
-import { CONSENT_TEXT } from './content';
+import { consentFor } from './content';
 import { batasKoreksi, jarakKata } from './jenis';
 
 /** Teks pertanyaan saat kuesioner dikunci: teks lama pada koreksi pertama untuk kode itu, atau teks sekarang. */
@@ -87,7 +87,7 @@ export class KoreksiService {
     await this.db.transaction(async (tx) => {
       const [kini] = await tx.select().from(questionnaires).where(eq(questionnaires.id, q.id)).for('update');
       const items = kini.items.map((i) => (i.code === it.code ? { ...i, text: teks } : i));
-      const hash = kini.lockedAt ? sha256(JSON.stringify({ items, consent: CONSENT_TEXT, consentVersion: kini.consentVersion })) : kini.contentHash;
+      const hash = kini.lockedAt ? sha256(JSON.stringify({ items, consent: consentFor(kini.consentVersion).text, consentVersion: kini.consentVersion })) : kini.contentHash;
       await tx
         .update(questionnaires)
         .set({ items, contentHash: hash, corrections: [...(kini.corrections ?? []), catatan] })
