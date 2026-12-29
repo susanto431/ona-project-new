@@ -38,7 +38,7 @@ const id = computed(() => `temuan-${props.t.kode}`);
           <button
             v-if="!props.lengkap"
             class="btn btn-ghost btn-sm"
-            style="min-height: 44px"
+            style="min-height: 44px; margin-left: auto"
             type="button"
             :aria-expanded="buka"
             :aria-controls="`${id}-rinci`"

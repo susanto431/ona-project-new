@@ -142,7 +142,7 @@ const banner = computed(() => {
   return n
     ? {
         judul: `Pola siap dipakai untuk temuan: ${b.silo.length} divisi berpotensi silo, ${b.pusat.length} pusat informasi`,
-        teks: `${kalimat.join(' ')} ${n === 1 ? 'Pola ini' : n === 2 ? 'Keduanya' : 'Semuanya'} sudah menjadi bahan hipotesis awal di Validasi temuan.`,
+        teks: `${kalimat.join(' ')} ${n === 1 ? 'Pola ini' : n === 2 ? 'Keduanya' : 'Semuanya'} sudah menjadi draf temuan.`,
       }
     : { judul: 'Belum ada pola antardivisi yang memenuhi aturan label', teks: 'Angka per divisi di bawah tetap bisa dibaca sebagai bahan pertanyaan pendalaman.' };
 });
@@ -250,7 +250,7 @@ let jam30: ReturnType<typeof setInterval> | undefined;
 onMounted(() => (jam30 = setInterval(() => (sekarang.value = Date.now()), 30_000)));
 onBeforeUnmount(() => clearInterval(jam30));
 const berakhirPada = computed(() => (terakhirAktif.value ? terakhirAktif.value + SESI_MENIT * 60_000 : null));
-const sisaMenit = computed(() => (berakhirPada.value ? Math.max(0, Math.ceil((berakhirPada.value - sekarang.value) / 60_000)) : null));
+const sisaMenit = computed(() => (berakhirPada.value ? Math.min(SESI_MENIT, Math.max(0, Math.ceil((berakhirPada.value - sekarang.value) / 60_000))) : null));
 watch(sisaMenit, (m) => {
   if (m === 0 && petaTerbuka.value) kunciLokal('Sesi peta berakhir setelah 60 menit tanpa aktivitas. Pilih keperluan dan verifikasi lagi untuk membuka peta. Angka tanpa nama tetap terbuka.');
 });
@@ -680,8 +680,8 @@ async function jalankan() {
                   <h2 id="e4-map-h" class="h2">Peta jaringan dengan identitas peserta · {{ j.label }}</h2>
                   <p class="b2 muted m-0">Pilih titik atau cari orang untuk melihat peran dan asal angkanya. Bentuk dan warna menunjukkan peran.</p>
                 </div>
-                <div class="flex flex-col items-start gap-1">
-                  <span class="pill pill-brand"><i class="ri-shield-check-line" aria-hidden="true"></i>Terverifikasi · sesi berakhir setelah 60 menit tanpa aktivitas</span>
+                <div class="flex flex-col items-start gap-1" style="min-width: 0; max-width: 100%">
+                  <span class="pill pill-brand" style="white-space: normal"><i class="ri-shield-check-line" aria-hidden="true"></i>Terverifikasi · sesi berakhir setelah 60 menit tanpa aktivitas</span>
                   <span v-if="peta" class="b3 muted tnum">Keperluan: {{ peta.sesi.keperluan }} · dibuka pukul {{ jam(peta.sesi.dibuka) }} WIB</span>
                   <span v-if="sisaMenit !== null && berakhirPada" class="b3 muted tnum" aria-live="polite">
                     Sisa sekitar {{ sisaMenit }} menit bila tidak ada aktivitas (sampai pukul {{ jam(new Date(berakhirPada)) }} WIB)
@@ -743,7 +743,7 @@ async function jalankan() {
                     {{ persen(par.batasPeran) }} teratas per jaringan, diuji jackknife; daftar, bukan peringkat.
                   </p>
 
-                  <div v-if="tampilTabel" id="e4-maptbl" class="table-scroll">
+                  <div v-if="tampilTabel" id="e4-maptbl" class="table-scroll" style="position: relative">
                     <table class="t">
                       <caption class="b2s" style="text-align: left; padding: 0 0 8px">
                         Orang di peta · {{ j.label }} · {{ barisTabel.length }} orang{{ kata.length ? ' cocok dengan pencarian' : '' }}
@@ -818,7 +818,7 @@ async function jalankan() {
                     </div>
                     <p v-if="!orangTerpilih" class="b2 m-0">Pilih titik di peta, hasil pencarian, atau nama di tabel untuk melihat peran dan asal angkanya.</p>
                     <template v-else>
-                      <dl class="grid gap-2 m-0 b2" style="grid-template-columns: minmax(0, 1fr) auto">
+                      <dl class="grid gap-2 m-0 b2" style="grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)">
                         <dt class="muted">Divisi / departemen</dt>
                         <dd class="m-0 text-right">{{ orangTerpilih.divisi }}{{ orangTerpilih.departemen ? ` / ${orangTerpilih.departemen}` : '' }}</dd>
                         <dt class="muted">Cabang</dt>
@@ -864,7 +864,7 @@ async function jalankan() {
                 <CaraMembaca judul="Pola antardivisi" :isi="caraPola" />
               </div>
               <div v-if="!j.divisi.length" class="section b2">Belum ada angka per divisi untuk jaringan ini.</div>
-              <div v-else class="table-scroll">
+              <div v-else class="table-scroll" style="position: relative">
                 <table class="t">
                   <thead>
                     <tr>
@@ -946,7 +946,7 @@ async function jalankan() {
                   <span class="b2">Pegawai baru tidak pernah diberi label pinggiran.</span>
                 </div>
               </div>
-              <div class="table-scroll">
+              <div class="table-scroll" style="position: relative">
                 <table class="t">
                   <thead>
                     <tr>

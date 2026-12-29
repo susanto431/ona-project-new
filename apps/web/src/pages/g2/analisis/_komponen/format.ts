@@ -24,7 +24,9 @@ export const angka1 = (n: number | null | undefined) => (n === null || n === und
 export const angka = (n: number | null | undefined, d = 2) => (n === null || n === undefined ? '–' : new Intl.NumberFormat('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d }).format(n));
 export const persen = (x: number | null | undefined) => (x === null || x === undefined ? '–' : `${Math.round(x * 100)}%`);
 /** "A, B dan C" */
-export const gabung = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} dan ${xs[xs.length - 1]}`);
+/** Daftar ala papan: "A dan B", "A, B, dan C" (koma sebelum "dan" untuk tiga atau lebih). */
+export const gabung = (xs: string[]) =>
+  xs.length <= 1 ? xs.join('') : xs.length === 2 ? `${xs[0]} dan ${xs[1]}` : `${xs.slice(0, -1).join(', ')}, dan ${xs[xs.length - 1]}`;
 
 export type Kategori = 'baik' | 'perlu_perhatian' | 'alert' | null;
 export const PILL_KATEGORI: Record<string, string> = { baik: 'pill-good', perlu_perhatian: 'pill-warn', alert: 'pill-alert' };

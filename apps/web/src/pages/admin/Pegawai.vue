@@ -403,7 +403,7 @@ const heroStatus = computed(() => {
           </div>
           <div v-else-if="preview" class="section flex flex-wrap items-center gap-3">
             <i class="ri-file-excel-2-line" style="font-size: 24px; color: var(--status-good-text)" aria-hidden="true"></i>
-            <div style="flex: 1; min-width: 0">
+            <div style="flex: 1 1 180px; min-width: 0">
               <div class="b2s">{{ preview.fileName }}</div>
               <div class="b3 muted tnum">{{ fmtNum(preview.total) }} baris · belum disimpan</div>
             </div>
@@ -503,7 +503,7 @@ const heroStatus = computed(() => {
             <span class="b3 muted">{{ preview.sifatKerja ? 'Dari lembar "Divisi" di berkas Anda. Bisa diubah di sini.' : 'Lembar "Divisi" tidak ada di berkas: semua "Tidak tahu". Bisa diisi di sini.' }}</span>
           </div>
           <p class="b2 m-0">Kenapa ditanyakan: label "berpotensi silo" di hasil survei hanya dipakai bila sifat kerja divisi memang saling bergantung dengan divisi lain.</p>
-          <div class="table-scroll">
+          <div class="table-scroll relative">
             <table class="t" style="min-width: 760px">
               <thead>
                 <tr>

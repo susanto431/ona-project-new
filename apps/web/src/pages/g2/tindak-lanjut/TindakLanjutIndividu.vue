@@ -32,9 +32,9 @@ async function load(awal = false) {
     gagal.value =
       e instanceof ApiError && e.code === 'perlu_verifikasi_ulang'
         ? 'Masukkan kode dari email untuk membuka tindak lanjut individu. Tekan Coba lagi untuk meminta kode.'
-        : e instanceof ApiError
+        : e instanceof ApiError && e.status < 500
           ? e.message
-          : 'Periksa koneksi, lalu coba lagi.';
+          : 'Periksa koneksi Anda, lalu coba lagi. Catatan yang sudah tersimpan tetap aman.';
   } finally {
     loading.value = false;
   }
@@ -115,7 +115,7 @@ async function setelahSimpan() {
               <span class="b2s">Belum ada tindak lanjut individu</span>
               <span class="b3">Buka data dengan identitas peserta, pilih orang, lalu tekan "Tambah tindak lanjut".</span>
             </div>
-            <div v-else class="table-scroll">
+            <div v-else class="table-scroll relative">
               <table class="t">
                 <caption class="sr-only">Tindak lanjut individu, kode peserta tanpa nama</caption>
                 <thead>
@@ -132,7 +132,7 @@ async function setelahSimpan() {
                 </thead>
                 <tbody>
                   <tr v-for="c in catatan" :key="c.id">
-                    <td><div class="b2s tnum">{{ c.kode }}</div><div class="b3 muted">{{ c.divisi }}</div></td>
+                    <td><div class="b2s tnum" style="white-space: nowrap">{{ c.kode }}</div><div class="b3 muted">{{ c.divisi }}</div></td>
                     <td class="b2">{{ c.jenisLabel }}</td>
                     <td class="b3" style="min-width: 240px">
                       {{ c.rencana }}

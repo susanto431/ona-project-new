@@ -409,10 +409,10 @@ const sumberModal = computed(() => {
           <div class="section flex flex-col gap-2">
             <span class="b3s muted">Arti status</span>
             <div class="b3 flex flex-wrap" style="gap: 8px 24px">
-              <span class="flex items-center gap-2"><span class="pill pill-info"><i class="ri-checkbox-circle-line" aria-hidden="true"></i>Dikonfirmasi</span>kepala divisi setuju atau mengisi sendiri</span>
-              <span class="flex items-center gap-2"><span class="pill pill-info"><i class="ri-checkbox-circle-line" aria-hidden="true"></i>Dikoreksi kepala divisi</span>jawaban kepala divisi yang dipakai</span>
-              <span class="flex items-center gap-2"><span class="pill pill-brand"><i class="ri-time-line" aria-hidden="true"></i>Menunggu kepala divisi</span>masih bisa Anda ubah</span>
-              <span class="flex items-center gap-2"><span class="pill pill-neutral"><i class="ri-question-line" aria-hidden="true"></i>Tidak tahu · menunggu kepala divisi</span>kepala divisi yang mengisi</span>
+              <span class="flex flex-wrap items-center" style="gap: 4px 8px"><span class="pill pill-info"><i class="ri-checkbox-circle-line" aria-hidden="true"></i>Dikonfirmasi</span>kepala divisi setuju atau mengisi sendiri</span>
+              <span class="flex flex-wrap items-center" style="gap: 4px 8px"><span class="pill pill-info"><i class="ri-checkbox-circle-line" aria-hidden="true"></i>Dikoreksi kepala divisi</span>jawaban kepala divisi yang dipakai</span>
+              <span class="flex flex-wrap items-center" style="gap: 4px 8px"><span class="pill pill-brand"><i class="ri-time-line" aria-hidden="true"></i>Menunggu kepala divisi</span>masih bisa Anda ubah</span>
+              <span class="flex flex-wrap items-center" style="gap: 4px 8px"><span class="pill pill-neutral"><i class="ri-question-line" aria-hidden="true"></i>Tidak tahu · menunggu kepala divisi</span>kepala divisi yang mengisi</span>
             </div>
           </div>
         </section>

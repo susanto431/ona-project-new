@@ -10,7 +10,7 @@ const props = defineProps<{ t: TemuanSalinan; lengkap?: boolean }>();
 </script>
 
 <template>
-  <li class="section flex flex-col gap-3" style="background: var(--bg-primary)">
+  <li class="section flex flex-col gap-3" style="background: var(--bg-light)">
     <div class="flex flex-col gap-2">
       <div class="flex flex-wrap items-start gap-2">
         <span class="b2s tnum" style="flex: none">{{ props.t.kode }}</span>

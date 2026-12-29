@@ -12,7 +12,7 @@ const lebar = (n: number) => `${Math.max(0, Math.min(100, n))}%`;
 
 <template>
   <div class="flex flex-col gap-3">
-    <div class="table-scroll">
+    <div class="table-scroll" style="position: relative">
       <table class="t">
         <caption class="sr-only">{{ props.aria }}</caption>
         <thead>

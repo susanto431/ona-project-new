@@ -43,7 +43,7 @@ async function load(awal = false) {
   try {
     data.value = await get<Res>('/program');
   } catch (e) {
-    gagal.value = e instanceof ApiError ? e.message : 'Periksa koneksi, lalu coba lagi.';
+    gagal.value = e instanceof ApiError && e.status < 500 ? e.message : 'Periksa koneksi Anda, lalu coba lagi. Program dan kemajuan yang sudah tersimpan tetap aman.';
   } finally {
     loading.value = false;
   }
@@ -238,7 +238,7 @@ const temuanLink = (kode: string) => (isAnalis.value ? null : `/hasil/temuan/${k
                 <span class="b2s">Tidak ada program dengan saringan ini</span>
                 <button type="button" class="btn btn-secondary btn-sm" style="min-height: 44px" @click="hapusSaringan">Tampilkan semua program</button>
               </div>
-              <div v-else class="table-scroll">
+              <div v-else class="table-scroll relative">
                 <table class="t">
                   <caption class="sr-only">Program tindak lanjut organisasi dan divisi</caption>
                   <thead>

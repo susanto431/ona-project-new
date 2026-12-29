@@ -259,7 +259,7 @@ const terakhirUnduh = computed(() => {
             <h2 id="siapa-judul" class="h2">Siapa yang sudah bisa melihat</h2>
             <p class="b2 muted m-0">Sampai Anda menekan Terbitkan, hasil analisis hanya terbuka untuk tim analis. Peran lain melihat tahap dan tingkat respons saja.</p>
           </div>
-          <div class="table-scroll">
+          <div class="table-scroll" style="position: relative">
             <table class="t">
               <thead>
                 <tr><th scope="col">Peran</th><th scope="col">Siapa</th><th scope="col">Melihat hasil?</th><th scope="col">Yang tampil bagi mereka sekarang</th></tr>

@@ -45,7 +45,7 @@ async function load(awal = false) {
     data.value = p;
     anggota.value = a.catatan;
   } catch (e) {
-    gagal.value = e instanceof ApiError ? e.message : 'Periksa koneksi, lalu coba lagi.';
+    gagal.value = e instanceof ApiError && e.status < 500 ? e.message : 'Periksa koneksi Anda, lalu coba lagi. Program dan kemajuan yang sudah tersimpan tetap aman.';
   } finally {
     loading.value = false;
   }
@@ -308,7 +308,7 @@ const terakhir = (a: Anggota) => a.kemajuan[a.kemajuan.length - 1] ?? null;
             <p class="b2 muted m-0">Dibagikan HR manager supaya Anda bisa ikut menjalankannya. Hanya untuk anggota tim yang Anda pimpin langsung.</p>
           </div>
           <p v-if="!anggota.length" class="b2 muted m-0">Belum ada tindak lanjut anggota tim yang dibagikan kepada Anda.</p>
-          <div v-else class="table-scroll">
+          <div v-else class="table-scroll relative">
             <table class="t">
               <caption class="sr-only">Tindak lanjut individu yang dibagikan ke atasan langsung</caption>
               <thead>

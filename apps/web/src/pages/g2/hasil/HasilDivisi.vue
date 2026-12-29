@@ -298,7 +298,7 @@ const unduhTeks = computed(() => {
               <span v-if="t.dugaan" class="pill pill-neutral"><i class="ri-question-line" aria-hidden="true"></i>Dugaan</span>
             </div>
             <p class="b2 tnum m-0">{{ t.apa }}<template v-if="t.keyakinan"> Keyakinan: {{ t.labelKeyakinan }}.</template></p>
-            <p class="b3 muted m-0">{{ t.dasarWarna }}</p>
+            <p class="b3 muted m-0">{{ t.dasarWarna }} Angka internal unit pasangan dan nama orang tidak ditampilkan.</p>
           </div>
         </section>
 
@@ -344,7 +344,7 @@ const unduhTeks = computed(() => {
                 <span>Skala tiap pasangan dimulai dari 0.</span>
               </div>
             </div>
-            <div v-else class="table-scroll">
+            <div v-else class="table-scroll relative">
               <table class="t">
                 <caption class="sr-only">Divisi {{ nama }} dibandingkan median {{ nDiv }} divisi, jaringan {{ labelJar }}</caption>
                 <thead>
@@ -414,7 +414,7 @@ const unduhTeks = computed(() => {
               <h2 id="e8-lap" class="h2">Laporan divisi</h2>
               <p class="b2 muted m-0">Hanya berisi Divisi {{ nama }}, tanpa nama. Setiap halaman diberi watermark nama Anda dan tanggal unduh.</p>
             </div>
-            <RouterLink class="btn btn-secondary self-start" style="min-height: 44px" to="/unit/laporan">
+            <RouterLink class="btn btn-secondary self-start" style="min-height: 44px; white-space: normal; max-width: 100%; text-align: left" to="/unit/laporan">
               <i class="ri-file-download-line" aria-hidden="true"></i>Unduh laporan divisi (PDF{{ d.halamanPdf ? `, ${d.halamanPdf} halaman` : '' }})
             </RouterLink>
             <span class="b3 muted tnum">{{ unduhTeks }}</span>
