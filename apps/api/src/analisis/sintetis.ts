@@ -32,12 +32,12 @@ export interface OpsiSintetis {
 }
 
 export const DIVISI_SINAR_CONTOH: DivisiSintetis[] = [
-  { nama: 'Operasional', diundang: 37, selesai: 30, kerapatanDalam: 0.18, keLuar: 3.5, dayaTarik: 1, sifatKerja: 'saling_bergantung', departemen: [{ nama: 'Gudang & Logistik', anggota: 14 }] },
-  { nama: 'Produksi', diundang: 40, selesai: 31, kerapatanDalam: 0.4, keLuar: 1.6, dayaTarik: 0.8, sifatKerja: 'saling_bergantung' },
-  { nama: 'Pemasaran', diundang: 22, selesai: 19, kerapatanDalam: 0.22, keLuar: 3.1, dayaTarik: 1, sifatKerja: 'saling_bergantung' },
+  { nama: 'Operasional', diundang: 37, selesai: 30, kerapatanDalam: 0.18, keLuar: 3.5, dayaTarik: 1, sifatKerja: 'saling', departemen: [{ nama: 'Gudang & Logistik', anggota: 14 }] },
+  { nama: 'Produksi', diundang: 40, selesai: 31, kerapatanDalam: 0.4, keLuar: 1.6, dayaTarik: 0.8, sifatKerja: 'saling' },
+  { nama: 'Pemasaran', diundang: 22, selesai: 19, kerapatanDalam: 0.22, keLuar: 3.1, dayaTarik: 1, sifatKerja: 'saling' },
   { nama: 'Teknologi Informasi', diundang: 18, selesai: 16, kerapatanDalam: 0.2, keLuar: 5.5, dayaTarik: 3.5, sifatKerja: 'melayani' },
-  { nama: 'Keuangan', diundang: 14, selesai: 12, kerapatanDalam: 0.25, keLuar: 3.4, dayaTarik: 1, sifatKerja: 'saling_bergantung' },
-  { nama: 'SDM', diundang: 9, selesai: 9, kerapatanDalam: 0.28, keLuar: 3.9, dayaTarik: 1.2, sifatKerja: 'saling_bergantung' },
+  { nama: 'Keuangan', diundang: 14, selesai: 12, kerapatanDalam: 0.25, keLuar: 3.4, dayaTarik: 1, sifatKerja: 'saling' },
+  { nama: 'SDM', diundang: 9, selesai: 9, kerapatanDalam: 0.28, keLuar: 3.9, dayaTarik: 1.2, sifatKerja: 'saling' },
 ];
 
 const NAMA_JARINGAN: [string, string, string][] = [
@@ -182,7 +182,7 @@ export function divisiBesar(jumlahOrang: number, jumlahDivisi = 10): DivisiSinte
     kerapatanDalam: i === 0 ? 0.08 : 0.05,
     keLuar: i === 0 ? 1.5 : 3.5,
     dayaTarik: i === 1 ? 3 : 1,
-    sifatKerja: 'saling_bergantung' as const,
+    sifatKerja: 'saling' as const,
     departemen: [{ nama: `Departemen ${i + 1}A`, anggota: Math.floor(per / 3) }],
   }));
 }

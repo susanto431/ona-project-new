@@ -139,7 +139,7 @@ export function analisisSilo(
     const jumlahCara = Number(caraMedian) + Number(caraTertil) + Number(caraPermutasi);
     const sk = info[k]?.sifatKerja;
     const st = info[k]?.statusSifatKerja;
-    const sifatMenuntutLintas = !sk || sk === 'tidak_tahu' ? null : sk === 'saling_bergantung';
+    const sifatMenuntutLintas = !sk || sk === 'tidak_tahu' ? null : sk === 'saling';
     const tervalidasi = !!st && TERVALIDASI.has(st) && sifatMenuntutLintas !== null;
     const mengarah = !lebihKeDalam && (caraMedian || (!!t && t.z <= p.batasZ));
     return {
