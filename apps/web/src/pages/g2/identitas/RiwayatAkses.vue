@@ -132,7 +132,7 @@ const sejak = computed(() => data.value?.gelombang?.sejak ?? null);
 const countText = computed(() => {
   const d = data.value;
   if (!d) return '';
-  if (hasFilter.value) return `Menampilkan ${d.items.length} dari ${d.total} kejadian`;
+  if (hasFilter.value) return d.items.length ? `Menampilkan ${d.items.length} dari ${d.total} kejadian` : 'Tidak ada kejadian yang cocok dengan pencarian ini';
   return sejak.value ? `Menampilkan ${d.total} kejadian sejak ${tglPanjang(sejak.value)}` : `Menampilkan ${d.total} kejadian`;
 });
 const ekspor7Teks = computed(() => {
