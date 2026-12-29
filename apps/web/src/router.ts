@@ -58,7 +58,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/analisis/temuan/:kode', component: () => import('@/pages/g2/analisis/ValidasiTemuan.vue'), meta: { area: 'user', roles: ANALIS, title: 'Validasi temuan', layar: 'E5' } },
   { path: '/analisis/terbitkan', component: () => import('@/pages/g2/analisis/Terbitkan.vue'), meta: { area: 'user', roles: ANALIS, title: 'Terbitkan', layar: 'E6' } },
   { path: '/analisis/parameter', component: () => import('@/pages/g2/analisis/Parameter.vue'), meta: { area: 'user', roles: ANALIS, title: 'Parameter analisis', layar: 'E11' } },
-  { path: '/analisis/triangulasi', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Triangulasi data tambahan', layar: 'E13' } },
+  { path: '/analisis/triangulasi', component: () => import('@/pages/g2/analisis/Triangulasi.vue'), meta: { area: 'user', roles: ANALIS, title: 'Triangulasi data tambahan', layar: 'E13' } },
 
   // Gelombang 2 · pembaca hasil (E7, E9, E15 Layar 2) dan HR manager (E10, E14)
   { path: '/hasil', component: Segera, meta: { area: 'user', roles: PEMBACA, title: 'Hasil survei', layar: 'E7' } },

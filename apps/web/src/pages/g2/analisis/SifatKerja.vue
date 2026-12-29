@@ -29,6 +29,8 @@ type Divisi = {
   bisaIsi: boolean;
   bisaRevisi: boolean;
   label: Label | null;
+  /** E13: usulan sistem dari data tambahan (uraian jabatan). Hanya usulan; keputusan lewat Isi/Revisi. */
+  usulanData?: { nilai: Nilai; ringkasan: string; berkas: string; sesuai: boolean }[];
 };
 type Data = {
   keadaan: 'belum_ditutup' | 'siap';
@@ -349,6 +351,13 @@ async function simpan() {
                   <td>
                     <div class="b2">{{ L(x.berlaku.nilai) }}</div>
                     <div class="b3 muted">{{ sumber(x) }}</div>
+                    <div v-for="(u, i) in x.usulanData ?? []" :key="i" class="b3 flex items-start gap-1" style="margin-top: 4px">
+                      <i class="ri-stack-line" aria-hidden="true" style="font-size: 16px"></i>
+                      <span
+                        >Usulan sistem dari data tambahan: <span class="b3s">{{ L(u.nilai).toLowerCase() }}</span>{{ u.sesuai ? ' (sudah sama dengan yang dipakai)' : '' }} ·
+                        <RouterLink to="/analisis/triangulasi" class="link">{{ u.berkas }}</RouterLink></span
+                      >
+                    </div>
                   </td>
                   <td>
                     <span :class="['pill', PILL[x.status].pill]"><i :class="PILL[x.status].ikon" aria-hidden="true"></i>{{ PILL[x.status].label }}</span>

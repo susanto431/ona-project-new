@@ -16,6 +16,7 @@ import type { UserCtx } from '../../common/auth/context';
 import { analysisResults, employees, findings, units, unitWorkNatures, users, type SifatKerja } from '../../db/schema';
 import { AnalisisService } from './analisis.service';
 import { sifatBerlaku } from './muat-data';
+import { usulanSifatKerjaTriangulasi } from './triangulasi/laporan';
 
 export type StatusAlur = 'dikonfirmasi' | 'dikoreksi_kepala' | 'belum_dikonfirmasi' | 'diisi_analis' | 'direvisi_analis';
 
@@ -90,6 +91,8 @@ export class SifatKerjaService {
       .where(and(eq(units.companyId, companyId), eq(units.kind, 'division')))
       .orderBy(asc(units.name));
     const lb = await this.label(companyId, w.id);
+    // E13: usulan sistem dari data tambahan (uraian jabatan). Hanya usulan; keputusan tetap lewat Isi/Revisi di layar ini.
+    const usulanData = await usulanSifatKerjaTriangulasi(this.db, companyId, w.id);
 
     const divisi = rows.map((r) => {
       const s = r.s;
@@ -116,6 +119,7 @@ export class SifatKerjaService {
         bisaIsi: status === 'belum_dikonfirmasi',
         bisaRevisi: status !== 'belum_dikonfirmasi',
         label: l,
+        usulanData: (usulanData.get(r.u.id) ?? []).map((x) => ({ nilai: x.nilai, ringkasan: x.ringkasan, berkas: x.berkas, sesuai: x.nilai === b.nilai })),
       };
     });
     const n = (st: StatusAlur) => divisi.filter((d) => d.status === st).length;

@@ -1072,7 +1072,12 @@ export const identityAccessEvents = pgTable(
 );
 
 export type JenisBerkasTriangulasi = 'fgd' | 'wawancara' | 'struktur_jabatan' | 'penilaian_kinerja' | 'lainnya';
-/** E13 (opsional per proyek): berkas data tambahan. Maks. 20 MB; .docx/.pdf/.txt/.xlsx/.csv. Hanya tim analis. */
+/**
+ * E13 (opsional per proyek): berkas data tambahan. .docx/.pdf/.txt/.xlsx/.csv. Hanya tim analis.
+ * Isi disimpan di kolom `content` (bytea) dengan batas 4 MB per berkas (batas badan permintaan fungsi Vercel 4,5 MB);
+ * `storage_key` dicadangkan bila kelak memakai penyimpanan luar. Status 'perlu_ringkasan' = teks tidak bisa dibaca
+ * sistem (mis. PDF hasil pindaian), tim analis menulis ringkasannya (`analyst_summary`) lalu sistem membaca ringkasan itu.
+ */
 export const triangulationFiles = pgTable(
   'triangulation_files',
   {
@@ -1093,7 +1098,11 @@ export const triangulationFiles = pgTable(
     dataLevel: text('data_level'),
     /** Berisi identitas (selalu true untuk penilaian kinerja): dibuka dengan kode email dan tercatat di E12. */
     hasIdentity: boolean('has_identity').notNull().default(false),
-    status: text('status').$type<'dibaca' | 'selesai' | 'gagal'>().notNull().default('dibaca'),
+    status: text('status').$type<'dibaca' | 'selesai' | 'gagal' | 'perlu_ringkasan'>().notNull().default('dibaca'),
+    /** Catatan hasil baca sistem, mis. "24 bagian teks dibaca" atau alasan teks tidak terbaca. */
+    readNote: text('read_note'),
+    /** Ringkasan isi yang ditulis tim analis bila sistem tidak bisa membaca teksnya (tanpa nama narasumber). */
+    analystSummary: text('analyst_summary'),
     uploadedBy: uuid('uploaded_by'),
     uploadedAt: ts('uploaded_at').notNull().defaultNow(),
     deletedAt: ts('deleted_at'),
@@ -1120,6 +1129,11 @@ export const triangulationLinks = pgTable(
     /** Ringkasan parafrase sistem (bukan kutipan langsung). */
     summary: text('summary').notNull(),
     location: text('location'),
+    /**
+     * Kutipan pendek dari berkas sebagai bukti usulan (nama pegawai disamarkan). Hanya untuk tim analis, tidak pernah
+     * masuk laporan. Kosong untuk berkas berisi identitas: buktinya dibuka lewat berkas dengan kode email.
+     */
+    quote: text('quote'),
     status: text('status').$type<'menunggu' | 'disetujui' | 'ditolak'>().notNull().default('menunggu'),
     /** 'tidak_berkaitan' | 'ringkasan_tidak_sesuai' | 'data_per_orang' | 'lainnya' */
     rejectKind: text('reject_kind'),
