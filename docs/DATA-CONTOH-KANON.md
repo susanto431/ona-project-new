@@ -96,7 +96,7 @@ Jaringan dan kode item:
 ## 7. Aturan peran yang ditegaskan peninjau
 
 - Verifikasi dua langkah HANYA untuk peran yang membuka data dengan identitas peserta (tim analis, HR manager). Admin dan kepala unit tidak.
-- Bentuknya (keputusan 27 Des 2026, komentar MVP-00): kode 6 angka lewat email, hanya saat masuk dari perangkat baru; berlaku 10 menit, sekali pakai; jeda kirim ulang 60 detik; 5 kode salah → kunci 15 menit. "Ingat perangkat ini" (bawaan dicentang) = 30 hari; dicabut saat ganti/atur ulang kata sandi. Tidak ada aplikasi authenticator (keputusan Kartika 28 Des 2026, komentar MVP-E10): di Gelombang 2 membuka data dengan identitas peserta meminta kode email lagi bila sudah lebih dari 15 menit tidak dipakai; kode lewat WhatsApp menyusul (layanan berbayar).
+- Bentuknya (keputusan 27 Des 2026, komentar MVP-00): kode 6 angka lewat email, hanya saat masuk dari perangkat baru; berlaku 10 menit, sekali pakai; jeda kirim ulang 60 detik; 5 kode salah → kunci 15 menit. "Ingat perangkat ini" (bawaan dicentang) = 30 hari; dicabut saat ganti/atur ulang kata sandi. Tidak ada aplikasi authenticator (keputusan Kartika 28 Des 2026, komentar MVP-E10): di Gelombang 2 membuka data dengan identitas peserta meminta kode email lagi bila sudah lebih dari **60 menit** tidak dipakai (keputusan Kartika 29 Des 2026, MVP-E0 G2-4, menggantikan 15 menit); kode lewat WhatsApp menyusul (layanan berbayar). Kunci setelah 5 kode salah tetap 15 menit, dan tautan atur ulang kata sandi tetap berlaku 15 menit.
 - Kepala unit: angka unit diperbarui **sekali sehari pukul 18.00** (menampilkan data sampai kemarin), hanya % selesai unit dan progres harian unit, TANPA rincian departemen, TANPA hitungan "sebagian", TANPA selisih harian per orang. Kepala unit juga responden: tampilkan "Pengisian Anda" + tombol isi lewat tautan pribadi.
 - Aksi yang tidak bisa dibatalkan (Tutup pengumpulan, Batalkan jadwal, Kunci kuesioner) selalu dengan modal konfirmasi akhir yang menyebut dampaknya.
 - Istilah awam: "riwayat perubahan" (bukan audit log) di menu admin, "batas minimal pengisian" boleh menemani "ambang tutup", hindari "token", "variabel", "autentikator" tanpa penjelasan.
@@ -160,3 +160,237 @@ Jaringan dan kode item:
 - **Unduh data mentah (US-65)**: tombol di C1 hanya untuk tim analis dan HR manager (bukan admin, bukan kepala unit). Kode email 6 angka dulu → izin unduh 10 menit di sesi itu (hangus saat ganti perusahaan). Excel (.xlsx) berisi lembar Responden, Ikatan per jaringan, Alasan tidak ikut (tanpa nama), Panduan kolom; CSV satu lembar per berkas (UTF-8 dengan BOM, pemisah koma). Tersedia saat pengumpulan berjalan atau sudah ditutup. Setiap unduhan tercatat ("Mengunduh data mentah").
 - **Pegawai baru (US-63)**: kolom opsional "Tanggal masuk" di berkas pegawai. Masa kerja < 3 bulan (usulan, belum dikonfirmasi; nanti parameter S-09) per tanggal survei dibuka (atau hari ini bila belum dijadwalkan) → penanda "Pegawai baru" di A2, jumlahnya di pemeriksaan Tinjau (info, tidak menghalangi), dan kolom "Pegawai baru" di data mentah. Tetap diundang dan bisa dipilih; tim analis tidak memberinya label pinggiran. Data contoh: belum ada pegawai baru (tanggal masuk 2015–2024).
 - **Perubahan akses (US-64)**: berlaku bila HR manager **pertama** ditambahkan saat gelombang berjalan/ditutup (pemberitahuan yang dibaca peserta belum menyebut HR manager). A6 mewajibkan "Alasan untuk peserta" (10–300 karakter). Peserta terdampak = yang sudah membaca pemberitahuan dan tidak memilih tidak ikut. Masing-masing mendapat email "Permintaan persetujuan" berisi alasan dan tautan `/akses/:token` (tanpa masuk); yang tanpa email melihat permintaan di "Data saya". Jawaban Setuju / Tidak setuju bisa diubah kapan saja. Belum menjawab = tidak setuju: data peserta itu disembunyikan dari HR manager (data mentah dan daftar C1 "Per orang" menyaring baris dan menulis jumlah yang tidak ditampilkan; "Data saya" tidak mencantumkan HR manager sebagai yang melihat). A6 menampilkan hitungan setuju / menolak / belum menjawab di baris HR manager. Riwayat mencatat "Mengajukan perubahan akses" dan keputusan peserta tanpa identitas. Tabel `access_requests`, `access_approvals` (migrasi 0008). Data contoh: Sinar belum punya HR manager, jadi belum ada permintaan.
+
+## 12. Gelombang 2: analisis dan pemanfaatan hasil
+
+Sumber: papan MVP-E0 sampai MVP-E15, User story, Swimlane 5 dan 6 (desain disetujui Kartika 28–29 Des 2026). Spesifikasi per layar ada di `docs/G2-SPESIFIKASI.md`. Bila papan berbeda dengan bagian ini, **bagian ini yang dipakai**.
+
+### 12.1 Waktu contoh
+
+| Waktu (WIB) | Kejadian |
+|---|---|
+| Sel 5–19 Jan 2027 | Kepala divisi mengonfirmasi sifat kerja di langkah akhir survei (B4e): 5 dari 6 divisi. Keuangan belum (Hendra Gunawan tidak mengirim survei). Operasional, Produksi, dan Pemasaran dikonfirmasi 6, 7, dan 8 Jan; TI 8 Jan |
+| Sel 19 Jan 17.00 | Pengumpulan ditutup otomatis. 17.20 uji kualitas dan metrik selesai otomatis; email ke Fajar Nugroho |
+| Rab 20 Jan 10.05 | Fajar membuka peta jaringan dengan identitas peserta, keperluan "Validasi temuan orang kunci" |
+| Kam 21 Jan 09.30 | Fajar mengunduh data mentah (.xlsx) |
+| Kam 21 Jan 09.45 | Uji kualitas ditandai sudah ditinjau (langkah 1 selesai); T3 otomatis menjadi dugaan |
+| Kam 21 Jan 10.05 / 10.12 / 10.20 | T1 disetujui / T4 disetujui / T5 ditolak |
+| Kam 21 Jan 14.00 | **"Hari ini" di E1–E5 dan E11** |
+| Kam 21 Jan 14.04 / 14.06 | T2 diubah lalu disetujui / T3 disetujui sebagai dugaan |
+| Kam 21 Jan 15.30 | "Hari ini" di E13 (triangulasi) |
+| Jum 22 Jan 11.02 | Fajar mengisi sifat kerja Keuangan sebagai tim analis ("saling bergantung"; langkah 2 selesai) |
+| Jum 22 Jan 11.15 | Rina menambahkan Yuni Astuti sebagai HR manager; email permintaan persetujuan ke 123 peserta |
+| Sen 25 Jan 09.40 | Pratinjau E6: setuju 96, tidak setuju 3, belum menjawab 24 (27 disembunyikan) |
+| Sen 25 Jan 10.00 | **Versi 1.0 terbit** oleh Fajar. Catatan versi: "Versi pertama hasil survei jaringan kerja 2027." |
+| Sel 26 Jan 08.12 | Irawan mengunduh PDF manajemen (18 halaman) |
+| Sel 26 Jan 09.06 / 09.10 / 09.41 | Kode email Yuni / Yuni membuka data Divisi Produksi (sesi 09.10–09.45) / ekspor 12 orang, alasan "Daftar calon pendamping" |
+| Sel 26 Jan 13.40 | Siti mengunduh PDF Divisi Produksi (9 halaman) |
+| Rab 27 Jan 09.58 / 09.59 | Kode email Yuni (lebih dari 60 menit tidak dipakai) / Yuni membuka Divisi Produksi |
+| Rab 27 Jan 10.00 | **"Hari ini" di E7–E10 dan E12.** Persetujuan: setuju 101 (82%), tidak setuju 3 (2%), belum menjawab 19 (15%); 22 disembunyikan |
+| Rab 27 Jan 10.05 | Hanya untuk state "Versi ditarik" (E6, E7): alasan "Koreksi pemetaan divisi untuk beberapa pegawai." Di kanon, Versi 1.0 **tidak** ditarik |
+| Sen 1 Feb 2027 | Irawan menetapkan program organisasi (E14). 09.12 kuesioner disalin, 09.14 draf otomatis, 09.20 Rina menjadwalkan ukur ulang (E15) |
+| Rab 3 Feb | Fajar menyusun draf program T3 |
+| Kam 4 Feb 09.00 | "Hari ini" di E14; Yuni membuka tindak lanjut individu 09.02 |
+
+Catatan tanggal: 26 Jan 2027 adalah **Selasa** (papan menulis "Senin 26 Jan"; yang benar Selasa). Isi kejadiannya tetap.
+
+### 12.2 Respons akhir
+
+117 dari 140 selesai (**83,6%, Baik**). Sebagian 6, belum mulai 17, tidak ikut 0, pegawai baru 0. Yang belum selesai 23 (16,4%).
+
+| Divisi | Selesai dari diundang | % | Kategori warna |
+|---|---|---|---|
+| Operasional | 30 dari 37 | 81% | Baik |
+| Produksi | 31 dari 40 | 78% | Perlu perhatian |
+| Pemasaran | 19 dari 22 | 86% | Baik |
+| Teknologi Informasi | 16 dari 18 | 89% | Baik |
+| Keuangan | 12 dari 14 | 86% | Baik |
+| SDM | 9 dari 9 | 100% | Baik |
+| **Total** | **117 dari 140** | **83,6%** | **Baik** |
+
+- Produksi: 2 sebagian, 7 belum mulai. Pembagian sebagian/belum mulai di divisi lain tidak ditetapkan di desain; seed bebas asal jumlah total sebagian 6 dan belum mulai 17.
+- Peserta terdampak perubahan akses (US-64) = 123 (117 selesai + 6 sebagian). Produksi: 33 terdampak, 27 setuju (angka contoh).
+- Sifat kerja: Operasional, Produksi, Pemasaran **saling bergantung** (dikonfirmasi kepala divisi); TI **melayani banyak divisi**; SDM **saling bergantung** (dikoreksi Maya Puspita, isian admin "melayani banyak divisi"); Keuangan isian admin "Tidak tahu", diisi analis **saling bergantung** dengan tanda "sifat kerja diisi analis".
+
+### 12.3 Tokoh dan peran jaringan
+
+Tokoh baru: Irawan Setiadi (SC-0002, Direktur Utama, peran Manajemen) dan Yuni Astuti (SC-0108, HR manager pertama) — lihat §6. Peran: **penghubung sentral**, **penjembatan batas**, **perantara informasi**, **pinggiran**.
+
+| Tokoh | Peran jaringan |
+|---|---|
+| Dewi Lestari (SC-0104, Kepala Divisi TI) | Penghubung sentral di ketiga jaringan |
+| Siti Rahmawati (SC-0102) | Penghubung sentral di Berbagi informasi |
+| Dedy Saputra (SC-0220) dan Andi Pratama (SC-0218), Gudang & Logistik | Penjembatan batas di Kolaborasi kerja dan Berbagi informasi; tanpa peran di Dukungan dan saran. Dua orang yang dimaksud T2 (nama hanya untuk tim analis) |
+| Agus Setiawan (SC-0511, TI) | Perantara informasi di Berbagi informasi dan Gabungan |
+| Lina Marlina (SC-0318, Kontrol Mutu) | Pinggiran di Dukungan dan saran |
+| Rudi Hartono (SC-0305), Sri Wahyuni (SC-0306) | Tanpa peran |
+
+- Orang kunci = **10% teratas per jaringan** (betweenness), ditetapkan sebelum melihat data, diuji jackknife: 9 dari 12 nama bertahan di ≥ 95% putaran. Ditampilkan sebagai daftar, bukan peringkat. Bukan "> 2 simpangan baku".
+- Pinggiran = 2 rekan atau kurang. Pegawai baru tidak pernah diberi label pinggiran.
+- Jumlah peran per divisi (Berbagi informasi; sentral / penjembatan / perantara / pinggiran): Operasional 2/3/1/3 · Produksi 3/1/0/4 · Pemasaran 1/2/1/2 · TI 3/1/2/1 · Keuangan 1/1/1/2 · SDM 1/1/1/1 · total 11/9/6/13.
+- Hitungan rekan per orang di E4 dan E10 adalah angka contoh, bukan kanon.
+
+### 12.4 Jaringan dan angka
+
+| Jaringan | Hubungan (pasangan berarah) | Per responden | Lintas divisi |
+|---|---|---|---|
+| Kolaborasi kerja | 1.046 | 8,9 | 39% |
+| Berbagi informasi | 868 | 7,4 | 41% |
+| Dukungan dan saran | 612 | 5,2 | 35% |
+| Gabungan (ketiganya, satu pasangan = satu hubungan) | 1.508 | 12,9 | 39% |
+
+- Acuan lintas divisi bila acak ≈ 80% (acuan, bukan target).
+- Hubungan berlapis 34% (22% di dua jaringan, 12% di ketiganya). "Median 6 divisi 33%" adalah angka contoh, belum kanon.
+- Konsentrasi: 10% teratas menerima 36% sebutan (29% tanpa kepala divisi); Gini 0,41. Netral.
+- 61% hubungan Kolaborasi kerja di dalam divisi (uji 6).
+
+Per divisi, jaringan Berbagi informasi:
+
+| Divisi | Responden | Kerapatan dalam | Ke luar per anggota | Indeks E-I | Kecenderungan ke dalam |
+|---|---|---|---|---|---|
+| Operasional | 30 | 0,22 | 3,6 | −0,28 | Baik |
+| Produksi | 31 | 0,44 | 1,8 | −0,76 | **Alert · berpotensi silo** (3 dari 3 cara uji) |
+| Pemasaran | 19 | 0,26 | 3,1 | −0,20 | Baik |
+| Teknologi Informasi | 16 | 0,24 | 5,2 | +0,18 | Baik (pusat informasi: 38% sebutan dari divisi lain) |
+| Keuangan | 12 | 0,30 | 3,4 | +0,02 | Baik |
+| SDM | 9 | 0,33 | 3,9 | +0,19 | Baik |
+| Median 6 divisi | — | 0,28 | 3,5 | −0,09 | — |
+
+Label silo hanya bila ketiga cara uji sepakat **dan** sifat kerja "saling bergantung" sudah dikonfirmasi: (1) kerapatan dalam ≥ 1,5 × median dan ke luar ≤ ⅔ median; (2) aturan sepertiga (tertil); (3) uji permutasi 2.000 kelompok, z ≤ −2, tidak pernah dipakai sendirian. Koreksi Benjamini–Hochberg antarunit, tingkat temuan keliru 5%. Angka jaringan selain kecenderungan ke dalam per divisi tetap netral dengan pembanding.
+
+### 12.5 Temuan
+
+| ID | Judul terbit | Kategori | Keyakinan | Status | Tampil untuk |
+|---|---|---|---|---|---|
+| T1 | Produksi berpotensi silo di Berbagi informasi | Alert | Tinggi (uji 9, 7, 10) | Disetujui 21 Jan 10.05 | Manajemen, Kepala divisi Produksi, HR manager |
+| T2 | Gudang & Logistik bertumpu pada sedikit orang untuk berkoordinasi dengan Produksi | Perlu perhatian (1 jaringan; Alert bila ≥ 2 jaringan) | Sedang (uji 8, 4) | Diubah dari draf lalu disetujui 14.04 | Manajemen, Kepala divisi Operasional dan Produksi, HR manager |
+| T3 | Cabang Medan kurang terhubung di Dukungan dan saran | Perlu perhatian, **dugaan** | Rendah (uji 11) | Disetujui sebagai dugaan 14.06 | Manajemen, HR manager |
+| T4 | Teknologi Informasi menjadi pusat informasi lintas divisi | Netral (tanpa warna) | Tinggi (uji 9, 8, 10) | Disetujui 10.12 | Manajemen, Kepala divisi TI, HR manager |
+| T5 | (draf) Pemasaran terisolasi | — (bila diberi warna: Baik) | Bukan temuan | Ditolak 10.20: "Tidak berbeda dari pola acak; ke luar mendekati median" | Tidak tampil |
+
+Isi "apa yang terlihat":
+- **T1**: kerapatan dalam 0,44 (median 0,28), ke luar 1,8 per anggota (median 3,5); 3 dari 3 cara uji; sifat kerja dikonfirmasi Siti Rahmawati.
+- **T2**: 71% hubungan kerja sama Gudang & Logistik (Divisi Operasional)–Divisi Produksi lewat 2 orang, 29% lewat orang lain. Aturan: ≥ 50% hubungan antara dua kelompok lewat ≤ 3 orang. Judul draf "…bertumpu pada 2 penjembatan ke Produksi". Pembaca selain tim analis membaca "sedikit orang", tanpa jumlah dan nama.
+- **T3**: pegawai Cabang Medan menerima 0,9 sebutan saran dari luar cabang per orang; cabang lain 2,6. Aturan: kurang dari setengah cabang lain. Terkena uji 11 → otomatis dugaan.
+- **T4**: 38% sebutan Berbagi informasi lintas divisi mengarah ke TI, padahal TI 13% pegawai (18 dari 140); 3 orang di TI menerima 61% dari sebutan itu. Aturan: ≥ 2 × porsi pegawai.
+- Teks lengkap (kemungkinan arti, 2–3 pertanyaan pendalaman, status bukti) sama kata per kata di E5, E6, E7, E8, E9; sumbernya papan MVP-E5.
+
+Aturan keyakinan: bukan temuan → Rendah → Sedang → Tinggi, tingkat terendah yang berlaku menang. Uji tampang (uji 10) hanya pendukung. Tanda "dugaan" muncul otomatis dari uji kualitas berstatus Perlu perhatian, selalu Rendah, dan **tidak bisa dihapus tim analis**.
+
+### 12.6 Uji kualitas (E2)
+
+| No | Uji | Hasil gelombang ini | Batas waspada | Status |
+|---|---|---|---|---|
+| 1 | Tingkat respons | 83,6%; terendah Produksi 78% | < 80% total atau < 70% per divisi | Lolos |
+| 2 | Posisi yang belum mengisi | 23 belum; median dipilih 3 (organisasi 5); 4 orang di atas median | Jauh di atas median | Lolos |
+| 3 | Pola ekstrem | 5 responden 10 rekan di ≥ 3 pertanyaan; 2 "Tidak ada yang sesuai" di ≥ 4 | Banyak di satu divisi | Lolos |
+| 4 | Kesepakatan dua pihak | 57% | Dibaca bersama timbal balik | Lolos |
+| 5 | Kemiripan antarjaringan | 0,64; 0,72; 0,55 | > 0,9 | Lolos |
+| 6 | Tumpang tindih dengan struktur formal | 61% | Informasi, tanpa batas | Informasi |
+| 7 | Kepekaan batas 10 pilihan | Tidak ada label berubah | Label berubah | Lolos |
+| 8 | Ketahanan daftar orang kunci (jackknife) | 9 dari 12 bertahan di ≥ 95% putaran | < 95% | Lolos |
+| 9 | Uji permutasi | Produksi p < 0,001; Pemasaran tidak berbeda dari acak | Tidak berbeda dari acak | Lolos |
+| 10 | Uji tampang dengan informan | 2 dari 3 informan (kepala divisi Produksi, Operasional, TI), dicatat Fajar 21 Jan | Dicatat analis | Lolos |
+| 11 | Kepekaan data hilang | Cabang Medan di Dukungan dan saran berubah Rendah → Sedang | Kategori atau label berubah | **Perlu perhatian** |
+
+Rekap: 9 Lolos, 1 Perlu perhatian, 1 Informasi, 0 Gagal. Teks keterbatasan: "23 dari 140 (16,4%) tidak selesai". Uji yang Gagal membuat temuan terkait tidak bisa disetujui tanpa catatan analis.
+
+### 12.7 Parameter bawaan (E11)
+
+Sumber nilai rekomendasi: "library metode Capture Network versi 1.0". Menyimpang dari rekomendasi wajib alasan minimal 10 karakter, tercatat, dan disebut di lampiran laporan. Setelah terbit semua parameter baca-saja; perubahan membuat versi baru.
+
+| Bagian | Parameter | Bawaan (pilihan) |
+|---|---|---|
+| A | Ukuran kelompok minimal | 5 orang (5/8/10/15) |
+| A | Batas pegawai baru | 3 bulan (1/3/6), **usulan, belum dikonfirmasi** |
+| A | Metode data hilang | Imputasi timbal balik + bandingkan dengan responden lengkap |
+| A | Pemicu konfirmasi jawaban ekstrem | 10 rekan di ≥ 3 pertanyaan atau "tidak ada yang sesuai" di ≥ 4; dikunci sejak kuesioner dikunci 29 Des 2026 |
+| B | Batas waspada uji 1 / 5 / 8 | < 80% total · < 70% per divisi / > 0,9 / < 95% putaran; uji lain aturan tetap yang dinilai analis |
+| C | Batas peran | 10% teratas per jaringan (5/10/15) |
+| C | Aturan label silo | 3 dari 3 cara + sifat kerja tervalidasi (pilihan lain: 2 dari 3) |
+| D | Jaringan yang disatukan | Ketiganya (minimal 2) |
+| D | Batas hubungan berlapis | Minimal 2 jaringan |
+| E | Warna tingkat respons | Tetap, baca-saja (lihat 12.11) |
+| F | Data tipis | Respons kelompok < 70% atau < 5 orang → Rendah (usulan) |
+| F | Ketahanan untuk Rendah | Bertahan di < 80% putaran → Rendah (usulan) |
+| F | Bertumpu pada sedikit orang | ≤ 3 orang → paling tinggi Sedang (usulan) |
+
+### 12.8 Triangulasi (E13), keadaan Kam 21 Jan 15.30
+
+Opsional per proyek dan **tidak pernah menahan Terbitkan** (G2-10).
+- 4 berkas: Notulen FGD Produksi.docx (184 KB, 8 pegawai, 18 Jan); Ringkasan wawancara 6 kepala divisi.pdf (412 KB, 11–15 Jan, nama disamarkan A–F); Struktur organisasi dan uraian jabatan 2026.xlsx (96 KB); Penilaian kinerja 2026.xlsx (58 KB, 140 baris, berisi identitas, hanya tim analis, dibuka dengan kode email).
+- 9 usulan kaitan (k1–k9): disetujui k1, k4, k8; ditolak k6 ("Memakai data per orang untuk menjelaskan pola", 14.52); 5 menunggu.
+- Status: T1, T2, T4 dikuatkan; T3 belum ada data (k7 membantah, masih menunggu). Di kanon T3 tetap terbit sebagai dugaan.
+- Aturan: dibantah menang atas dikuatkan; "penjelasan lain" tidak mengubah status. Lapis jaringan dan lapis triangulasi terpisah. Usulan yang belum diputuskan saat terbit tidak ikut ke laporan.
+- Berkas: .docx, .pdf, .txt, .xlsx, .csv; maks. 20 MB. Jenis: FGD, wawancara, struktur organisasi dan uraian jabatan, penilaian kinerja, data lain.
+
+### 12.9 Program tindak lanjut (E14), keadaan Kam 4 Feb 2027 09.00
+
+| Kode | Program | Temuan | Penanggung jawab | Tenggat | Status |
+|---|---|---|---|---|---|
+| ORG-1 | Forum berbagi informasi bulanan Produksi dengan divisi lain | T1 | Siti Rahmawati | 30 Jun 2027 | Berjalan 20%; SDM tidak ikut (dengan alasan), Keuangan belum menjawab |
+| ORG-2 | Penanggung jawab cadangan untuk koordinasi Gudang–Produksi | T2 | Budi Santoso | 31 Mar 2027 | Berjalan 33%; hanya Operasional dan Produksi |
+| ORG-3 | Dokumentasi tanya jawab TI yang bisa dicari divisi lain | T4 | Dewi Lestari | 30 Apr 2027 | Belum mulai (dijadwalkan mulai 15 Feb) |
+| DIV-1 | Jadwal piket koordinasi Gudang & Logistik (Operasional) | T2 | Kepala Departemen Gudang & Logistik | 1 Feb 2027 | Terlambat 3 hari (kemajuan 50%) |
+| DIV-2 | Rapat 15 menit lintas lini setiap Senin (Produksi) | T1 | Siti Rahmawati | 30 Jun 2027 | Berjalan 5% |
+| DIV-3 | Daftar kontak penghubung Pemasaran–Produksi (Pemasaran) | T1 | Andreas Wijaya | 5 Feb 2027 | Selesai 3 Feb |
+| DRAF-1 | Sesi berbagi saran antarcabang setiap bulan | T3 | Belum ditentukan (diisi manajemen) | — | Draf tim analis (Fajar, 3 Feb) |
+
+- Status program: Belum mulai / Berjalan / Selesai / Terlambat (otomatis bila tenggat lewat dan belum Selesai) / Draf tim analis. Bank saran: T1a–c, T2a–b, T3a–b, T4a–b.
+- Tindak lanjut individu (HR manager): hanya untuk **101 dari 123** peserta yang setuju. Contoh: SC-0412 pemerataan beban (Berjalan), SC-0063 kaderisasi (Rencana), SC-0091 rotasi (Selesai). Jenis: Mentoring, Kaderisasi atau suksesi, Pemerataan beban, Rotasi. Status: **Rencana / Berjalan / Selesai**. Kode SC-0412/0063/0091 adalah kode contoh dari papan; tidak mengikuti pola prefiks divisi §6 dan tidak wajib ada di seed.
+- Catatan individu **dibagikan ke atasan langsung, bawaan menyala; HR bisa mematikan per catatan** (keputusan 29 Des 2026). Atasan melihat jenis, rencana, penanggung jawab, tenggat, status, dan ikut memperbarui kemajuan; tanpa data jaringan. Tidak untuk manajemen, tim analis, admin, atau peserta. Tidak bisa diunduh; disimpan terenkripsi; setiap pembukaan tercatat.
+
+### 12.10 Ukur ulang (E15)
+
+- Dijadwalkan Rina, Sen 1 Feb 2027 09.20. Dibuka **Sel 6 Jul 2027 08.00**, ditutup **Sel 20 Jul 2027 17.00** (15 hari). Disarankan 6–12 bulan setelah gelombang sebelumnya.
+- Pengingat email saja, pukul 09.00, ke 10 orang (Rina, Irawan, 6 kepala divisi, Yuni, Fajar): **H-1 bulan** Minggu 6 Jun digeser ke Senin 7 Jun 2027; **H-2 minggu** Sel 22 Jun 2027; **hari H** Sel 6 Jul 2027. Sabtu/Minggu → hari kerja berikutnya. Tanggal yang sudah lewat ditandai dan tidak dikirim. Gagal kirim dicoba 3 kali, lalu admin diberi tahu dengan tombol Kirim ulang (contoh: H-2 minggu ke Hendra gagal sampai 09.05, kirim ulang 09.12).
+- Data pegawai terbaru paling lambat 22 Jun (contoh unggahan 21 Jun 15.30: 145 pegawai, 14 baru, 11 keluar, 3 pindah divisi, 143 diundang, 2 dikeluarkan).
+- Perbandingan hanya untuk jaringan dan pertanyaan yang sama. Pertanyaan yang diubah atau ditambah otomatis "Tidak bisa dibandingkan". Warna perubahan hanya bila lolos uji permutasi atau bootstrap 1.000 putaran (dengan koreksi): hijau "Berubah nyata · sesuai arah program", kuning "Berubah nyata · berlawanan arah", abu-abu "Belum berubah nyata".
+- Angka hasil ukur ulang di papan E15 (120 mengisi 83,9%, T1 1,8 → 2,7, dst.) **usulan, belum kanon**. Jangan dipakai di seed atau uji.
+
+### 12.11 Keputusan yang mengikat
+
+| Keputusan | Sumber, tanggal |
+|---|---|
+| G2-1 Istilah "hipotesis awal"; tim analis memvalidasi setiap temuan (setujui/ubah/tolak) | E0, 28 Des 2026 |
+| G2-2 Sifat kerja: admin mengisi di A2, kepala divisi mengonfirmasi sekali di B4e, sisanya diisi analis di E3 | E0, 28 Des |
+| G2-3 Watermark PDF: "Diunduh oleh {nama} · {tanggal} · Versi {n} · Rahasia perusahaan" di setiap halaman | E0, 28 Des |
+| G2-4 Kode email diminta lagi setelah **60 menit** tidak dipakai (bukan 15); unduhan sebatas daftar yang tampil, dengan watermark; WhatsApp menyusul | E0, 29 Des |
+| G2-5 Jenis layanan "Dengan tim analis" (bawaan) atau "Paket mandiri" di D1 | E0, 28 Des |
+| G2-6 Tokoh Irawan Setiadi dan Yuni Astuti | E0, 28 Des |
+| G2-7 Kepala divisi melihat nama unit pasangan dan angka hubungan kedua unit; tanpa angka internal unit pasangan, nama orang, atau jumlah orang. Departemen pasangan < 5 orang → hanya nama divisinya | E0, 28 Des |
+| G2-8 Tombol Terbitkan hijau (btn-primary); Tarik versi merah (btn-danger) | E0, 28 Des |
+| G2-9 Kata netral: sistem, hipotesis awal, mesin pengolah, asisten tanya jawab | E0, 29 Des |
+| G2-10 E13–E15 dikerjakan bersama E1–E12, tetapi **Terbitkan tidak menunggu E13, E14, E15**; triangulasi opsional | E0, 29 Des |
+| Kunci setelah 5 kode salah tetap 15 menit; tautan atur ulang kata sandi tetap 15 menit; sesi data dengan identitas berakhir setelah 60 menit tanpa aktivitas | E4, E10, `auth.service` |
+| **Warna tingkat respons sama untuk perusahaan dan divisi: Baik ≥ 80%, Perlu perhatian 60–79%, Alert < 60%.** Ambang tutup (80% total, 70% per divisi) dan batas waspada uji 1 adalah pengaturan terpisah. Berlaku di layar Gelombang 2 (E1, E7, E8, E15). Kategori selama pengumpulan di §11 tidak diubah oleh bagian ini | E0 "Dasar kode warna", E11 bagian E, 29 Des |
+| Kode warna hanya bila batasnya punya dasar teori atau statistik (tabel di bawah); selalu dengan label teks dan Cara membaca. Unit < 5 orang digabung dan tidak diberi warna sendiri | E0, 29 Des |
+| Kategori temuan: T1 Alert, T2 dan T3 Perlu perhatian, T4 netral | E0, E5, 29 Des |
+| Orang kunci = 10% teratas per jaringan, ditetapkan sebelum melihat data, diuji jackknife | E0, 29 Des |
+| Istilah: "Bank pertanyaan standar", "bank saran", "library" (tidak pernah "pustaka") | Keputusan PO 29 Des |
+| Pemberitahuan peserta v1.5 menambah "Hasil survei ini dipakai untuk menyusun program pengembangan di organisasi."; survei yang kuesionernya sudah dikunci tetap memakai versinya | `content.ts`, 29 Des |
+| Verifikasi dua langkah (kode email) dan riwayat akses untuk semua pembukaan data dengan identitas peserta (E4, E10, E13 berkas identitas, data mentah); admin melihat riwayatnya di E12 tanpa isi data | E0, E10, E12 |
+| Catatan tindak lanjut individu dibagikan ke atasan langsung, bawaan menyala, HR bisa mematikan per catatan | E14, 29 Des |
+
+Dasar kode warna per angka (ringkas):
+
+| Angka | Baik | Perlu perhatian | Alert | Dasar |
+|---|---|---|---|---|
+| Tingkat respons | ≥ 80% | 60–79% | < 60% | Ukuran posisi jaringan mulai tidak andal bila data hilang melewati sekitar 20–30% (Costenbader & Valente 2003; Borgatti, Carley & Krackhardt 2006) |
+| Kecenderungan ke dalam unit | Tidak lebih ke dalam daripada acak, atau lebih banyak ke luar | Lebih ke dalam daripada acak tetapi sifat kerja tidak menuntut kerja lintas unit, atau belum lolos uji ("dugaan") | Lebih ke dalam daripada acak, sifat kerja menuntut kerja lintas unit, dan aturan median terpenuhi → "berpotensi silo" | Indeks E-I (Krackhardt & Stern 1988) vs harapan acak, uji permutasi 2.000 kali, koreksi Benjamini–Hochberg 5% |
+| Ketergantungan pada sedikit orang | Tidak lebih terpusat daripada acak | Lebih terpusat di 1 jaringan | Di ≥ 2 jaringan | Betweenness (Freeman 1977), 10% teratas, jackknife, uji permutasi + BH |
+| Keterasingan | Porsi tanpa sebutan masuk tidak lebih dari harapan | Lebih dari harapan (p < 0,05 setelah koreksi) di 1 jaringan | Di ≥ 2 jaringan | Uji binomial terhadap jaringan acak berkerapatan sama (Erdős & Rényi 1959); pegawai baru tidak dihitung. Belum muncul di data contoh |
+| Uji kualitas | Lolos | Perlu perhatian | Gagal | Batas waspada tiap uji (E11 bagian B) |
+| Lainnya (kerapatan, lintas divisi, berlapis, timbal balik, 10% teratas, Gini, angka per divisi yang berdiri sendiri, jumlah mentah, peringkat) | Netral, selalu dengan pembanding median atau acuan acak | | | Tidak ada batas baku untuk semua ukuran organisasi |
+
+### 12.12 Aturan seed Gelombang 2
+
+- **Harus persis**: jumlah orang (142 di data, 140 diundang), selesai/sebagian/belum mulai per divisi sesuai 12.2 (total 117/6/17; Produksi 31/2/7), status gelombang `closed` sejak 19 Jan 2027 17.00, sifat kerja per divisi (12.2), tokoh dan perannya di platform (Irawan = `management`, Yuni = `hr_manager` sejak 22 Jan 11.15), status temuan dan versi terbit (12.1, 12.5), persetujuan akses 101/3/19 dari 123.
+- **Dihitung mesin**: semua angka jaringan (12.4), hasil uji (12.6), dan peran. Seed tidak menulis angka ini; seed cukup membentuk struktur jawaban agar mesin menghasilkan pola yang sama arahnya:
+  - Produksi rapat ke dalam dan sedikit ke luar di Berbagi informasi (berpotensi silo; divisi lain tidak).
+  - Teknologi Informasi terhubung ke semua divisi dan menjadi tujuan utama sebutan informasi lintas divisi, terpusat pada sedikit orang (Dewi Lestari, Agus Setiawan, satu lagi).
+  - Hubungan Kolaborasi kerja Gudang & Logistik–Produksi sebagian besar lewat Dedy Saputra dan Andi Pratama.
+  - Cabang Medan menerima sedikit sebutan Dukungan dan saran dari cabang lain.
+  - Tokoh papan muncul dengan peran yang sama seperti 12.3.
+- Selisih kecil angka hasil mesin terhadap 12.4 dan 12.6 boleh; arah pola, label, dan kategori warna tidak boleh berbeda.
+- Program, tindak lanjut individu, dan jadwal ukur ulang (12.9, 12.10) boleh di-seed sebagai keadaan contoh; angka hasil ukur ulang tidak.
