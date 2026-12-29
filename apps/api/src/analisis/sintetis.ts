@@ -105,6 +105,7 @@ export function buatDataSintetis(opsi: OpsiSintetis = {}): DataGelombang {
       const status: OrangGelombang['status'] = k < d.selesai ? 'complete' : k < d.selesai + Math.min(1, d.diundang - d.selesai) ? 'partial' : 'not_started';
       orang.push({
         id: `org-${String(nomor).padStart(4, '0')}`,
+        kode: `SK-${String(nomor).padStart(4, '0')}`,
         divisiId: divId,
         departemenId: depId,
         cabang: cabang[pilihBerbobot(cabang.map((c) => c.porsi), acak)].nama,

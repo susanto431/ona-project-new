@@ -5,6 +5,22 @@ import { analysisPersonRoles, analysisResults, analysisRuns, auditLogs, findings
 
 type Agent = Awaited<ReturnType<TestApp['login']>>;
 
+/** Kunci hipotesis per kode T untuk seed G2 (kanon §12.5): T1 silo Produksi, T2 Gudang & Logistik–Produksi, T3 Medan, T4 TI, T5 Pemasaran. */
+async function kunciKanon(t: TestApp): Promise<Record<string, string>> {
+  const u = await t.db.select().from(units).where(eq(units.companyId, t.ids.sinarId));
+  const div = (n: string) => u.find((x) => x.kind === 'division' && x.name === n)!.id;
+  const gudang = u.find((x) => x.kind === 'department' && x.name === 'Gudang & Logistik')!.id;
+  return {
+    T1: `silo:informasi:${div('Produksi')}`,
+    T2: `sedikit:kolaborasi:${gudang}:${div('Produksi')}`,
+    T3: 'cabang:dukungan:Medan',
+    T4: `pusat:informasi:${div('Teknologi Informasi')}`,
+    T5: `penyaring:informasi:${div('Pemasaran')}`,
+  };
+}
+const kodeKeKunci = (tm: (typeof findings.$inferSelect)[]) =>
+  Object.fromEntries(tm.map((f) => [f.code, (f.evidence as { kunciHipotesis: string }).kunciHipotesis]));
+
 /** Fajar Nugroho (tim analis, mitra) di PT Sinar Contoh: verifikasi dua langkah dan syarat dianggap sudah. */
 async function analis(t: TestApp): Promise<Agent> {
   const a = await t.login('fajar@mitra-analis.example');
@@ -60,7 +76,8 @@ describe('Layanan analisis G2 · E1 Ruang analisis, E2 Uji kualitas, E3 Sifat ke
     for (const h of hasil) for (const id of idOrang) expect(JSON.stringify(h.metrics)).not.toContain(id);
     const tm = await t.db.select().from(findings).where(eq(findings.waveId, t.ids.waveId));
     expect(tm.length).toBe(r.body.temuanBaru);
-    expect(tm.map((f) => f.code)).toContain('T1');
+    // Kode T mengikuti urutan kanon §12.5.
+    expect(kodeKeKunci(tm)).toEqual(await kunciKanon(t));
     for (const f of tm) {
       expect(f.status).toBe('perlu_ditinjau');
       for (const id of idOrang) expect(JSON.stringify([f.content, f.evidence])).not.toContain(id);
@@ -83,6 +100,7 @@ describe('Layanan analisis G2 · E1 Ruang analisis, E2 Uji kualitas, E3 Sifat ke
     expect(r.body.temuanBaru).toBe(0);
     const sesudah = await t.db.select().from(findings).where(eq(findings.waveId, t.ids.waveId));
     expect(sesudah.map((f) => f.code).sort()).toEqual(sebelum.map((f) => f.code).sort());
+    expect(kodeKeKunci(sesudah)).toEqual(await kunciKanon(t));
     // Peran per orang hanya untuk run terbaru.
     const peran = await t.db.select({ runId: analysisPersonRoles.runId }).from(analysisPersonRoles).where(eq(analysisPersonRoles.waveId, t.ids.waveId));
     expect(new Set(peran.map((p) => p.runId))).toEqual(new Set([r.body.runId]));
@@ -203,4 +221,27 @@ describe('Layanan analisis G2 · E1 Ruang analisis, E2 Uji kualitas, E3 Sifat ke
   it('lama hitung mesin untuk seed G2 tercatat', () => {
     expect(lamaMs).toBeGreaterThan(0);
   });
+});
+
+describe('Layanan analisis G2 · penomoran T idempoten, draf baru mengikuti urutan kanon', () => {
+  let t: TestApp;
+  let fajar: Agent;
+
+  beforeAll(async () => {
+    t = await testApp({ skenario: 'g2' });
+    fajar = await analis(t);
+  }, 240_000);
+  afterAll(async () => t?.close());
+
+  it('kode lama tetap untuk kunci yang sama; draf yang muncul lagi diberi nomor berikutnya menurut urutan kanon', async () => {
+    await fajar.post('/api/analisis/jalankan').expect(200);
+    const kanon = await kunciKanon(t);
+    // T4 dan T2 dihapus (seolah belum pernah ada). Saat dihitung ulang keduanya draf baru: T2 (Perlu perhatian, Sedang)
+    // tetap lebih dulu dari T4 (netral, Tinggi), jadi menjadi T6 dan T7. T1, T3, T5 tidak berubah.
+    for (const kode of ['T4', 'T2']) await t.db.delete(findings).where(and(eq(findings.waveId, t.ids.waveId), eq(findings.code, kode)));
+    const r = await fajar.post('/api/analisis/uji/jalankan-ulang').expect(200);
+    expect(r.body.temuanBaru).toBe(2);
+    const tm = await t.db.select().from(findings).where(eq(findings.waveId, t.ids.waveId));
+    expect(kodeKeKunci(tm)).toEqual({ T1: kanon.T1, T3: kanon.T3, T5: kanon.T5, T6: kanon.T2, T7: kanon.T4 });
+  }, 240_000);
 });

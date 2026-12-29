@@ -67,6 +67,7 @@ export async function muatDataGelombang(db: Db, companyId: string, waveId: strin
     const departemenId = (s.department && divisiId ? departemenNama.get(`${divisiId}|${s.department}`) : undefined) ?? (s.department ? (e?.departmentId ?? null) : null);
     return {
       id: s.employeeId,
+      kode: s.code,
       divisiId,
       departemenId,
       cabang: s.branch ?? e?.branch ?? null,

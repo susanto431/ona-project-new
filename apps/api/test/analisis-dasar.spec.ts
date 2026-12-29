@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BetweennessInkremental,
   PARAMETER_BAWAAN,
+  analisisSedikitOrang,
   benjaminiHochberg,
   bentukGraf,
   betweenness,
@@ -35,6 +36,7 @@ import {
   type BuktiTemuan,
   type DataGelombang,
   type Graf,
+  type UnitPola,
 } from '../src/analisis';
 
 /** Graf dari daftar sisi berarah; `tak` = tambahkan juga arah sebaliknya. */
@@ -440,5 +442,57 @@ describe('Uji kualitas (E2) dengan batas dari Parameter', () => {
     expect(PARAMETER_BAWAAN).toMatchObject({ kelompokMinimal: 5, batasPegawaiBaruBulan: 3, metodeDataHilang: 'imp', batasPeran: 0.1, aturanSilo: 3, batasBerlapis: 2, uji1TotalMinimal: 80, uji1DivisiMinimal: 70, uji5KemiripanMaks: 0.9, uji8Bertahan: 0.95, batasDataTipis: 70, batasKetahananRendah: 0.8, batasSedikitOrang: 3, jumlahPermutasi: 2000, tingkatTemuanKeliru: 0.05 });
     expect(() => siapkanParameter({ batasPeran: 0 })).toThrow(/batasPeran/);
     expect(() => siapkanParameter({ batasKetahananRendah: 0.99 })).toThrow(/batasKetahananRendah/);
+  });
+});
+
+describe('Aturan sedikit orang: tanpa pasangan ganda', () => {
+  // 0–5 Divisi Keuangan = departemen Keuangan (semua anggota); 6–11 Divisi Produksi (tanpa departemen);
+  // 12–17 Divisi Pemasaran: 12–14 departemen Pemasaran, 15–17 departemen Penjualan;
+  // 18–23 Divisi Operasional: 18–20 departemen Gudang & Logistik.
+  const unitDaftar: UnitPola[] = [
+    { id: 'pG', nama: 'Gudang & Logistik', jenis: 'department', indukId: 'dO', urutan: 0 },
+    { id: 'pK', nama: 'Keuangan', jenis: 'department', indukId: 'dK', urutan: 1 },
+    { id: 'pP', nama: 'Pemasaran', jenis: 'department', indukId: 'dP', urutan: 2 },
+    { id: 'pJ', nama: 'Penjualan', jenis: 'department', indukId: 'dP', urutan: 3 },
+    { id: 'dK', nama: 'Keuangan', jenis: 'division', urutan: 4 },
+    { id: 'dO', nama: 'Operasional', jenis: 'division', urutan: 5 },
+    { id: 'dP', nama: 'Pemasaran', jenis: 'division', urutan: 6 },
+    { id: 'dPr', nama: 'Produksi', jenis: 'division', urutan: 7 },
+  ];
+  const unit = new Map(unitDaftar.map((u) => [u.id, u]));
+  const divisi = Array.from({ length: 24 }, (_, i) => (i < 6 ? 'dK' : i < 12 ? 'dPr' : i < 18 ? 'dP' : 'dO'));
+  const departemen = Array.from({ length: 24 }, (_, i) => (i < 6 ? 'pK' : i < 12 ? null : i < 15 ? 'pP' : i < 18 ? 'pJ' : i < 21 ? 'pG' : null));
+  const sisi: [number, number][] = [
+    // Keuangan–Produksi lewat 0 dan 6.
+    [0, 6], [0, 7], [0, 8], [1, 6], [2, 6], [0, 9],
+    // Pemasaran–Produksi: 4 dari 6 lewat 12; satu hubungan dari Penjualan (15).
+    [12, 7], [12, 8], [12, 9], [12, 10], [13, 7], [15, 7],
+    // Gudang & Logistik–Produksi lewat 18; tidak ada hubungan Operasional lain ke Produksi.
+    [18, 7], [18, 8], [18, 9], [18, 10], [19, 7],
+  ];
+  const p = siapkanParameter({ jumlahPermutasi: 200 });
+  const hasil = () => analisisSedikitOrang(graf(24, sisi), { divisi, departemen }, unit, new Set([0, 6, 12, 18]), p, buatAcak(5));
+  const nama = (id: string) => `${unit.get(id)!.nama}${unit.get(id)!.jenis === 'department' ? ' (dept)' : ''}`;
+
+  it('departemen yang bernama sama dengan divisinya tidak memberi pasangan kedua; divisi yang dipertahankan', () => {
+    const pasangan = hasil().map((s) => `${nama(s.unitA)}–${nama(s.unitB)}`);
+    expect(pasangan).toContain('Keuangan–Produksi');
+    expect(pasangan).not.toContain('Keuangan (dept)–Produksi');
+    // Pemasaran (dept) dan Divisi Pemasaran berbeda hubungannya, tetapi namanya sama di mata pembaca.
+    expect(pasangan).toContain('Pemasaran–Produksi');
+    expect(pasangan).not.toContain('Pemasaran (dept)–Produksi');
+  });
+
+  it('hubungan persis sama dengan nama beda: yang lebih rinci (departemen) dipertahankan', () => {
+    const pasangan = hasil().map((s) => `${nama(s.unitA)}–${nama(s.unitB)}`);
+    expect(pasangan).toContain('Gudang & Logistik (dept)–Produksi');
+    expect(pasangan).not.toContain('Operasional–Produksi');
+    expect(new Set(pasangan).size).toBe(pasangan.length);
+    expect(pasangan).toHaveLength(3);
+  });
+
+  it('arah pasangan mengikuti urutan unit, bukan id: departemen lebih dulu', () => {
+    const g = hasil().find((s) => s.unitA === 'pG')!;
+    expect(g).toMatchObject({ unitA: 'pG', unitB: 'dPr', hubungan: 5, porsi: 0.8, jumlahOrang: 1 });
   });
 });

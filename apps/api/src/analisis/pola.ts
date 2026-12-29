@@ -346,6 +346,11 @@ export interface UnitPola {
   jenis: 'division' | 'department';
   /** id divisi induk bila departemen. */
   indukId?: string | null;
+  /**
+   * Urutan kanonik unit (lihat kanonkanData di mesin.ts). Menentukan arah pasangan (unit A = urutan lebih kecil)
+   * dan urutan pengujian pasangan, sehingga hasil tidak bergantung pada UUID. Bila kosong, id yang dipakai.
+   */
+  urutan?: number;
 }
 
 export interface HasilSedikitOrang {
@@ -386,21 +391,23 @@ export function analisisSedikitOrang(
   p: ParameterAnalisis,
   acak: Acak,
 ): HasilSedikitOrang[] {
-  // Kumpulkan hubungan per pasangan unit (kunci terurut agar A–B sama dengan B–A).
-  const pasangan = new Map<string, { a: string; b: string; ujungA: number[]; ujungB: number[] }>();
-  const tambah = (x: string | null, y: string | null, u: number, v: number) => {
+  // Kumpulkan hubungan per pasangan unit. Arah pasangan mengikuti urutan kanonik unit (A–B sama dengan B–A).
+  const sebelum = (x: UnitPola, y: UnitPola) => (x.urutan !== undefined && y.urutan !== undefined ? x.urutan < y.urutan : x.id < y.id);
+  const pasangan = new Map<string, { a: UnitPola; b: UnitPola; ujungA: number[]; ujungB: number[]; sisi: number[] }>();
+  const tambah = (x: string | null, y: string | null, u: number, v: number, e: number) => {
     if (!x || !y || x === y) return;
     const ux = unit.get(x);
     const uy = unit.get(y);
     if (!ux || !uy) return;
     // Unit bersarang (departemen dan divisi induknya) tidak dipasangkan.
     if (ux.indukId === y || uy.indukId === x) return;
-    const [a, b, ea, eb] = x < y ? [x, y, u, v] : [y, x, v, u];
-    const kunci = `${a}\u0000${b}`;
+    const [a, b, ea, eb] = sebelum(ux, uy) ? [ux, uy, u, v] : [uy, ux, v, u];
+    const kunci = `${a.id}\u0000${b.id}`;
     let c = pasangan.get(kunci);
-    if (!c) pasangan.set(kunci, (c = { a, b, ujungA: [], ujungB: [] }));
+    if (!c) pasangan.set(kunci, (c = { a, b, ujungA: [], ujungB: [], sisi: [] }));
     c.ujungA.push(ea);
     c.ujungB.push(eb);
+    c.sisi.push(e);
   };
   for (let u = 0; u < g.n; u++) {
     for (let e = g.keluarAwal[u]; e < g.keluarAwal[u + 1]; e++) {
@@ -409,10 +416,10 @@ export function analisisSedikitOrang(
       const dv = unitOrang.divisi[v];
       const pu = unitOrang.departemen[u];
       const pv = unitOrang.departemen[v];
-      if (du && dv && du !== dv) tambah(du, dv, u, v);
-      if (pu && dv && du !== dv) tambah(pu, dv, u, v);
-      if (du && pv && du !== dv) tambah(du, pv, u, v);
-      if (pu && pv && pu !== pv) tambah(pu, pv, u, v);
+      if (du && dv && du !== dv) tambah(du, dv, u, v, e);
+      if (pu && dv && du !== dv) tambah(pu, dv, u, v, e);
+      if (du && pv && du !== dv) tambah(du, pv, u, v, e);
+      if (pu && pv && pu !== pv) tambah(pu, pv, u, v, e);
     }
   }
   const anggotaUnit = new Map<string, number[]>();
@@ -427,18 +434,23 @@ export function analisisSedikitOrang(
     catatAnggota(unitOrang.departemen[i], i);
   }
 
-  const kandidat: Omit<HasilSedikitOrang, 'permutasi' | 'terpusat'>[] = [];
-  const ringkas: RingkasanPermutasi[] = [];
-  const hitung = new Map<number, number>();
-  const kunciUrut = [...pasangan.keys()].sort();
-  for (const kunci of kunciUrut) {
-    const c = pasangan.get(kunci)!;
+  // Urutan pengujian pasangan: urutan kanonik unit A lalu unit B (bukan urutan UUID), agar aliran bilangan acak
+  // yang dipakai tiap pasangan sama di setiap run.
+  const urut = (x: UnitPola) => x.urutan ?? Number.POSITIVE_INFINITY;
+  const daftarPasangan = [...pasangan.values()].sort(
+    (x, y) => urut(x.a) - urut(y.a) || urut(x.b) - urut(y.b) || (x.a.id < y.a.id ? -1 : x.a.id > y.a.id ? 1 : 0) || (x.b.id < y.b.id ? -1 : x.b.id > y.b.id ? 1 : 0),
+  );
+
+  // Tahap 1: aturan "≥ 50% hubungan lewat ≤ 3 penjembatan batas".
+  const lolosAturan: { c: (typeof daftarPasangan)[number]; pilih: number[]; porsi: number }[] = [];
+  for (const c of daftarPasangan) {
     const t = c.ujungA.length;
     if (t < p.sedikitOrangHubunganMinimal) continue;
     const sentuh = new Map<number, number>();
     for (let i = 0; i < t; i++) {
       for (const x of [c.ujungA[i], c.ujungB[i]]) if (penjembatan.has(x)) sentuh.set(x, (sentuh.get(x) ?? 0) + 1);
     }
+    // Pemecah seri: indeks titik, yang mengikuti urutan kanonik orang (kode pegawai), bukan UUID.
     const pilih = [...sentuh.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, p.batasSedikitOrang).map((x) => x[0]);
     if (!pilih.length) continue;
     const set = new Set(pilih);
@@ -446,12 +458,45 @@ export function analisisSedikitOrang(
     for (let i = 0; i < t; i++) if (set.has(c.ujungA[i]) || set.has(c.ujungB[i])) lewat++;
     const porsi = lewat / t;
     if (porsi < p.sedikitOrangPorsiMinimal) continue;
+    lolosAturan.push({ c, pilih, porsi });
+  }
+
+  // Tahap 2: buang pasangan ganda.
+  // (a) Nama kedua unit sama di mata pembaca: departemen yang bernama sama dengan divisi induknya (mis. Keuangan, SDM,
+  //     TI, Pemasaran) dibaca sebagai divisinya. Yang dipertahankan pasangan dengan lebih sedikit departemen (divisi).
+  // (b) Hubungannya persis sama walau namanya beda (mis. semua hubungan divisi lewat satu departemennya).
+  //     Yang dipertahankan pasangan paling rinci (lebih banyak departemen), karena angkanya sama dan unitnya lebih tepat.
+  // Seri dipecah dengan urutan kanonik.
+  const namaUnit = (x: UnitPola) => `${x.nama}\u0000${x.jenis === 'department' && x.indukId ? (unit.get(x.indukId)?.nama ?? x.indukId) : x.nama}`;
+  const jumlahDepartemen = (i: number) => (lolosAturan[i].c.a.jenis === 'department' ? 1 : 0) + (lolosAturan[i].c.b.jenis === 'department' ? 1 : 0);
+  const saring = (calon: number[], kunci: (i: number) => string, urut: (i: number, j: number) => number) => {
+    const sudah = new Set<string>();
+    const tetap = new Set<number>();
+    for (const i of [...calon].sort((x, y) => urut(x, y) || x - y)) {
+      const k = kunci(i);
+      if (sudah.has(k)) continue;
+      sudah.add(k);
+      tetap.add(i);
+    }
+    return calon.filter((i) => tetap.has(i));
+  };
+  const semua = lolosAturan.map((_, i) => i);
+  const bedaNama = saring(semua, (i) => [namaUnit(lolosAturan[i].c.a), namaUnit(lolosAturan[i].c.b)].sort().join('\u0001'), (i, j) => jumlahDepartemen(i) - jumlahDepartemen(j));
+  const dipakai = new Set(saring(bedaNama, (i) => lolosAturan[i].c.sisi.join(','), (i, j) => jumlahDepartemen(j) - jumlahDepartemen(i)));
+
+  const kandidat: Omit<HasilSedikitOrang, 'permutasi' | 'terpusat'>[] = [];
+  const ringkas: RingkasanPermutasi[] = [];
+  const hitung = new Map<number, number>();
+  for (let k = 0; k < lolosAturan.length; k++) {
+    if (!dipakai.has(k)) continue;
+    const { c, pilih, porsi } = lolosAturan[k];
+    const t = c.ujungA.length;
     // Uji permutasi: ujung tiap hubungan diacak di antara anggota unitnya; statistik = cakupan k orang teratas.
     const ua = Int32Array.from(c.ujungA);
     const ub = Int32Array.from(c.ujungB);
     const amatan = cakupanTeratas(ua, ub, pilih.length, hitung);
-    const anggotaA = anggotaUnit.get(c.a) ?? [];
-    const anggotaB = anggotaUnit.get(c.b) ?? [];
+    const anggotaA = anggotaUnit.get(c.a.id) ?? [];
+    const anggotaB = anggotaUnit.get(c.b.id) ?? [];
     const acakA = new Int32Array(t);
     const acakB = new Int32Array(t);
     const dist = new Float64Array(p.jumlahPermutasi);
@@ -463,7 +508,7 @@ export function analisisSedikitOrang(
       dist[q] = cakupanTeratas(acakA, acakB, pilih.length, hitung);
     }
     ringkas.push(ringkasPermutasi(amatan, dist));
-    kandidat.push({ unitA: c.a, unitB: c.b, hubungan: t, porsi, jumlahOrang: pilih.length, orang: pilih.map((i) => g.ids[i]) });
+    kandidat.push({ unitA: c.a.id, unitB: c.b.id, hubungan: t, porsi, jumlahOrang: pilih.length, orang: pilih.map((i) => g.ids[i]) });
   }
   const bh = benjaminiHochberg(
     ringkas.map((r) => r.pAtas),

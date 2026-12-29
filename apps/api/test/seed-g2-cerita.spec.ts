@@ -4,16 +4,19 @@ import { testApp, type TestApp } from './helpers';
 import { employees, units, waves } from '../src/db/schema';
 import { muatDataGelombang } from '../src/modules/analisis/muat-data';
 import { masukDraf } from '../src/modules/analisis/analisis.service';
-import { analisisGelombang, type HasilAnalisis, type HipotesisAwal } from '../src/analisis';
+import { analisisGelombang, type DataGelombang, type HasilAnalisis, type HipotesisAwal } from '../src/analisis';
+import { acakIdData } from './acak-id';
 
 /**
  * Seed G2 harus membuat mesin analisis menceritakan kanon §12 (docs/DATA-CONTOH-KANON.md):
  * T1 Produksi berpotensi silo di Berbagi informasi (3 dari 3 cara uji, Tinggi), T2 Gudang & Logistik–Produksi lewat
  * Dedy Saputra dan Andi Pratama, T3 Cabang Medan (dugaan, uji 11), T4 TI pusat informasi, T5 Pemasaran (bukan temuan),
- * tanpa hipotesis silo SDM/Keuangan/Pemasaran, dan uji 7 lolos.
+ * tanpa hipotesis silo SDM/Keuangan/Pemasaran, dan uji 7 lolos. Urutan draf (dan kode T) mengikuti kanon §12.5:
+ * T1 silo Produksi, T2 Gudang & Logistik–Produksi, T3 Medan, T4 TI, T5 Pemasaran. Hasil tidak bergantung pada UUID.
  */
 describe('Seed G2 · cerita kanon §12 dari mesin analisis', () => {
   let t: TestApp;
+  let data: DataGelombang;
   let hasil: HasilAnalisis;
   let draf: HipotesisAwal[];
   const divisi = new Map<string, string>();
@@ -27,7 +30,8 @@ describe('Seed G2 · cerita kanon §12 dari mesin analisis', () => {
     for (const u of await t.db.select().from(units).where(eq(units.companyId, sinarId))) (u.kind === 'division' ? divisi : departemen).set(u.name, u.id);
     for (const e of await t.db.select().from(employees).where(eq(employees.companyId, sinarId))) kode.set(e.id, e.code);
     const [w] = await t.db.select().from(waves).where(eq(waves.id, waveId));
-    hasil = analisisGelombang(await muatDataGelombang(t.db, sinarId, waveId, w.pickLimit));
+    data = await muatDataGelombang(t.db, sinarId, waveId, w.pickLimit);
+    hasil = analisisGelombang(data);
     draf = hasil.hipotesis.filter(masukDraf);
   }, 240_000);
   afterAll(async () => t?.close());
@@ -66,6 +70,9 @@ describe('Seed G2 · cerita kanon §12 dari mesin analisis', () => {
     expect([...s.kelompok].sort()).toEqual([departemen.get('Gudang & Logistik'), id('Produksi')].sort());
     expect(s.orangKunci.map((o) => kode.get(o)).sort()).toEqual(['SC-0218', 'SC-0220']);
     expect(s.keyakinan.tingkat).toBe('sedang');
+    // Arah pasangan kanonik: departemen lebih dulu, jadi judulnya "Gudang & Logistik … dengan Produksi".
+    expect(s.kelompok).toEqual([departemen.get('Gudang & Logistik'), id('Produksi')]);
+    expect(s.kunci).toBe(`sedikit:kolaborasi:${departemen.get('Gudang & Logistik')}:${id('Produksi')}`);
   });
 
   it('T3: Cabang Medan kurang terhubung di Dukungan dan saran, masih dugaan karena uji 11', () => {
@@ -85,6 +92,42 @@ describe('Seed G2 · cerita kanon §12 dari mesin analisis', () => {
     expect(draf.filter((h) => h.jenis === 'keterasingan')).toEqual([]);
     expect(draf).toHaveLength(5);
   });
+
+  it('urutan draf = urutan T kanon §12.5: T1 Produksi, T2 Gudang & Logistik–Produksi, T3 Medan, T4 TI, T5 Pemasaran', () => {
+    expect(draf.map((h) => h.kunci)).toEqual([
+      `silo:informasi:${id('Produksi')}`,
+      `sedikit:kolaborasi:${departemen.get('Gudang & Logistik')}:${id('Produksi')}`,
+      'cabang:dukungan:Medan',
+      `pusat:informasi:${id('Teknologi Informasi')}`,
+      `penyaring:informasi:${id('Pemasaran')}`,
+    ]);
+    expect(draf.map((h) => [h.kategori, h.keyakinan.tingkat])).toEqual([
+      ['alert', 'tinggi'],
+      ['perlu_perhatian', 'sedang'],
+      ['perlu_perhatian', 'rendah'],
+      [null, 'tinggi'],
+      [expect.anything(), 'bukan_temuan'],
+    ]);
+  });
+
+  it('tanpa hipotesis sedikit orang ganda (divisi dan departemen bernama sama: Keuangan, SDM, TI, Pemasaran)', () => {
+    const nama = new Map([...divisi].map(([n, i]) => [i, n]));
+    for (const [n, i] of departemen) nama.set(i, n);
+    for (const j of hasil.jaringan) {
+      const label = j.sedikitOrang.map((s) => [nama.get(s.unitA), nama.get(s.unitB)].sort().join('–'));
+      expect(new Set(label).size).toBe(label.length);
+    }
+    const kunci = hasil.hipotesis.map((h) => h.kunci);
+    expect(new Set(kunci).size).toBe(kunci.length);
+  });
+
+  it('deterministik: UUID diganti dan urutan masukan diacak (8 kali) memberi hasil identik', () => {
+    const dasar = JSON.parse(JSON.stringify(hasil));
+    for (let run = 1; run <= 8; run++) {
+      const acak = acakIdData(data, 1000 + run);
+      expect(acak.kembalikan(analisisGelombang(acak.data))).toEqual(dasar);
+    }
+  }, 120_000);
 
   it('uji kualitas §12.6: uji 7 lolos; hanya uji 11 perlu perhatian (label Medan)', () => {
     const status = (no: number) => hasil.ujiKualitas.find((u) => u.no === no)!.status;
