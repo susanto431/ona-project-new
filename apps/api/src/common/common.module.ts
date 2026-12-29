@@ -10,10 +10,11 @@ import { AccessService } from './access.service';
 import { NotifyService } from './notify.service';
 import { PerubahanAksesService } from './perubahan-akses.service';
 
+import { LaporanBukanSayaService } from './laporan-bukan-saya.service';
 import { KoreksiService } from './koreksi.service';
 @Global()
 @Module({
-  providers: [AuditService, MailService, RateLimitService, SessionService, WaveService, AccessService, NotifyService, PerubahanAksesService, KoreksiService, { provide: APP_GUARD, useClass: AuthGuard }],
-  exports: [AuditService, MailService, RateLimitService, SessionService, WaveService, AccessService, NotifyService, PerubahanAksesService, KoreksiService],
+  providers: [AuditService, MailService, RateLimitService, SessionService, WaveService, AccessService, NotifyService, PerubahanAksesService, KoreksiService, LaporanBukanSayaService, { provide: APP_GUARD, useClass: AuthGuard }],
+  exports: [AuditService, MailService, RateLimitService, SessionService, WaveService, AccessService, NotifyService, PerubahanAksesService, KoreksiService, LaporanBukanSayaService],
 })
 export class CommonModule {}

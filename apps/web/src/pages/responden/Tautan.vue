@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { ApiError, post } from '@/lib/api';
 import RespFrame from './_komponen/RespFrame.vue';
 import InfoLayar from './_komponen/InfoLayar.vue';
+import KonfirmasiBukanSaya from './_komponen/KonfirmasiBukanSaya.vue';
 import { tanggalPanjang } from './_komponen/fmt';
 import { useSaya } from './_komponen/saya';
 
@@ -26,7 +27,7 @@ const { clear } = useSaya();
 const token = String(route.params.token ?? '');
 const res = ref<Buka | null>(null);
 const error = ref('');
-const layar = ref<'memuat' | 'replaced' | 'not_open' | 'closed' | 'diminta' | 'bukan' | 'gagal'>('memuat');
+const layar = ref<'memuat' | 'replaced' | 'not_open' | 'closed' | 'diminta' | 'konfirmasi' | 'bukan' | 'gagal'>('memuat');
 const sending = ref(false);
 const sendErr = ref('');
 
@@ -54,12 +55,18 @@ async function buka() {
   }
 }
 
+/** MVP-B1d: "bukan untuk saya" membuka layar konfirmasi dulu (pemindai email ikut menekan tombol). */
+function bukaKonfirmasi() {
+  sendErr.value = '';
+  layar.value = 'konfirmasi';
+}
+
 async function minta(alasan: 'baru' | 'bukan_saya') {
   if (sending.value) return;
   sending.value = true;
   sendErr.value = '';
   try {
-    await post('/r/minta-tautan-baru', { token, alasan });
+    await post('/r/minta-tautan-baru', alasan === 'bukan_saya' ? { token, alasan, yakin: true } : { token, alasan });
     layar.value = alasan === 'baru' ? 'diminta' : 'bukan';
   } catch (e) {
     sendErr.value = (e as Error).message;
@@ -72,7 +79,16 @@ onMounted(buka);
 </script>
 
 <template>
-  <RespFrame :company="res?.companyName" :center="layar !== 'memuat'">
+  <KonfirmasiBukanSaya
+    v-if="layar === 'konfirmasi'"
+    :company="res?.companyName"
+    :wa="wa"
+    :busy="sending"
+    :error="sendErr"
+    @laporkan="minta('bukan_saya')"
+    @kembali="layar = 'replaced'"
+  />
+  <RespFrame v-else :company="res?.companyName" :center="layar !== 'memuat'">
     <div v-if="layar === 'memuat'" class="flex flex-col gap-3" aria-busy="true" aria-live="polite">
       <p class="r-b1">Membuka tautan pribadi Anda…</p>
       <div class="r-skel" style="height: 32px; width: 60%"></div>
@@ -112,10 +128,10 @@ onMounted(buka);
       <InfoLayar
         icon="ri-checkbox-circle-line"
         tone="good"
-        :title="layar === 'bukan' ? 'Terima kasih sudah memberi tahu' : 'Permintaan sudah dikirim'"
+        :title="layar === 'bukan' ? 'Terima kasih' : 'Permintaan sudah dikirim'"
         :text="
           layar === 'bukan'
-            ? 'Mohon jangan isi survei ini. Admin perusahaan menerima pemberitahuan dan akan menonaktifkan tautan ini.'
+            ? `Admin ${res?.companyName ?? 'perusahaan'} akan memeriksa kontak pemilik tautan ini. Mohon jangan isi survei ini.`
             : `${res?.admin ? `${res.admin.name} (admin perusahaan)` : 'Admin perusahaan'} menerima permintaan Anda dan akan mengirim tautan baru${wa ? ' lewat WhatsApp' : ''}.`
         "
       />
@@ -142,7 +158,7 @@ onMounted(buka);
         <button type="button" class="btn btn-primary r-big r-full" :aria-busy="sending" @click="minta('baru')">
           {{ sending ? 'Mengirim…' : 'Minta tautan baru ke admin' }}
         </button>
-        <button type="button" class="btn btn-ghost r-tap" @click="minta('bukan_saya')">
+        <button type="button" class="btn btn-ghost r-tap" @click="bukaKonfirmasi">
           {{ wa ? 'Nomor ini bukan milik saya' : 'Tautan ini bukan untuk saya' }}
         </button>
       </template>

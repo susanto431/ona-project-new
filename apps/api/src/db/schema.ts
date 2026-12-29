@@ -36,6 +36,7 @@ export const dispatchKindEnum = pgEnum('dispatch_kind', ['invitation', 'reminder
 export const dispatchModeEnum = pgEnum('dispatch_mode', ['auto', 'manual']);
 export const dispatchStatusEnum = pgEnum('dispatch_status', ['queued', 'sent', 'marked_sent', 'email_failed']);
 export const patternKindEnum = pgEnum('pattern_kind', ['limit_reached', 'many_none']);
+export const notMeStatusEnum = pgEnum('not_me_status', ['pending', 'sent', 'cancelled']);
 export const dataRequestKindEnum = pgEnum('data_request_kind', ['copy', 'withdraw']);
 
 export const companies = pgTable('companies', {
@@ -318,6 +319,25 @@ export const respondents = pgTable(
     uniqueIndex('respondents_wave_employee_uq').on(t.waveId, t.employeeId),
     index('respondents_company_wave_idx').on(t.companyId, t.waveId),
   ],
+);
+
+/**
+ * Laporan "Saya bukan …" dari pembuka tautan pribadi (MVP-B1d). Email ke admin ditunda 30 menit dan batal bila
+ * pemilik tautan lalu menyetujui pemberitahuan, menekan "Tidak ikut", atau mengirim jawaban (pemindai email ikut menekan tombol).
+ */
+export const notMeReports = pgTable(
+  'not_me_reports',
+  {
+    id: id(),
+    companyId: uuid('company_id').notNull().references(() => companies.id),
+    respondentId: uuid('respondent_id').notNull().references(() => respondents.id),
+    status: notMeStatusEnum('status').notNull().default('pending'),
+    ip: text('ip'),
+    decidedAt: ts('decided_at'),
+    cancelReason: text('cancel_reason'),
+    createdAt: createdAt(),
+  },
+  (t) => [index('not_me_reports_status_idx').on(t.status, t.createdAt), index('not_me_reports_respondent_idx').on(t.respondentId)],
 );
 
 export const accessTokens = pgTable(
