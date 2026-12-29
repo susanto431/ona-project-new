@@ -279,13 +279,13 @@ export function analisisKeterhubungan(ukuran: UkuranKelompok[], distribusi: Dist
         p.tingkatTemuanKeliru,
       )
     : ukuran.map(() => null);
-  return ukuran.map((u, k) => ({
+  return r.map((x, k) => ({
     kelompok: k,
-    rataDariLuar: r[k].rata,
-    rataKelompokLain: r[k].lain,
-    rasio: r[k].rasio,
-    kategori: kategoriKeterhubungan(r[k].rasio, p.keterhubunganRasioRendah),
-    kurangTerhubung: r[k].rasio !== null && r[k].rasio! < p.keterhubunganRasioRendah,
+    rataDariLuar: x.rata,
+    rataKelompokLain: x.lain,
+    rasio: x.rasio,
+    kategori: kategoriKeterhubungan(x.rasio, p.keterhubunganRasioRendah),
+    kurangTerhubung: x.rasio !== null && x.rasio < p.keterhubunganRasioRendah,
     permutasi: uji[k],
   }));
 }

@@ -33,7 +33,7 @@ export interface OpsiSintetis {
 
 export const DIVISI_SINAR_CONTOH: DivisiSintetis[] = [
   { nama: 'Operasional', diundang: 37, selesai: 30, kerapatanDalam: 0.18, keLuar: 3.5, dayaTarik: 1, sifatKerja: 'saling_bergantung', departemen: [{ nama: 'Gudang & Logistik', anggota: 14 }] },
-  { nama: 'Produksi', diundang: 40, selesai: 31, kerapatanDalam: 0.38, keLuar: 1.6, dayaTarik: 0.8, sifatKerja: 'saling_bergantung' },
+  { nama: 'Produksi', diundang: 40, selesai: 31, kerapatanDalam: 0.4, keLuar: 1.6, dayaTarik: 0.8, sifatKerja: 'saling_bergantung' },
   { nama: 'Pemasaran', diundang: 22, selesai: 19, kerapatanDalam: 0.22, keLuar: 3.1, dayaTarik: 1, sifatKerja: 'saling_bergantung' },
   { nama: 'Teknologi Informasi', diundang: 18, selesai: 16, kerapatanDalam: 0.2, keLuar: 5.5, dayaTarik: 3.5, sifatKerja: 'melayani' },
   { nama: 'Keuangan', diundang: 14, selesai: 12, kerapatanDalam: 0.25, keLuar: 3.4, dayaTarik: 1, sifatKerja: 'saling_bergantung' },

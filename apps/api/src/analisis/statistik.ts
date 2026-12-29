@@ -71,13 +71,23 @@ export function logGamma(x: number): number {
   return 0.5 * Math.log(2 * Math.PI) + (x + 0.5) * Math.log(t) - t + Math.log(a);
 }
 
+const TABEL_LN_FAKTORIAL: number[] = [0];
+/** ln(k!) — tepat (penjumlahan log) sampai 4.096, selebihnya lewat log Γ. */
+export function lnFaktorial(k: number): number {
+  if (k < 4096) {
+    for (let i = TABEL_LN_FAKTORIAL.length; i <= k; i++) TABEL_LN_FAKTORIAL[i] = TABEL_LN_FAKTORIAL[i - 1] + Math.log(i);
+    return TABEL_LN_FAKTORIAL[k];
+  }
+  return logGamma(k + 1);
+}
+
 /** P(X ≥ k) untuk X ~ Binomial(n, p). */
 export function binomialAtas(k: number, n: number, p: number): number {
   if (k <= 0) return 1;
   if (k > n) return 0;
   if (p <= 0) return 0;
   if (p >= 1) return 1;
-  const lnC = (j: number) => logGamma(n + 1) - logGamma(j + 1) - logGamma(n - j + 1);
+  const lnC = (j: number) => lnFaktorial(n) - lnFaktorial(j) - lnFaktorial(n - j);
   let total = 0;
   for (let j = k; j <= n; j++) total += Math.exp(lnC(j) + j * Math.log(p) + (n - j) * Math.log1p(-p));
   return Math.min(1, total);
@@ -94,10 +104,10 @@ export function cdfBinomial(n: number, p: number): Float64Array {
     cdf[n] = 1;
     return cdf;
   }
-  const lnN = logGamma(n + 1);
+  const lnN = lnFaktorial(n);
   let jumlah = 0;
   for (let k = 0; k <= n; k++) {
-    jumlah += Math.exp(lnN - logGamma(k + 1) - logGamma(n - k + 1) + k * Math.log(p) + (n - k) * Math.log1p(-p));
+    jumlah += Math.exp(lnN - lnFaktorial(k) - lnFaktorial(n - k) + k * Math.log(p) + (n - k) * Math.log1p(-p));
     cdf[k] = Math.min(1, jumlah);
   }
   cdf[n] = 1;
