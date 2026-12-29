@@ -1,12 +1,13 @@
 <script setup lang="ts">
 /** C3 · Detail responden (admin): kontak dan akses, status pengisian (tanpa isi jawaban), riwayat perubahan. */
 import { computed, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useQuery, useQueryClient } from '@tanstack/vue-query';
 import AppShell from '@/components/shell/AppShell.vue';
 import LoadState from '@/components/ui/LoadState.vue';
 import ModalDialog from '@/components/ui/ModalDialog.vue';
-import { ApiError, get, patch, post } from '@/lib/api';
+import { ApiError, api, get, patch, post } from '@/lib/api';
+import { useToast } from '@/stores/toast';
 import { initials } from '@/lib/format';
 import { KANAL, jam, kapan, salin, tglPanjang, tglPendek, type Kanal, type StatusOrang } from './_komponen/tipe';
 
@@ -39,7 +40,14 @@ type Detail = {
   gelombangBerjalan: boolean;
   tautanMasuk: string | null;
   riwayat: { waktu: string; kejadian: string; oleh: string; nilai: string | null }[];
+  /** MVP-C6: waktu ditambahkan sebagai peserta susulan; null untuk peserta awal. */
+  susulan: string | null;
+  divisiId: string | null;
+  departemenId: string | null;
+  bisaUbahPeserta: boolean;
+  alasanTidakBisaHapus: string | null;
 };
+type Divisi = { id: string; nama: string; departemen: { id: string; nama: string }[] };
 type Akses = { kanal: Kanal; status: string; waUrl: string | null; dispatchId: string | null; waktu: string };
 
 const route = useRoute();
@@ -231,6 +239,74 @@ async function salinSandi() {
   disalin.value = await salin(`Username: ${s.username}\nKata sandi awal: ${s.kataSandi}\nMasuk di: ${s.tautanMasuk}\nKata sandi ini berlaku sampai ${tglPanjang(s.berlakuSampai)} pukul ${jam(s.berlakuSampai)} dan wajib diganti saat pertama masuk.`);
 }
 
+// ---------------- MVP-C6b: pindah divisi + hapus peserta susulan
+const router = useRouter();
+const toast = useToast();
+const unitQ = useQuery({
+  queryKey: ['pemantauan', 'unit-pilihan'],
+  queryFn: () => get<{ divisi: Divisi[] }>('/admin/pemantauan/unit-pilihan'),
+  enabled: computed(() => !!d.value?.bisaUbahPeserta),
+});
+const pindah = ref({ open: false, divisiId: '', departemenId: '', err: '', proses: false });
+const pindahDept = computed(() => unitQ.data.value?.divisi.find((x) => x.id === pindah.value.divisiId)?.departemen ?? []);
+const pindahPesan = ref('');
+function bukaPindah() {
+  pindah.value = { open: true, divisiId: d.value?.divisiId ?? '', departemenId: d.value?.departemenId ?? '', err: '', proses: false };
+}
+function gantiDivisi() {
+  pindah.value.departemenId = '';
+  pindah.value.err = '';
+}
+async function simpanPindah() {
+  const p = pindah.value;
+  if (!p.divisiId) {
+    p.err = 'Pilih divisi.';
+    return;
+  }
+  const lama = [d.value?.divisi, d.value?.departemen].filter(Boolean).join(' · ');
+  p.proses = true;
+  try {
+    const r = await post<{ divisi: string; departemen: string | null; berubah: boolean }>(`/admin/pemantauan/orang/${id.value}/pindah-unit`, {
+      divisiId: p.divisiId,
+      departemenId: p.departemenId || null,
+    });
+    p.open = false;
+    pindahPesan.value = r.berubah ? `Dipindahkan dari ${lama} ke ${[r.divisi, r.departemen].filter(Boolean).join(' · ')}. Tercatat di riwayat perubahan.` : 'Unitnya sama, tidak ada yang berubah.';
+    await qc.invalidateQueries({ queryKey: ['pemantauan'] });
+  } catch (e) {
+    p.err = e instanceof ApiError ? (e.fields.divisiId ?? e.fields.departemenId ?? e.message) : 'Belum tersimpan. Coba lagi.';
+  } finally {
+    p.proses = false;
+  }
+}
+
+const ALASAN_HAPUS = ['Salah orang atau data ganda', 'Bukan pegawai perusahaan ini', 'Lainnya'];
+const hapus = ref({ open: false, alasan: '', lainnya: '', err: '', proses: false });
+function bukaHapus() {
+  hapus.value = { open: true, alasan: '', lainnya: '', err: '', proses: false };
+}
+async function simpanHapus() {
+  const h = hapus.value;
+  const alasan = h.alasan === 'Lainnya' ? h.lainnya.trim() : h.alasan;
+  if (!alasan) {
+    h.err = h.alasan === 'Lainnya' ? 'Tulis alasannya.' : 'Pilih alasan.';
+    return;
+  }
+  h.proses = true;
+  try {
+    const r = await api<{ ok: boolean; nama: string }>(`/admin/pemantauan/orang/${id.value}`, { method: 'DELETE', body: { alasan: h.alasan === 'Lainnya' ? `Lainnya: ${alasan}` : alasan } });
+    h.open = false;
+    toast.show(`${r.nama} dihapus dari pengumpulan.`);
+    await qc.invalidateQueries({ queryKey: ['pemantauan'] });
+    await router.push('/admin/pemantauan');
+  } catch (e) {
+    h.err = e instanceof ApiError ? (e.fields.alasan ?? e.message) : 'Belum terhapus. Coba lagi.';
+    await qc.invalidateQueries({ queryKey: ['pemantauan', 'detail'] });
+  } finally {
+    h.proses = false;
+  }
+}
+
 // ---------------- riwayat
 const semuaRiwayat = ref(false);
 const riwayat = computed(() => (semuaRiwayat.value ? d.value?.riwayat ?? [] : (d.value?.riwayat ?? []).slice(0, 5)));
@@ -266,6 +342,7 @@ const riwayat = computed(() => (semuaRiwayat.value ? d.value?.riwayat ?? [] : (d
         <div class="flex flex-wrap gap-2">
           <span class="pill tnum" :class="statusPill">{{ statusLabel }}</span>
           <span class="pill pill-neutral"><i :class="KANAL[d.kanal].ikon" aria-hidden="true"></i>Cara masuk: {{ KANAL[d.kanal].label }}</span>
+          <span v-if="d.susulan" class="pill pill-info tnum"><i class="ri-user-add-line" aria-hidden="true"></i>Peserta susulan · {{ tglPendek(d.susulan) }}</span>
         </div>
       </div>
 
@@ -427,6 +504,28 @@ const riwayat = computed(() => (semuaRiwayat.value ? d.value?.riwayat ?? [] : (d
           <p v-if="d.status === 'complete'" class="b2 muted m-0">{{ first }} sudah selesai, jadi tidak perlu pengingat atau akses baru.</p>
         </section>
 
+        <!-- ============ UNIT (MVP-C6b) ============ -->
+        <section class="flex flex-col gap-3" aria-labelledby="judul-unit">
+          <h2 id="judul-unit" class="h3">Unit</h2>
+          <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr))">
+            <div class="flex flex-col gap-1"><span class="b3 muted">Divisi</span><span class="b2s">{{ d.divisi }}</span></div>
+            <div class="flex flex-col gap-1"><span class="b3 muted">Departemen</span><span class="b2s">{{ d.departemen ?? 'Tanpa departemen' }}</span></div>
+          </div>
+          <div v-if="pindahPesan" class="info flex items-start gap-2" role="status" style="background: var(--status-good-bg)">
+            <i class="ri-checkbox-circle-line" aria-hidden="true" style="font-size: 20px; color: var(--status-good-text)"></i>
+            <span class="b2">{{ pindahPesan }}</span>
+          </div>
+          <template v-if="d.bisaUbahPeserta">
+            <div class="flex flex-wrap gap-2">
+              <button class="btn btn-secondary" type="button" @click="bukaPindah"><i class="ri-arrow-left-right-line" aria-hidden="true"></i>Pindahkan divisi</button>
+              <button v-if="d.susulan" class="btn btn-ghost" type="button" style="color: var(--status-alert-text)" @click="bukaHapus">
+                <i class="ri-delete-bin-line" aria-hidden="true"></i>Hapus dari pengumpulan
+              </button>
+            </div>
+            <p v-if="d.susulan" class="b3 muted m-0">Hapus hanya untuk peserta susulan yang tautannya belum pernah dibuka.</p>
+          </template>
+        </section>
+
         <!-- ============ STATUS PENGISIAN ============ -->
         <section class="flex flex-col gap-3" aria-labelledby="judul-status">
           <h2 id="judul-status" class="h3">Status pengisian</h2>
@@ -468,6 +567,70 @@ const riwayat = computed(() => (semuaRiwayat.value ? d.value?.riwayat ?? [] : (d
         </section>
       </div>
     </article>
+
+    <!-- MVP-C6b: pindah divisi -->
+    <ModalDialog :open="pindah.open" :title="`Pindahkan ${d?.nama ?? ''}`" :width="560" @close="pindah.open = false">
+      <p class="b2 muted m-0">Sekarang: {{ [d?.divisi, d?.departemen].filter(Boolean).join(' · ') }}</p>
+      <LoadState v-if="unitQ.isPending.value" loading />
+      <template v-else>
+        <div>
+          <label class="label" for="f-pindah-divisi">Divisi baru</label>
+          <select id="f-pindah-divisi" v-model="pindah.divisiId" class="field" :class="{ 'field-error': pindah.err }" :aria-invalid="!!pindah.err" @change="gantiDivisi">
+            <option value="">Pilih divisi</option>
+            <option v-for="x in unitQ.data.value?.divisi ?? []" :key="x.id" :value="x.id">{{ x.nama }}</option>
+          </select>
+          <p v-if="pindah.err" class="error-text" role="alert">{{ pindah.err }}</p>
+          <p class="help">Hanya divisi yang sudah ada.</p>
+        </div>
+        <div>
+          <label class="label" for="f-pindah-dept">Departemen baru <span class="b3 muted">(opsional)</span></label>
+          <select id="f-pindah-dept" v-model="pindah.departemenId" class="field" :disabled="!pindahDept.length">
+            <option value="">{{ pindahDept.length ? 'Tanpa departemen' : 'Divisi ini tidak punya departemen' }}</option>
+            <option v-for="x in pindahDept" :key="x.id" :value="x.id">{{ x.nama }}</option>
+          </select>
+        </div>
+        <ul class="b2 m-0 p-0 flex flex-col gap-2" style="list-style: none">
+          <li class="flex items-start gap-2"><i class="ri-shield-check-line" aria-hidden="true" style="font-size: 20px"></i><span>Jawaban yang sudah ada tidak berubah. Di hasil, orang ini dihitung di divisi barunya.</span></li>
+          <li class="flex items-start gap-2"><i class="ri-eye-line" aria-hidden="true" style="font-size: 20px"></i><span>Kepala divisi lama tidak lagi melihat progres orang ini; kepala divisi baru melihatnya.</span></li>
+          <li class="flex items-start gap-2"><i class="ri-search-line" aria-hidden="true" style="font-size: 20px"></i><span>Rekan kerja melihat divisi barunya saat mencari nama.</span></li>
+        </ul>
+      </template>
+      <template #actions>
+        <button class="btn btn-secondary" type="button" @click="pindah.open = false">Batal</button>
+        <button class="btn btn-primary" type="button" :disabled="pindah.proses || unitQ.isPending.value" @click="simpanPindah">
+          <i class="ri-arrow-left-right-line" aria-hidden="true"></i>{{ pindah.proses ? 'Memindahkan…' : 'Pindahkan' }}
+        </button>
+      </template>
+    </ModalDialog>
+
+    <!-- MVP-C6b: hapus peserta susulan -->
+    <ModalDialog :open="hapus.open" :title="d?.alasanTidakBisaHapus ? `${d?.nama} tidak bisa dihapus` : `Hapus ${d?.nama} dari pengumpulan?`" :width="560" @close="hapus.open = false">
+      <div v-if="d?.alasanTidakBisaHapus" class="info flex items-start gap-2" role="note" style="background: var(--status-warn-bg)">
+        <i class="ri-error-warning-line" aria-hidden="true" style="font-size: 20px; color: var(--status-warn-text)"></i>
+        <span class="b2">{{ d.alasanTidakBisaHapus }} Bila memang bukan peserta, hubungi tim HCC.</span>
+      </div>
+      <template v-else>
+        <ul class="b2 m-0 p-0 flex flex-col gap-2" style="list-style: none">
+          <li class="flex items-start gap-2"><i class="ri-link-unlink" aria-hidden="true" style="font-size: 20px"></i><span>Tautan pribadi yang sudah terkirim langsung tidak berlaku.</span></li>
+          <li class="flex items-start gap-2"><i class="ri-user-unfollow-line" aria-hidden="true" style="font-size: 20px"></i><span>{{ d?.nama }} hilang dari daftar rekan kerja dan dari data pegawai.</span></li>
+          <li class="flex items-start gap-2"><i class="ri-history-line" aria-hidden="true" style="font-size: 20px"></i><span>Tercatat di riwayat perubahan, termasuk alasannya.</span></li>
+        </ul>
+        <fieldset class="flex flex-col gap-2" style="border: 0; padding: 0; margin: 0">
+          <legend class="label">Alasan</legend>
+          <label v-for="a in ALASAN_HAPUS" :key="a" class="b2 flex items-center gap-2" style="min-height: 44px; cursor: pointer">
+            <input v-model="hapus.alasan" type="radio" name="alasan-hapus" :value="a" @change="hapus.err = ''" />{{ a }}
+          </label>
+          <input v-if="hapus.alasan === 'Lainnya'" id="f-alasan-lain" v-model="hapus.lainnya" class="field" maxlength="180" aria-label="Tulis alasan lainnya" placeholder="Tulis alasannya" />
+          <p v-if="hapus.err" class="error-text" role="alert">{{ hapus.err }}</p>
+        </fieldset>
+      </template>
+      <template #actions>
+        <button class="btn btn-secondary" type="button" @click="hapus.open = false">{{ d?.alasanTidakBisaHapus ? 'Tutup' : 'Batal' }}</button>
+        <button v-if="!d?.alasanTidakBisaHapus" class="btn btn-danger" type="button" :disabled="hapus.proses" @click="simpanHapus">
+          <i class="ri-delete-bin-line" aria-hidden="true"></i>{{ hapus.proses ? 'Menghapus…' : 'Hapus dari pengumpulan' }}
+        </button>
+      </template>
+    </ModalDialog>
 
     <ModalDialog :open="konfirmUlang" title="Kirim ulang akses?" @close="konfirmUlang = false">
       <ul class="b2 m-0 p-0 flex flex-col gap-2" style="list-style: none">

@@ -1,3 +1,4 @@
+import { SusulanService } from './susulan.service';
 import { Inject, Injectable } from '@nestjs/common';
 import { langkahDasar } from '../../common/jenis';
 import * as bcrypt from 'bcryptjs';
@@ -18,7 +19,7 @@ import {
   waveExclusions,
   waves,
 } from '../../db/schema';
-import { WaveService, type Wave } from '../../common/wave.service';
+import { WaveService, effectiveStatus, type Wave } from '../../common/wave.service';
 import { NotifyService, type SendResult } from '../../common/notify.service';
 import { AccessService } from '../../common/access.service';
 import { AuditService } from '../../common/audit.service';
@@ -55,6 +56,7 @@ export class PemantauanService {
     private readonly sessions: SessionService,
     private readonly auth: AuthService,
     private readonly akses: PerubahanAksesService,
+    private readonly susulan: SusulanService,
   ) {}
 
   // ---------------------------------------------------------------- bantuan umum
@@ -412,6 +414,7 @@ export class PemantauanService {
         langkah: respondents.stepsDone,
         kanal: respondents.channel,
         dibukaTerakhir: respondents.lastOpenedAt,
+        susulan: respondents.addedLateAt,
         selesaiPada: respondents.submittedAt,
         nama: employees.name,
         kode: employees.code,
@@ -749,6 +752,11 @@ export class PemantauanService {
         }
       } else if (l.action === 'kirim_ulang_akses') {
         ev.push({ waktu: l.createdAt, kejadian: 'Akses dikirim ulang · tautan lama dibatalkan', oleh: l.actorLabel ?? 'Admin', nilai: null });
+      } else if (l.action === 'tambah_peserta_susulan') {
+        ev.push({ waktu: l.createdAt, kejadian: 'Ditambahkan sebagai peserta susulan', oleh: l.actorLabel ?? 'Admin', nilai: null });
+      } else if (l.action === 'pindah_unit_peserta') {
+        const unitTeks = (v: Record<string, string | null>) => [v.divisi ?? 'Tanpa divisi', v.departemen].filter(Boolean).join(' · ');
+        ev.push({ waktu: l.createdAt, kejadian: 'Dipindahkan ke unit lain', oleh: l.actorLabel ?? 'Admin', nilai: `${unitTeks(o)} → ${unitTeks(n)}` });
       } else if (l.action === 'atur_ulang_sandi_akun') {
         ev.push({ waktu: l.createdAt, kejadian: 'Kata sandi awal dibuat ulang · yang lama dibatalkan', oleh: l.actorLabel ?? 'Admin', nilai: null });
       }
@@ -788,6 +796,12 @@ export class PemantauanService {
       pertamaDikirim: ds.length ? (ds[ds.length - 1].sentAt ?? ds[ds.length - 1].createdAt) : null,
       antreanWa: queued && w.status === 'running' ? { dispatchId: queued.id, waUrl: await this.notify.waUrlFor(r.id, queued.kind, queued.adminNote) } : null,
       gelombangBerjalan: w.status === 'running',
+      /** MVP-C6: peserta susulan, unit (untuk pindah divisi), dan boleh tidaknya dihapus. */
+      susulan: r.addedLateAt,
+      divisiId: e.divisionId,
+      departemenId: e.departmentId,
+      bisaUbahPeserta: ['scheduled', 'running'].includes(effectiveStatus(w)),
+      alasanTidakBisaHapus: await this.susulan.alasanTidakBisaHapus(r, e.id),
       tautanMasuk: r.channel === 'account' ? `${config.appUrl}/isi/masuk?p=${(await this.waves.company(companyId)).slug}` : null,
       riwayat: ev,
     };

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { z } from 'zod';
 import { CronOnly, CurrentCtx, Roles } from '../../common/auth/decorators';
@@ -9,9 +9,28 @@ import { config } from '../../config';
 import { PemantauanService } from './pemantauan.service';
 import { JadwalService } from './jadwal.service';
 import { DataMentahService } from './data-mentah.service';
+import { SusulanService } from './susulan.service';
 import { adaTautan, PESAN_TAUTAN, phoneDigits } from './hitung';
 
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => notFound('Data tidak ditemukan.') });
+
+/** MVP-C6: tambah peserta susulan, pindah divisi, hapus peserta susulan. */
+const teks = (max: number) => z.string().trim().max(max, `Maksimal ${max} karakter.`);
+const opsional = (max: number) => teks(max).nullish();
+const TambahDto = z.object({
+  nama: teks(120).min(1, 'Isi nama lengkap.'),
+  jabatan: teks(120).min(1, 'Isi jabatan.'),
+  divisiId: z.string().uuid('Pilih divisi.'),
+  departemenId: z.string().uuid().nullish(),
+  section: opsional(120),
+  cabang: opsional(120),
+  email: opsional(200),
+  whatsapp: opsional(30),
+  level: opsional(60),
+  tanggalMasuk: opsional(10),
+});
+const PindahDto = z.object({ divisiId: z.string().uuid('Pilih divisi.'), departemenId: z.string().uuid().nullish() });
+const HapusDto = z.object({ alasan: teks(200).min(1, 'Pilih alasan.') });
 
 const OrangQuery = z.object({
   q: z.string().max(100).optional(),
@@ -129,7 +148,33 @@ export class PemantauanController {
   constructor(
     private readonly svc: PemantauanService,
     private readonly jadwal: JadwalService,
+    private readonly susulan: SusulanService,
   ) {}
+
+  @Roles('company_admin')
+  @Get('unit-pilihan')
+  unitPilihan(@CurrentCtx() ctx: UserCtx) {
+    return this.susulan.pilihanUnit(ctx);
+  }
+
+  @Roles('company_admin')
+  @Post('peserta')
+  tambahPeserta(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(TambahDto)) dto: z.infer<typeof TambahDto>) {
+    return this.susulan.tambah(ctx, dto);
+  }
+
+  @Roles('company_admin')
+  @Post('orang/:id/pindah-unit')
+  @HttpCode(200)
+  pindahUnit(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string, @Body(new ZodPipe(PindahDto)) dto: z.infer<typeof PindahDto>) {
+    return this.susulan.pindahUnit(ctx, id, dto);
+  }
+
+  @Roles('company_admin')
+  @Delete('orang/:id')
+  hapusPeserta(@CurrentCtx() ctx: UserCtx, @Param('id', uuid) id: string, @Body(new ZodPipe(HapusDto)) dto: z.infer<typeof HapusDto>) {
+    return this.susulan.hapus(ctx, id, dto.alasan);
+  }
 
   @Roles('company_admin', 'analyst', 'hr_manager')
   @Get('ringkasan')
