@@ -11,7 +11,7 @@ import AppShell from '@/components/shell/AppShell.vue';
 import ErrorSummary from '@/components/ui/ErrorSummary.vue';
 import { ApiError, get, put } from '@/lib/api';
 import { useToast } from '@/stores/toast';
-import { SIFAT, gabung, jam, waktuLengkap } from '@/pages/g2/analisis/_komponen/format';
+import { SIFAT, gabung, jam, tglLengkap, waktuLengkap } from '@/pages/g2/analisis/_komponen/format';
 import { PILIHAN_KEPALA, hariTgl, type Nilai, type Nilai3, type StatusSisi } from './_komponen/sifat';
 
 type Data =
@@ -124,7 +124,7 @@ const sub = computed(() => {
   if (g.value.status === 'closed') return `${g.value.nama} · pengumpulan ditutup ${waktuLengkap(g.value.ditutupPada ?? g.value.tutup)}`;
   return x.pengisiSurvei
     ? `${g.value.nama} · pertanyaan ini juga ada di langkah akhir survei Anda · tenggat ${tenggat.value}`
-    : `${g.value.nama} · dikirim terpisah karena Anda bukan pengisi survei · tenggat ${tenggat.value}`;
+    : `${g.value.mulai ? `Dikirim ${tglLengkap(g.value.mulai)} saat pengumpulan dibuka, karena` : 'Dikirim terpisah karena'} Anda bukan pengisi survei · tenggat ${tenggat.value}`;
 });
 const pengantar = computed(() => {
   const x = d.value;

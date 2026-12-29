@@ -17,7 +17,7 @@ import { IKON_KATEGORI, KPI_KATEGORI, PILL_KATEGORI, tglLengkap, waktuLengkap } 
 
 type Kategori = 'baik' | 'perlu_perhatian' | 'alert' | null;
 type Gelombang = {
-  nomor: number; bulan: string | null; sebutan: string; status: string; dibukaTeks: string | null; ditutupTeks: string | null;
+  nomor: number; nama: string; bulan: string | null; sebutan: string; status: string; dibukaTeks: string | null; ditutupTeks: string | null;
   versi: string | null; terbitPada: string | null; terbitTeks: string | null;
 };
 type Tahap = { label: string; keterangan: string; status: 'selesai' | 'berjalan' | 'menunggu' };
@@ -171,7 +171,7 @@ async function bukaPerOrang() {
 </script>
 
 <template>
-  <AppShell :breadcrumb="[{ label: 'Perbandingan antargelombang' }]">
+  <AppShell :breadcrumb="d?.gelombangLama ? [{ label: d.gelombangLama.nama }, { label: 'Perbandingan antargelombang' }] : [{ label: 'Perbandingan antargelombang' }]">
     <div class="flex flex-col gap-2" style="min-width: 0">
       <h1 class="h1">{{ judul }}</h1>
       <div v-if="d && chip" class="flex flex-wrap items-center gap-2">
