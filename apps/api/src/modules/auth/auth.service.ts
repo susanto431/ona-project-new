@@ -152,7 +152,8 @@ export class AuthService {
       // Satu perusahaan: pilih peran utama (admin > analis > kepala unit > lainnya).
       const order: Role[] = ['company_admin', 'analyst', 'hr_manager', 'management', 'unit_head', 'operator'];
       const pick = [...ch].sort((a, b) => order.indexOf(a.role) - order.indexOf(b.role))[0];
-      await this.sessions.update(ctx.sessionId, { companyId: pick.companyId, activeRole: pick.role, downloadUntil: null, platformMode: false, identityVerifiedAt: null, identityUsedAt: null });
+      // Pilihan pertama setelah masuk: izin data dengan identitas dari kode email masuk (bila ada) tetap berlaku.
+      await this.sessions.update(ctx.sessionId, { companyId: pick.companyId, activeRole: pick.role, downloadUntil: null, platformMode: false });
       ctx.companyId = pick.companyId;
       ctx.role = pick.role;
       await this.terimaPeran(ctx, pick.companyId, pick.role);
@@ -164,7 +165,13 @@ export class AuthService {
     const c = ch.find((x) => x.companyId === companyId && x.role === role);
     if (!c) throw forbidden('Anda tidak punya peran ini di perusahaan tersebut.');
     if (MFA_ROLES.includes(role) && !ctx.mfaPassed) throw forbidden('Selesaikan verifikasi dua langkah terlebih dahulu.');
-    await this.sessions.update(ctx.sessionId, { companyId, activeRole: role, downloadUntil: null, platformMode: false, identityVerifiedAt: null, identityUsedAt: null });
+    // Izin data dengan identitas tidak terbawa dari peran yang bisa membukanya (tim analis, HR manager) ke peran/perusahaan lain.
+    // Izin dari kode email saat masuk tetap berlaku untuk pilihan pertama (atau setelah peran tanpa akses data dengan identitas).
+    const kosongkanIzin = !!ctx.role && MFA_ROLES.includes(ctx.role);
+    await this.sessions.update(ctx.sessionId, {
+      companyId, activeRole: role, downloadUntil: null, platformMode: false,
+      ...(kosongkanIzin ? { identityVerifiedAt: null, identityUsedAt: null } : {}),
+    });
     ctx.platformMode = false;
     await this.terimaPeran(ctx, companyId, role);
     await this.audit.log(ctx, 'masuk_sebagai', { companyId, type: 'role', new: { role } });
@@ -275,8 +282,11 @@ export class AuthService {
 
   async mfaVerify(ctx: UserCtx, code: string) {
     await this.consumeCode(ctx, code);
-    // Kode masuk tidak membuka data dengan identitas: memilih perusahaan/peran selalu mengosongkan izin itu (verifikasi ulang terpisah).
-    await this.sessions.update(ctx.sessionId, { mfaPassed: true });
+    // G2 · US-69: kode email yang baru dimasukkan di perangkat ini juga membuka izin data dengan identitas peserta
+    // (60 menit sejak kode, bergeser setiap dipakai), supaya HR manager/tim analis tidak memasukkan kode kedua kali.
+    // Masuk tanpa kode karena perangkat diingat tidak melewati jalur ini, jadi kode tetap diminta saat membuka data itu.
+    const now = new Date();
+    await this.sessions.update(ctx.sessionId, { mfaPassed: true, identityVerifiedAt: now, identityUsedAt: now });
     ctx.mfaPassed = true;
     await this.audit.log(ctx, 'verifikasi_dua_langkah', { type: 'user', id: ctx.userId });
   }
