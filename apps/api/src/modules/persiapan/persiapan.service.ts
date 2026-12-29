@@ -12,7 +12,7 @@ import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
 import { KoreksiService } from '../../common/koreksi.service';
 import { JENIS_LABEL, PAKET, PAKET_HAMBATAN, isRekan, jenisOf, lanjutanDari, menitKuesioner, pindah, rapikanUrutan, rentangMenit, tanpaSyarat } from '../../common/jenis';
 import { sha256 } from '../../common/crypto';
-import { CONSENT_TEXT, CONSENT_VERSION, LIBRARY_ITEMS, LIBRARY_NETWORKS, LIBRARY_VERSION } from '../../common/content';
+import { CONSENT_TEXT, CONSENT_VERSION, consentFor, LIBRARY_ITEMS, LIBRARY_NETWORKS, LIBRARY_VERSION } from '../../common/content';
 import { BATAS_PENGANTAR, paragrafPengantar, pembukaPengingatBawaan, pembukaUndanganBawaan, pengantarHalamanBawaan, rapikanPengantar, salahPengantar } from '../../common/pengantar';
 import type { JenisJawaban, QuestionItem, Syarat } from '../../db/schema';
 import { addDays, daysBetween, wibAt, wibDate, wibWeekday } from '../../common/time';
@@ -225,8 +225,9 @@ export class PersiapanService {
         nama: wave.signerName ?? null,
         jabatan: wave.signerTitle ?? null,
       },
-      consentText: CONSENT_TEXT,
-      consentVersion: locked ? q.consentVersion : CONSENT_VERSION, // draf: versi yang berlaku saat dikunci nanti
+      // Terkunci: teks versi yang dikunci. Draf: versi terbaru, yang berlaku saat dikunci nanti.
+      consentText: consentFor(locked ? q.consentVersion : CONSENT_VERSION).text,
+      consentVersion: consentFor(locked ? q.consentVersion : CONSENT_VERSION).version,
       analysts: analysts.map((a) => a.name),
       canEdit: isAnalyst && !locked,
       canUnlock: isAnalyst && locked && wave.status === 'draft',
@@ -262,7 +263,7 @@ export class PersiapanService {
     const { q } = await this.draftTerbuka(ctx.companyId!, 'mengubah jaringan');
     const keys = new Set(networks);
     const unknown = networks.filter((n) => !LIBRARY_NETWORKS.some((x) => x.key === n));
-    if (unknown.length) throw badRequest('validation', 'Jaringan tidak dikenal.', { fields: { networks: 'Pilih jaringan dari pustaka.' } });
+    if (unknown.length) throw badRequest('validation', 'Jaringan tidak dikenal.', { fields: { networks: 'Pilih jaringan dari library.' } });
     const isPustaka = (i: QuestionItem) => !i.custom && !i.paket;
     // Urutan yang sudah diatur tetap; jaringan yang baru dicentang ditambahkan setelah pertanyaan pustaka terakhir.
     const tetap = q.items.filter((i) => !isPustaka(i) || keys.has(i.network));

@@ -34,9 +34,8 @@ import { RateLimitService } from '../../common/rate-limit.service';
 import { samaran, sha256 } from '../../common/crypto';
 import { AppError, badRequest, conflict, notFound, tooMany } from '../../common/errors';
 import {
-  CONSENT_TEXT,
-  CONSENT_VERSION,
   LIBRARY_ITEMS,
+  consentFor,
   PATTERN_LIMIT_MIN_ITEMS,
   PATTERN_NONE_MIN_ITEMS,
   namedDataViewers,
@@ -509,8 +508,8 @@ export class RespondenService {
       pickLimit: w.pickLimit,
       consent: this.consentState(consent),
       consentAt: consent?.createdAt ?? null,
-      consentVersion: CONSENT_VERSION,
-      consentText: CONSENT_TEXT,
+      consentVersion: consentFor(q?.consentVersion).version,
+      consentText: consentFor(q?.consentVersion).text,
       status: r.status,
       stepsDone: r.stepsDone,
       submittedAt: r.submittedAt,
@@ -552,11 +551,13 @@ export class RespondenService {
   ) {
     const r = await this.respondent(ctx);
     this.assertRunning(await this.waves.byId(ctx.companyId, r.waveId));
+    // Versi pemberitahuan mengikuti kuesioner yang terkunci, bukan versi terbaru (survei berjalan tidak berubah teks).
+    const pemberitahuan = consentFor((await this.waves.questionnaire(r.waveId))?.consentVersion);
     await this.db.insert(consents).values({
       companyId: ctx.companyId,
       respondentId: r.id,
-      documentVersion: CONSENT_VERSION,
-      textHash: sha256(CONSENT_TEXT.join('\n')),
+      documentVersion: pemberitahuan.version,
+      textHash: sha256(pemberitahuan.text.join('\n')),
       agreed: dto.agree,
       researchOptIn: dto.agree ? !!dto.researchOptIn : false,
       ip: req.ip ?? null,
@@ -572,7 +573,7 @@ export class RespondenService {
         const steps = await this.recomputeSteps(r.id, await this.items(r.waveId, r));
         await this.db.update(respondents).set({ status: steps > 0 ? 'partial' : 'not_started', stepsDone: steps }).where(eq(respondents.id, r.id));
       }
-      await this.audit.log(ctx, 'setujui_persetujuan_peserta', { type: 'respondent', id: r.id, actorLabel: 'Responden', new: { version: CONSENT_VERSION } });
+      await this.audit.log(ctx, 'setujui_persetujuan_peserta', { type: 'respondent', id: r.id, actorLabel: 'Responden', new: { version: pemberitahuan.version } });
     } else {
       // Tidak ikut: keluar dari penyebut & pengingat; jawaban (bila ada) dihapus.
       await this.db.delete(picks).where(and(eq(picks.respondentId, r.id), eq(picks.companyId, ctx.companyId)));

@@ -3,7 +3,8 @@ import { and, eq } from 'drizzle-orm';
 import { issueTokenFor, testApp, type TestApp } from './helpers';
 import { AccessService } from '../src/common/access.service';
 import * as bcrypt from 'bcryptjs';
-import { answerItems, consents, declineReasons, employees, patternLogs, picks, respondentAccounts, respondents, userRoles, users, waves } from '../src/db/schema';
+import { answerItems, consents, declineReasons, employees, patternLogs, picks, questionnaires, respondentAccounts, respondents, userRoles, users, waves } from '../src/db/schema';
+import { CONSENT_VERSION } from '../src/common/content';
 
 const UA_HP = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148';
 const CODES = ['KOL-1', 'KOL-2', 'INF-1', 'INF-2', 'DUK-1', 'DUK-2'];
@@ -249,7 +250,7 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(r.body.consent).toBe('declined');
     const [c] = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
     expect(c.agreed).toBe(false);
-    expect(c.documentVersion).toBe('v1.4 · 28 Des 2026');
+    expect(c.documentVersion).toBe(CONSENT_VERSION);
     await a.put('/api/r/jawaban/KOL-1').send({ mode: 'none' }).expect(403);
     const sebelum = (await t.db.select().from(declineReasons)).length;
     const back = await a.post('/api/r/persetujuan').send({ agree: true, researchOptIn: false }).expect(200);
@@ -324,6 +325,28 @@ describe('responden: tautan pribadi, persetujuan, isi, kirim', () => {
     expect(me2.body.viewers).toEqual(['Tim analis', 'HR manager']);
     expect(me2.body.privacy).toContain('tim analis dan HR manager');
     await t.db.update(userRoles).set({ deactivatedAt: new Date() }).where(eq(userRoles.id, hr.id));
+  });
+
+  it('pemberitahuan berversi: survei yang terkunci dengan v1.4 tetap memakai teks v1.4', async () => {
+    const { a, respondentId } = await openAs('SC-0603');
+    const [r] = await t.db.select().from(respondents).where(eq(respondents.id, respondentId));
+    const [q] = await t.db.select().from(questionnaires).where(eq(questionnaires.waveId, r.waveId));
+    // Versi terbaru (v1.5) memuat kalimat program pengembangan
+    const baru = await a.get('/api/r/saya').expect(200);
+    expect(baru.body.consentVersion).toBe(CONSENT_VERSION);
+    expect(baru.body.consentText[0]).toBe('Hasil survei ini dipakai untuk menyusun program pengembangan di organisasi.');
+    // Survei yang dikunci dengan v1.4 (mis. sedang berjalan saat v1.5 terbit) tidak berubah teksnya
+    await t.db.update(questionnaires).set({ consentVersion: 'v1.4 · 28 Des 2026' }).where(eq(questionnaires.id, q.id));
+    try {
+      const lama = await a.get('/api/r/saya').expect(200);
+      expect(lama.body.consentVersion).toBe('v1.4 · 28 Des 2026');
+      expect(lama.body.consentText.join(' ')).not.toContain('program pengembangan');
+      await a.post('/api/r/persetujuan').send({ agree: true, researchOptIn: false }).expect(200);
+      const semua = await t.db.select().from(consents).where(eq(consents.respondentId, respondentId));
+      expect(semua.at(-1)?.documentVersion).toBe('v1.4 · 28 Des 2026');
+    } finally {
+      await t.db.update(questionnaires).set({ consentVersion: q.consentVersion }).where(eq(questionnaires.id, q.id));
+    }
   });
 
   it('masuk akun responden: pesan gagal identik; kata sandi awal kedaluwarsa; ganti sandi', async () => {
