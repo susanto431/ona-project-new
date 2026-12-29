@@ -441,7 +441,7 @@ const ikatan = (x: ButirParameter) => ({
             <button class="btn btn-secondary btn-sm self-start" type="button" style="min-height: 44px" :aria-expanded="bTerbuka" aria-controls="e11-b-tbl" @click="bukaB = !bTerbuka">
               <i :class="bTerbuka ? 'ri-arrow-up-s-line' : 'ri-arrow-down-s-line'" aria-hidden="true"></i>{{ bTerbuka ? 'Tutup tabel 11 uji' : 'Lihat dan ubah per uji' }}
             </button>
-            <div v-if="bTerbuka" id="e11-b-tbl" class="table-scroll">
+            <div v-if="bTerbuka" id="e11-b-tbl" class="table-scroll" style="position: relative">
               <table class="t">
                 <caption class="sr-only">Batas waspada 11 uji kualitas, nilai rekomendasi, nilai dipakai, dan hasil gelombang ini</caption>
                 <thead>
@@ -501,7 +501,7 @@ const ikatan = (x: ButirParameter) => ({
               <div v-for="it in INFO_E" :key="it[0]" class="flex flex-col gap-1"><span class="b2s">{{ it[0] }}</span><span class="b2">{{ it[1] }}</span></div>
             </div>
           </div>
-          <div class="table-scroll">
+          <div class="table-scroll" style="position: relative">
             <table class="t">
               <caption class="sr-only">Batas kategori warna Baik, Perlu perhatian, dan Alert</caption>
               <thead>
@@ -571,7 +571,7 @@ const ikatan = (x: ButirParameter) => ({
               </div>
               <div class="flex flex-col gap-2">
                 <h3 class="h3">Keyakinan temuan gelombang ini</h3>
-                <div v-if="data.keyakinan.length" class="table-scroll">
+                <div v-if="data.keyakinan.length" class="table-scroll" style="position: relative">
                   <table class="t">
                     <caption class="sr-only">Keyakinan temuan menurut aturan yang sedang dipakai</caption>
                     <thead>
@@ -587,7 +587,7 @@ const ikatan = (x: ButirParameter) => ({
                   </table>
                 </div>
                 <p v-else class="b2 muted m-0">Belum ada temuan. Keyakinan dinilai setelah analisis dijalankan.</p>
-                <RouterLink class="link b3 self-start" to="/analisis/temuan">Lihat di Validasi temuan</RouterLink>
+                <RouterLink class="link b3 self-start inline-flex items-center" style="min-height: 44px" to="/analisis/temuan">Lihat di Validasi temuan</RouterLink>
               </div>
             </div>
           </div>
@@ -612,7 +612,7 @@ const ikatan = (x: ButirParameter) => ({
           <div v-if="!data.riwayat.length" class="section flex items-center gap-2">
             <i class="ri-history-line" aria-hidden="true"></i><span class="b2">Belum ada perubahan untuk gelombang ini</span>
           </div>
-          <div v-else class="table-scroll">
+          <div v-else class="table-scroll" style="position: relative">
             <table class="t">
               <caption class="sr-only">Riwayat perubahan parameter gelombang ini</caption>
               <thead>

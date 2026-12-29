@@ -17,14 +17,15 @@ const emit = defineEmits<{ jalankan: [] }>();
 <template>
   <section v-if="props.keadaan === 'belum_ditutup'" class="card flex flex-col items-start gap-3" style="padding: 24px" aria-labelledby="keadaan-judul">
     <h2 id="keadaan-judul" class="h2 flex items-center gap-2"><i class="ri-time-line" aria-hidden="true" style="font-size: 24px"></i>{{ props.layar === 'uji' ? 'Uji belum dijalankan' : 'Ruang analisis belum terbuka' }}</h2>
-    <p v-if="props.layar === 'uji'" class="b2 m-0">Pengumpulan belum ditutup. Sebelas uji berjalan setelah ditutup {{ waktuLengkap(props.tutup) }}.</p>
-    <p v-else class="b2 m-0">Ruang analisis terbuka setelah pengumpulan ditutup {{ waktuLengkap(props.tutup) }}.</p>
+    <p v-if="props.layar === 'uji'" class="b2 m-0">Pengumpulan belum ditutup. Sebelas uji berjalan otomatis setelah ditutup {{ waktuLengkap(props.tutup) }}.</p>
+    <p v-else class="b2 m-0">Ruang analisis terbuka otomatis setelah pengumpulan ditutup {{ waktuLengkap(props.tutup) }}. Anda menerima email saat uji otomatis selesai.</p>
     <RouterLink to="/admin/pemantauan" class="btn btn-secondary" style="min-height: 44px"><i class="ri-bar-chart-box-line" aria-hidden="true"></i>Pantau pengisian</RouterLink>
   </section>
 
   <section v-else-if="props.keadaan === 'berjalan'" class="card flex flex-col items-start gap-3" style="padding: 24px" aria-live="polite" aria-busy="true">
-    <h2 class="h2 flex items-center gap-2"><i class="ri-loader-4-line" aria-hidden="true" style="font-size: 24px"></i>Uji otomatis sedang berjalan</h2>
-    <p class="b2 m-0">Sebelas uji kualitas dan perhitungan metrik jaringan sedang dijalankan. Langkah analisis terbuka setelah selesai.</p>
+    <h2 class="h2 flex items-center gap-2"><i class="ri-loader-4-line" aria-hidden="true" style="font-size: 24px"></i>{{ props.layar === 'uji' ? 'Uji sedang berjalan' : 'Uji otomatis sedang berjalan' }}</h2>
+    <p v-if="props.layar === 'uji'" class="b2 m-0">Hasil muncul otomatis; Anda juga menerima email.</p>
+    <p v-else class="b2 m-0">Sebelas uji kualitas dan perhitungan metrik jaringan sedang dijalankan. Langkah analisis terbuka setelah selesai; Anda menerima email.</p>
   </section>
 
   <section v-else class="card flex flex-col items-start gap-3" style="padding: 24px" aria-labelledby="keadaan-judul">

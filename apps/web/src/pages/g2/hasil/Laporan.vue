@@ -208,7 +208,7 @@ const kakiContoh = computed(() => (d.value?.versi ? `Versi ${d.value.versi.versi
                   <component :is="k.bernomor ? 'ol' : 'ul'" v-else-if="k.t === 'daftar'" :class="['k-p k-daftar', k.bernomor ? 'k-ol' : 'k-ul']">
                     <li v-for="(it, j) in k.item" :key="j">{{ it }}</li>
                   </component>
-                  <div v-else-if="k.t === 'tabel'" class="table-scroll">
+                  <div v-else-if="k.t === 'tabel'" class="table-scroll relative">
                     <table class="k-tabel">
                       <thead>
                         <tr>
@@ -248,7 +248,7 @@ const kakiContoh = computed(() => (d.value?.versi ? `Versi ${d.value.versi.versi
           <h2 id="lap-riwayat" class="h2">Riwayat unduhan Anda</h2>
           <p class="b2 muted m-0">Setiap unduhan tercatat. Bila versi yang Anda unduh ditarik, Anda menerima email.</p>
         </div>
-        <div v-if="d.unduhan.length" class="table-scroll">
+        <div v-if="d.unduhan.length" class="table-scroll relative">
           <table class="t">
             <caption class="sr-only">Riwayat unduhan laporan</caption>
             <thead>

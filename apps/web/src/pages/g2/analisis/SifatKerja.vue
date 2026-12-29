@@ -91,6 +91,23 @@ function label(x: Divisi): { silo: boolean; teks: string; catatan: string } {
   return { silo: false, teks: `Tanpa label · ${l.cara}/3`, catatan: sambung(cat) };
 }
 
+// ---- Dampak sifat kerja ke label silo (papan E3: baris di atas tabel, tautan ke Peta dan pola)
+const dampakLabel = computed(() => {
+  const asal = (x: Divisi) => {
+    if (x.analis) return `${x.analis.jenis === 'revisi' ? 'direvisi' : 'diisi'} ${x.analis.oleh ?? 'tim analis'}, ${tglPendek(x.analis.pada)}`;
+    if (x.kepalaDivisi) return `${x.kepalaDivisi.keputusan === 'koreksi' ? 'dikoreksi' : 'dikonfirmasi'} ${x.kepalaDivisi.nama ?? 'kepala divisi'} di survei, ${tglPendek(x.kepalaDivisi.pada)}`;
+    return 'isian admin';
+  };
+  const bagian: string[] = [];
+  for (const x of div.value) {
+    if (x.label?.labelSilo) bagian.push(`Label ${x.nama} "berpotensi silo" memakai sifat kerja yang ${asal(x)}.`);
+    else if (x.label?.cara === 3 && x.analis?.jenis === 'revisi' && x.berlaku.nilai !== 'saling')
+      bagian.push(`Label ${x.nama} "berpotensi silo" dilepas: sifat kerja ${asal(x)} menjadi "${L(x.berlaku.nilai)}". Temuan terkait perlu ditinjau ulang.`);
+  }
+  if (!div.value.some((x) => x.label)) return '';
+  return bagian.length ? bagian.join(' ') : `Belum ada divisi berlabel "berpotensi silo" di jaringan ${jaringan.value}.`;
+});
+
 // ---- Kartu
 const kartuDikonfirmasi = computed(() => {
   const b = belum.value.filter((x) => !x.analis);
@@ -315,6 +332,12 @@ async function simpan() {
           </div>
         </section>
 
+        <div v-if="dampakLabel" class="section flex flex-wrap items-center gap-2" role="note" style="column-gap: 12px">
+          <i class="ri-links-line" aria-hidden="true" style="font-size: 20px; color: var(--action)"></i>
+          <span class="b2" style="flex: 1 1 480px">{{ dampakLabel }}</span>
+          <RouterLink to="/analisis/peta" class="link b2 inline-flex items-center" style="min-height: 44px">Lihat di Peta dan pola</RouterLink>
+        </div>
+
         <!-- Tabel -->
         <section class="card flex flex-col gap-4" style="padding: 24px" aria-labelledby="tabel-judul">
           <div class="flex flex-col gap-1">
@@ -334,7 +357,7 @@ async function simpan() {
               </div>
             </div>
           </div>
-          <div class="table-scroll">
+          <div class="table-scroll" style="position: relative">
             <table class="t">
               <thead>
                 <tr>

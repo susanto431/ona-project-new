@@ -230,7 +230,7 @@ const ujiCatatan = computed(() => (d.value?.uji?.catatan ?? []).map((u) => `uji 
 const kDugaanTeks = computed(() => {
   const x = rk.value;
   if (!x?.dugaan.length) return 'Tidak ada temuan yang terkena catatan uji kualitas.';
-  return `${gabung(x.dugaan)} terkena catatan uji kualitas${ujiCatatan.value.length ? ` (${gabung(ujiCatatan.value)})` : ''}, jadi tampil sebagai dugaan.`;
+  return `${gabung(x.dugaan)} terkena catatan ${ujiCatatan.value.length ? gabung(ujiCatatan.value) : 'uji kualitas'}, jadi tampil sebagai dugaan.`;
 });
 const caraValid = computed<[string, string][]>(() => [
   ['Apa yang diukur', `Jumlah hipotesis awal yang sudah Anda setujui atau tolak, dari ${rk.value?.total ?? 0} yang dibuat aturan pola.`],
@@ -709,7 +709,7 @@ watch(
                   @click="pilih(t.kode)"
                 >
                   <span class="flex flex-wrap items-center justify-between gap-2">
-                    <span class="b3s muted">{{ t.kode }} · {{ t.area }}</span>
+                    <span class="b3s muted">{{ t.kode }} · {{ t.areaLengkap || t.area }}</span>
                     <span :class="['pill', STAT[t.status].pill]"><i :class="STAT[t.status].ikon" aria-hidden="true"></i>{{ STAT[t.status].label }}</span>
                   </span>
                   <span class="b2s">{{ t.judul || `Belum ditulis · ${t.areaLengkap.split(' · ')[1] ?? t.area}` }}</span>
@@ -951,7 +951,7 @@ watch(
                 <ul v-if="r.uji.length" class="flex flex-col gap-2 m-0 p-0" style="list-style: none" aria-label="Uji kualitas yang menyentuh temuan ini">
                   <li v-for="u in r.uji" :key="u.no" class="flex flex-wrap items-center gap-2">
                     <span :class="['pill', STATUS_UJI[u.status]?.pill ?? 'pill-neutral']"><i :class="STATUS_UJI[u.status]?.ikon ?? 'ri-information-line'" aria-hidden="true"></i>{{ u.statusLabel }}</span>
-                    <RouterLink to="/analisis/uji-kualitas" class="link b2s">Uji {{ u.no }} · {{ u.nama }}</RouterLink>
+                    <RouterLink to="/analisis/uji-kualitas" class="link b2s inline-flex items-center" style="min-height: 44px">Uji {{ u.no }} · {{ u.nama }}</RouterLink>
                     <span class="b3 muted">{{ u.hasil }}</span>
                   </li>
                 </ul>

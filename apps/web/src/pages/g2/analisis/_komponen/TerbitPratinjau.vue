@@ -33,6 +33,7 @@ const d = computed(() => (q.data.value && q.data.value.peran === tab.value ? q.d
 watch(d, (x) => x && emit('dibuka', x.peran), { immediate: true });
 
 const pp = computed(() => (d.value && (d.value.peran === 'management' || d.value.peran === 'hr_manager') ? (d.value as PratinjauPerusahaan) : null));
+const lintasGabungan = computed(() => pp.value?.isi.tampilan.jaringan.find((j) => j.kunci === '__gabungan' || j.kunci === 'gabungan') ?? null);
 const pd = computed(() => (d.value?.peran === 'unit_head' ? (d.value as PratinjauDivisi) : null));
 const pa = computed(() => (d.value?.peran === 'company_admin' ? (d.value as PratinjauAdmin) : null));
 const pilihanDivisi = computed({
@@ -152,6 +153,11 @@ defineExpose({ pilih });
               <span class="h3 tnum">{{ pp.isi.temuan.length }}</span>
               <span class="b3 muted">{{ pp.isi.temuan.filter((t) => t.dugaan).length }} sebagai dugaan</span>
             </div>
+            <div v-if="lintasGabungan" class="section flex flex-col gap-1">
+              <span class="b3s muted">Hubungan lintas divisi</span>
+              <span class="h3 tnum">{{ persen(lintasGabungan.porsiLintasDivisi) }}</span>
+              <span class="b3 muted">dari pasangan, gabungan 3 jaringan</span>
+            </div>
             <div class="section flex flex-col gap-1">
               <span class="b3s muted">Hubungan berlapis</span>
               <span class="h3 tnum">{{ persen(pp.isi.tampilan.berlapis.porsi) }}</span>
@@ -161,7 +167,7 @@ defineExpose({ pilih });
 
           <div class="flex flex-col gap-2">
             <span class="b2s">Jaringan kerja</span>
-            <div class="table-scroll">
+            <div class="table-scroll" style="position: relative">
               <table class="t">
                 <thead>
                   <tr>
@@ -229,7 +235,7 @@ defineExpose({ pilih });
               </span>
             </div>
             <p v-if="pd.isi.tampilan.terlaluKecil" class="info m-0">Divisi ini di bawah ukuran kelompok minimal, jadi kepala divisinya hanya melihat angka respons.</p>
-            <div v-else class="table-scroll">
+            <div v-else class="table-scroll" style="position: relative">
               <table class="t">
                 <thead>
                   <tr>

@@ -441,7 +441,7 @@ const teksTersimpan = computed(() => {
 
 <template>
   <AppShell :breadcrumb="[{ label: 'Beranda', to: '/admin' }, { label: 'Ukur ulang' }]">
-    <LoadState :loading="loading" :error="error ? `Data ukur ulang belum bisa dimuat. ${error}` : null" @retry="load()">
+    <LoadState :loading="loading" :error="error ? 'Periksa koneksi Anda, lalu coba lagi. Jadwal dan pengingat yang sudah tersimpan tetap aman.' : null" @retry="load()">
       <template v-if="data">
         <PageHero id="e15-a-h" :eyebrow="eyebrow" :title="judul" :status="pembuka" />
 
@@ -462,7 +462,7 @@ const teksTersimpan = computed(() => {
               <p class="b3 muted m-0">Pertanyaan gelombang {{ n1 }} bisa disalin, jadi Anda tidak perlu menyusun kuesioner dari awal.</p>
             </div>
           </div>
-          <button class="btn btn-primary" type="button" @click="mulai = true"><i class="ri-calendar-check-line" aria-hidden="true"></i>Mulai jadwalkan ukur ulang</button>
+          <button class="btn btn-primary" style="min-height: 44px" type="button" @click="mulai = true"><i class="ri-calendar-check-line" aria-hidden="true"></i>Mulai jadwalkan ukur ulang</button>
         </section>
 
         <template v-if="tampilForm">
@@ -574,12 +574,12 @@ const teksTersimpan = computed(() => {
                     <span class="b2">Salin semuanya agar hasil kedua gelombang bisa dibandingkan.</span>
                     <span v-if="dicoba" class="error-text">Salin kuesioner gelombang {{ n1 }} dulu.</span>
                   </div>
-                  <button class="btn btn-secondary" type="button" :disabled="menyalin" @click="salin">
+                  <button class="btn btn-secondary" style="min-height: 44px" type="button" :disabled="menyalin" @click="salin">
                     <i class="ri-file-copy-line" aria-hidden="true"></i>{{ menyalin ? 'Menyalin…' : `Salin kuesioner gelombang ${n1}` }}
                   </button>
                 </div>
                 <template v-else-if="data.kuesioner">
-                  <div class="table-scroll">
+                  <div class="table-scroll relative">
                     <table class="t">
                       <caption class="sr-only">Pertanyaan gelombang {{ n2 }} dan apakah bisa dibandingkan dengan gelombang {{ n1 }}</caption>
                       <thead>
@@ -654,7 +654,7 @@ const teksTersimpan = computed(() => {
                 </div>
                 <div class="flex flex-col gap-2">
                   <span class="h3">Penerima</span>
-                  <div class="table-scroll">
+                  <div class="table-scroll relative">
                     <table class="t">
                       <caption class="sr-only">Penerima pengingat ukur ulang</caption>
                       <thead>
@@ -728,10 +728,10 @@ const teksTersimpan = computed(() => {
                   <i :class="s.icon" aria-hidden="true" :style="{ fontSize: '18px', color: s.color }"></i><span>{{ s.t }}</span>
                 </li>
               </ul>
-              <button v-if="bisaIsi" class="btn btn-primary" type="button" :disabled="menyimpan" @click="jadwalkan">
+              <button v-if="bisaIsi" class="btn btn-primary" style="min-height: 44px" type="button" :disabled="menyimpan" @click="jadwalkan">
                 <i class="ri-calendar-check-line" aria-hidden="true"></i>{{ menyimpan ? 'Menjadwalkan…' : terjadwal ? 'Simpan jadwal baru' : 'Jadwalkan ukur ulang' }}
               </button>
-              <RouterLink v-else class="btn btn-secondary" to="/admin">Kembali ke Beranda</RouterLink>
+              <RouterLink v-else class="btn btn-secondary" style="min-height: 44px" to="/admin">Kembali ke Beranda</RouterLink>
               <span class="b3 muted tnum">{{ terakhir }}</span>
             </aside>
           </div>

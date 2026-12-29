@@ -379,11 +379,12 @@ const unduhTeks = computed(() => {
                     <div class="hbar" :style="{ width: lebar(k.keLuarPerAnggota) }"></div>
                     <span class="hval" :style="{ left: `calc(${lebar(k.keLuarPerAnggota)} + 4px)` }">
                       <span class="b2s tnum">{{ satu(k.keLuarPerAnggota) }}</span>
-                      <span v-if="k.labelSilo" class="pill pill-alert"><i class="ri-alarm-warning-line"></i>Alert · berpotensi silo</span>
+                      <span v-if="k.labelSilo" class="pill pill-alert pil-lebar"><i class="ri-alarm-warning-line"></i>Alert · berpotensi silo</span>
                       <span v-else-if="pusat.has(k.nama)" class="b3 muted">pusat informasi</span>
                       <span v-if="k.digabung" class="b3 muted">digabung</span>
                     </span>
                   </div>
+                  <span v-if="k.labelSilo" class="pill pill-alert pil-hp"><i class="ri-alarm-warning-line"></i>Alert · berpotensi silo</span>
                 </div>
                 <div class="hrow" aria-hidden="true" style="min-height: 24px">
                   <span></span>
@@ -398,7 +399,7 @@ const unduhTeks = computed(() => {
                 Diurutkan dari terbesar. Garis putus-putus = median {{ nDiv }} divisi. Label "berpotensi silo" hanya muncul bila memenuhi aturan label silo dan sifat kerja divisi sudah dikonfirmasi. Kategori setiap divisi ada di Lihat sebagai tabel.
               </p>
             </template>
-            <div v-else class="table-scroll">
+            <div v-else class="table-scroll relative">
               <table class="t">
                 <caption class="sr-only">Perbandingan antardivisi, jaringan {{ jar.label }}</caption>
                 <thead>
@@ -444,7 +445,7 @@ const unduhTeks = computed(() => {
               <p class="b2 muted m-0">Jumlah orang per peran di jaringan {{ jar?.label }}. Tanpa nama; daftar jumlah, bukan peringkat.</p>
             </div>
             <CaraMembaca judul="Sebaran peran per divisi" :isi="caraPeran" />
-            <div class="table-scroll">
+            <div class="table-scroll relative">
               <table class="t">
                 <caption class="sr-only">Sebaran peran per divisi, jaringan {{ jar?.label }}, jumlah orang</caption>
                 <thead>
@@ -625,12 +626,25 @@ const unduhTeks = computed(() => {
 .baris-median {
   background: var(--bg-light-secondary);
 }
+.pil-hp {
+  display: none;
+}
 @media (max-width: 640px) {
+  /* Ponsel: nama divisi di atas batang supaya batang cukup panjang; label Alert di baris sendiri. */
   .hrow {
-    grid-template-columns: 110px minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    padding: 4px 0;
   }
   .htrack {
     margin-right: 120px;
+  }
+  .pil-lebar {
+    display: none;
+  }
+  .pil-hp {
+    display: inline-flex;
+    justify-self: start;
+    margin: 0 0 4px 8px;
   }
 }
 </style>

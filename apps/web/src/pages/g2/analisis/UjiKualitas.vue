@@ -315,7 +315,7 @@ async function simpanCatatan10() {
         <section class="card flex flex-col gap-4" style="padding: 24px" aria-labelledby="kesimpulan-judul">
           <div class="flex flex-wrap items-center gap-3">
             <span class="b2s muted">Kesimpulan uji</span>
-            <span v-if="d.ditinjau" class="pill pill-info tnum"><i class="ri-check-double-line" aria-hidden="true"></i>Ditinjau {{ d.ditinjau.oleh ?? 'tim analis' }} · {{ waktuLengkap(d.ditinjau.pada) }}</span>
+            <span v-if="d.ditinjau" class="pill pill-info tnum" style="white-space: normal"><i class="ri-check-double-line" aria-hidden="true"></i>Ditinjau {{ d.ditinjau.oleh ?? 'tim analis' }} · {{ waktuLengkap(d.ditinjau.pada) }}</span>
             <span v-else class="pill pill-brand"><i class="ri-time-line" aria-hidden="true"></i>Belum ditinjau</span>
           </div>
           <div class="flex flex-wrap items-end justify-between gap-4">
@@ -404,7 +404,7 @@ async function simpanCatatan10() {
             </button>
             <span class="b3 muted" aria-live="polite">Menampilkan {{ tampil.length }} dari {{ r.total }} uji</span>
           </div>
-          <div class="table-scroll">
+          <div class="table-scroll" style="position: relative">
             <table class="t">
               <thead>
                 <tr>
@@ -460,7 +460,7 @@ async function simpanCatatan10() {
 
                         <!-- Uji 7 dan 11: perubahan kategori/label -->
                         <div v-if="(u.no === 7 || u.no === 11) && rinUbah(u)" class="flex flex-col gap-2">
-                          <div v-if="rinUbah(u)!.perubahan.length" class="table-scroll">
+                          <div v-if="rinUbah(u)!.perubahan.length" class="table-scroll" style="position: relative">
                             <table class="t">
                               <thead>
                                 <tr>

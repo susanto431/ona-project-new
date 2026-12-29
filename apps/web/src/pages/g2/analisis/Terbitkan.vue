@@ -503,7 +503,7 @@ async function kirimUlang(v: VersiTerbit) {
             <p class="b2 muted m-0">Setiap versi yang pernah terbit tetap tersimpan, termasuk yang ditarik.</p>
           </div>
           <p v-if="!versi.length" class="b2 muted m-0">Belum ada versi yang terbit. Versi {{ berikut }} tercatat di sini setelah diterbitkan.</p>
-          <div v-else class="table-scroll">
+          <div v-else class="table-scroll" style="position: relative">
             <table class="t">
               <thead>
                 <tr>
@@ -665,7 +665,7 @@ async function kirimUlang(v: VersiTerbit) {
       <template #actions>
         <button type="button" class="btn btn-secondary" style="min-height: 44px" :disabled="busyTerbit" @click="terbitBuka = false">Batal</button>
         <button type="button" class="btn btn-primary" style="min-height: 44px" :disabled="busyTerbit" @click="terbitkan">
-          <i class="ri-send-plane-line" aria-hidden="true"></i>{{ busyTerbit ? 'Menerbitkan…' : `Terbitkan Versi ${berikut}` }}
+          <i class="ri-send-plane-line" aria-hidden="true"></i>{{ busyTerbit ? 'Menerbitkan…' : 'Terbitkan sekarang' }}
         </button>
       </template>
     </ModalDialog>

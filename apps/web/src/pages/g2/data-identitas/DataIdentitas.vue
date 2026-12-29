@@ -54,6 +54,8 @@ const gagal = ref<string | null>(null);
 const langkah = ref<1 | 2 | 3>(1);
 const diakhiri = ref(false);
 const kodeSelesai = ref<string | null>(null);
+/** Nama jaringan dari server bisa berhuruf kecil ("gabungan"); di tabel ditulis seperti label tab. */
+const kapital = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 const alasanSelesai = ref<string | null>(null);
 
 async function muatStatus(awal = false) {
@@ -70,7 +72,7 @@ async function muatStatus(awal = false) {
     } else langkah.value = s.kodeBerlaku ? 2 : 1;
     if (langkah.value === 2 && !kodeSelesai.value) kodeSelesai.value = 'Kode masih berlaku';
   } catch (e) {
-    gagal.value = e instanceof ApiError ? e.message : 'Sesi Anda tetap aktif. Periksa koneksi, lalu coba lagi.';
+    gagal.value = e instanceof ApiError && e.status < 500 ? e.message : 'Sesi Anda tetap aktif. Periksa koneksi, lalu coba lagi.';
   } finally {
     loading.value = false;
   }
@@ -80,7 +82,7 @@ onMounted(() => muatStatus(true));
 const stepper = computed(() => {
   const n = langkah.value;
   return [
-    { n: 1, label: 'Verifikasi email', sub: n === 1 ? 'Kode dikirim ke email' : `Selesai · ${kodeSelesai.value ?? ''}` },
+    { n: 1, label: 'Verifikasi email', sub: n === 1 ? 'Kode dikirim ke email' : kodeSelesai.value ? `Selesai · ${kodeSelesai.value}` : 'Selesai' },
     { n: 2, label: 'Tulis alasan', sub: n < 2 ? 'Belum' : n === 2 ? 'Sedang berjalan' : `Selesai · tercatat${alasanSelesai.value ? ` ${alasanSelesai.value}` : ''}` },
     { n: 3, label: 'Data dengan identitas peserta', sub: n < 3 ? 'Terkunci sampai langkah 1–2 selesai' : diakhiri.value ? 'Sesi diakhiri' : 'Sesi aktif' },
   ];
@@ -640,7 +642,7 @@ watch(
                         <span class="b3">{{ adaFilter ? 'Ubah kata pencarian atau hapus filter.' : 'Nama tampil setelah peserta menjawab Setuju. Angka agregat di Hasil survei tetap bisa dibaca.' }}</span>
                         <button v-if="adaFilter" type="button" class="btn btn-secondary btn-sm" style="min-height: 44px" @click="hapusFilter">Hapus filter</button>
                       </div>
-                      <div v-else class="table-scroll">
+                      <div v-else class="table-scroll relative">
                         <table class="t">
                           <caption class="sr-only">Peserta yang menyetujui di lingkup sesi, dengan peran per jaringan dan jumlah rekan</caption>
                           <thead>
@@ -664,7 +666,7 @@ watch(
                               <td class="b3">{{ o.cabang }}</td>
                               <td>
                                 <span class="pill" :class="pillPeran(o.peranUtamaKunci)">{{ o.peranUtama }}</span>
-                                <div class="b3 muted mt-1">{{ o.jaringanPeranUtama }}</div>
+                                <div class="b3 muted mt-1">{{ o.jaringanPeranUtama.replace(/\bgabungan\b/, 'Gabungan') }}</div>
                               </td>
                               <td class="num b2 tnum">{{ rekanTeks(o) }}</td>
                             </tr>
@@ -694,7 +696,7 @@ watch(
                               <thead><tr><th scope="col">Jaringan</th><th scope="col">Peran</th></tr></thead>
                               <tbody>
                                 <tr v-for="r in rinci.peran" :key="r.jaringan">
-                                  <td class="b2">{{ r.label }}</td>
+                                  <td class="b2">{{ kapital(r.label) }}</td>
                                   <td><span class="pill" :class="pillPeran(r.peran)">{{ r.peranLabel }}</span></td>
                                 </tr>
                               </tbody>
@@ -706,7 +708,7 @@ watch(
                               <thead><tr><th scope="col">Jaringan</th><th scope="col" class="num">Dipilih oleh</th><th scope="col">Asal divisi</th></tr></thead>
                               <tbody>
                                 <tr v-for="c in rinci.dipilihOleh" :key="c.jaringan">
-                                  <td class="b2">{{ c.jaringan }}</td>
+                                  <td class="b2">{{ kapital(c.jaringan) }}</td>
                                   <td class="num b2 tnum">{{ c.jumlah }} rekan</td>
                                   <td class="b3">{{ c.asal }}</td>
                                 </tr>
