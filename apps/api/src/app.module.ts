@@ -8,6 +8,7 @@ import { RespondenModule } from './modules/responden/responden.module';
 import { PemantauanModule } from './modules/pemantauan/pemantauan.module';
 import { PlatformModule } from './modules/platform/platform.module';
 import { IdentitasModule } from './modules/identitas/identitas.module';
+import { AnalisisModule } from './modules/analisis/analisis.module';
 import { DevController } from './modules/dev/dev.controller';
 import { HealthController } from './modules/dev/health.controller';
 
@@ -16,7 +17,7 @@ export class AppModule {
   static register(handle: DbHandle): DynamicModule {
     return {
       module: AppModule,
-      imports: [DbModule.forRoot(handle), CommonModule, AuthModule, PersiapanModule, RespondenModule, PemantauanModule, PlatformModule, IdentitasModule],
+      imports: [DbModule.forRoot(handle), CommonModule, AuthModule, PersiapanModule, RespondenModule, PemantauanModule, PlatformModule, IdentitasModule, AnalisisModule],
       controllers: [HealthController, DevController],
     };
   }

@@ -1,9 +1,10 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, desc, eq, gt, isNotNull, isNull, or } from 'drizzle-orm';
+import { and, desc, eq, gt, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
 import { randomInt } from 'node:crypto';
 import { DB, type Db } from '../../common/db.module';
-import { companies, mfaCodes, passwordResets, platformAdmins, sessions, units, userRoles, users } from '../../db/schema';
+import { companies, mfaCodes, passwordResets, platformAdmins, sessions, units, userRoles, users, waves } from '../../db/schema';
+import { effectiveStatus } from '../../common/wave.service';
 import { MFA_ROLES, type Role, type UserCtx } from '../../common/auth/context';
 import { newToken, sha256 } from '../../common/crypto';
 import { RateLimitService } from '../../common/rate-limit.service';
@@ -134,7 +135,7 @@ export class AuthService {
       /** Pilihan "Admin platform · HCC" (selalu butuh verifikasi dua langkah); active = sesi sedang dalam mode platform. */
       platform: { available: platform, active: platformActive },
       next,
-      home: platformActive ? PLATFORM_HOME : active ? HOME_BY_ROLE[active.role] : null,
+      home: platformActive ? PLATFORM_HOME : active ? await this.beranda(active.role, active.companyId) : null,
     };
   }
 
@@ -175,7 +176,19 @@ export class AuthService {
     ctx.platformMode = false;
     await this.terimaPeran(ctx, companyId, role);
     await this.audit.log(ctx, 'masuk_sebagai', { companyId, type: 'role', new: { role } });
-    return HOME_BY_ROLE[role];
+    return this.beranda(role, companyId);
+  }
+
+  /** G2: beranda tim analis menjadi Ruang analisis (/analisis) setelah pengumpulan gelombang terbaru ditutup. */
+  private async beranda(role: Role, companyId: string): Promise<string> {
+    if (role !== 'analyst') return HOME_BY_ROLE[role];
+    const [w] = await this.db
+      .select()
+      .from(waves)
+      .where(and(eq(waves.companyId, companyId), ne(waves.status, 'cancelled')))
+      .orderBy(desc(waves.createdAt))
+      .limit(1);
+    return w && effectiveStatus(w) === 'closed' ? '/analisis' : HOME_BY_ROLE[role];
   }
 
   /**

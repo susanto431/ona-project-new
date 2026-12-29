@@ -50,9 +50,9 @@ const routes: RouteRecordRaw[] = [
   { path: '/unit', component: () => import('@/pages/unit/BerandaUnit.vue'), meta: { area: 'user', roles: ['unit_head'], title: 'Beranda unit' } },
 
   // Gelombang 2 · tim analis (E1–E6, E11, E13)
-  { path: '/analisis', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Ruang analisis', layar: 'E1' } },
-  { path: '/analisis/uji-kualitas', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Uji kualitas data', layar: 'E2' } },
-  { path: '/analisis/sifat-kerja', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Sifat kerja tim', layar: 'E3' } },
+  { path: '/analisis', component: () => import('@/pages/g2/analisis/RuangAnalisis.vue'), meta: { area: 'user', roles: ANALIS, title: 'Ruang analisis', layar: 'E1' } },
+  { path: '/analisis/uji-kualitas', component: () => import('@/pages/g2/analisis/UjiKualitas.vue'), meta: { area: 'user', roles: ANALIS, title: 'Uji kualitas data', layar: 'E2' } },
+  { path: '/analisis/sifat-kerja', component: () => import('@/pages/g2/analisis/SifatKerja.vue'), meta: { area: 'user', roles: ANALIS, title: 'Sifat kerja tim', layar: 'E3' } },
   { path: '/analisis/peta', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Peta dan pola', layar: 'E4' } },
   { path: '/analisis/temuan', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Validasi temuan', layar: 'E5' } },
   { path: '/analisis/temuan/:kode', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Validasi temuan', layar: 'E5' } },
