@@ -1283,3 +1283,18 @@ export const remeasureReminders = pgTable(
   },
   (t) => [uniqueIndex('remeasure_reminders_wave_kind_uq').on(t.waveId, t.kind), index('remeasure_reminders_due_idx').on(t.status, t.sendAt)],
 );
+
+/**
+ * E7: preferensi pembaca hasil per akun per perusahaan. "Sudah paham, sembunyikan" pada kartu "Cara memaknai hasil"
+ * disimpan di intro_hidden_at; tombol "Cara memaknai hasil" di judul tetap bisa membukanya lagi.
+ */
+export const readerPrefs = pgTable(
+  'reader_prefs',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id),
+    companyId: uuid('company_id').notNull().references(() => companies.id),
+    introHiddenAt: ts('intro_hidden_at'),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.companyId] })],
+);

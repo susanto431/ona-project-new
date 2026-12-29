@@ -3,7 +3,7 @@ import { and, desc, eq, gt, isNotNull, isNull, ne, or } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
 import { randomInt } from 'node:crypto';
 import { DB, type Db } from '../../common/db.module';
-import { companies, mfaCodes, passwordResets, platformAdmins, sessions, units, userRoles, users, waves } from '../../db/schema';
+import { companies, mfaCodes, passwordResets, platformAdmins, resultVersions, sessions, units, userRoles, users, waves } from '../../db/schema';
 import { effectiveStatus } from '../../common/wave.service';
 import { MFA_ROLES, type Role, type UserCtx } from '../../common/auth/context';
 import { newToken, sha256 } from '../../common/crypto';
@@ -179,16 +179,27 @@ export class AuthService {
     return this.beranda(role, companyId);
   }
 
-  /** G2: beranda tim analis menjadi Ruang analisis (/analisis) setelah pengumpulan gelombang terbaru ditutup. */
+  /**
+   * G2: beranda tim analis menjadi Ruang analisis (/analisis) setelah pengumpulan gelombang terbaru ditutup.
+   * HR manager → Hasil survei (/hasil) dan kepala divisi → Hasil divisi (/unit/hasil) setelah hasil gelombang yang sudah
+   * ditutup terbit (ada versi berstatus terbit); sebelum itu beranda Gelombang 1.
+   */
   private async beranda(role: Role, companyId: string): Promise<string> {
-    if (role !== 'analyst') return HOME_BY_ROLE[role];
-    const [w] = await this.db
+    if (role !== 'analyst' && role !== 'hr_manager' && role !== 'unit_head') return HOME_BY_ROLE[role];
+    const rows = await this.db
       .select()
       .from(waves)
       .where(and(eq(waves.companyId, companyId), ne(waves.status, 'cancelled')))
-      .orderBy(desc(waves.createdAt))
+      .orderBy(desc(waves.createdAt));
+    if (role === 'analyst') return rows[0] && effectiveStatus(rows[0]) === 'closed' ? '/analisis' : HOME_BY_ROLE[role];
+    const ditutup = rows.find((w) => effectiveStatus(w) === 'closed');
+    if (!ditutup) return HOME_BY_ROLE[role];
+    const [v] = await this.db
+      .select({ id: resultVersions.id })
+      .from(resultVersions)
+      .where(and(eq(resultVersions.companyId, companyId), eq(resultVersions.waveId, ditutup.id), eq(resultVersions.status, 'terbit')))
       .limit(1);
-    return w && effectiveStatus(w) === 'closed' ? '/analisis' : HOME_BY_ROLE[role];
+    return v ? (role === 'hr_manager' ? '/hasil' : '/unit/hasil') : HOME_BY_ROLE[role];
   }
 
   /**
