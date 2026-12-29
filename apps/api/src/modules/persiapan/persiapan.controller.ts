@@ -128,7 +128,7 @@ const PasswordSchema = z.object({ password: z.string().min(1, 'Masukkan kata san
 const InviteSchema = z.object({
   email: z.string().trim().toLowerCase().email('Masukkan email yang valid, contoh nama@perusahaan.co.id.').max(200),
   name: str(120).min(1, 'Isi nama.'),
-  role: z.enum(['company_admin', 'analyst', 'hr_manager', 'unit_head'], { errorMap: () => ({ message: 'Pilih satu peran.' }) }),
+  role: z.enum(['company_admin', 'analyst', 'hr_manager', 'unit_head', 'management'], { errorMap: () => ({ message: 'Pilih satu peran.' }) }),
   unitId: z.string().uuid('Pilih divisi.').nullable().optional(),
   isPartner: z.boolean().optional(),
   expiresAt: z.string().regex(dateRe, 'Isi tanggal akses berakhir.').nullable().optional(),
