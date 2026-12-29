@@ -92,6 +92,7 @@ const menu = computed<{ groups: Group[]; settings: Item[] }>(() => {
           {
             items: [
               { label: 'Hasil survei', to: '/hasil', icon: 'pie-chart' },
+              { label: 'Perbandingan antargelombang', to: '/hasil/perbandingan', icon: 'line-chart' },
               { label: 'Data dengan identitas peserta', to: '/hr/data-identitas', icon: 'user-search' },
               { label: 'Program tindak lanjut', to: '/program', icon: 'flag' },
               { label: 'Tindak lanjut individu', to: '/hr/tindak-lanjut', icon: 'user-heart' },
@@ -123,6 +124,7 @@ const menu = computed<{ groups: Group[]; settings: Item[] }>(() => {
           {
             items: [
               { label: 'Hasil divisi', to: '/unit/hasil', icon: 'pie-chart' },
+              { label: 'Perbandingan antargelombang', to: '/hasil/perbandingan', icon: 'line-chart' },
               { label: 'Program tindak lanjut', to: '/unit/program', icon: 'flag' },
               { label: 'Sifat kerja divisi', to: '/unit/sifat-kerja', icon: 'team' },
               { label: 'Laporan divisi', to: '/unit/laporan', icon: 'file-text' },

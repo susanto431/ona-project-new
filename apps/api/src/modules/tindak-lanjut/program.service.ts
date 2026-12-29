@@ -20,6 +20,7 @@ import { versiBerlaku } from '../analisis/terbit.service';
 import type { TemuanTerbit } from '../analisis/salinan-terbit';
 import { KALIMAT_BELUM_TERBIT } from '../data-identitas/data-identitas.service';
 import { tglPanjang } from '../data-identitas/peserta-hr';
+import { wibDate } from '../../common/time';
 import { LABEL_STATUS_PROGRAM, hariIni, kirimEmail, penggunaPeran, salinan, statusTampil } from './bersama';
 
 type Program = typeof followUpPrograms.$inferSelect;
@@ -329,8 +330,13 @@ export class ProgramService {
     const { w } = await this.dasar(companyId);
     const p = await this.satu(companyId, w.id, id);
     if (p.isDraft || p.level !== 'organisasi') throw conflict('bukan_program_organisasi', 'Hanya program organisasi yang sudah ditetapkan yang bisa diingatkan.');
-    const belum = (await this.db.select().from(followUpProgramUnits).where(and(eq(followUpProgramUnits.programId, p.id), eq(followUpProgramUnits.companyId, companyId)))).filter((x) => x.status === 'belum_menjawab');
+    let belum = (await this.db.select().from(followUpProgramUnits).where(and(eq(followUpProgramUnits.programId, p.id), eq(followUpProgramUnits.companyId, companyId)))).filter((x) => x.status === 'belum_menjawab');
     if (!belum.length) throw conflict('semua_menjawab', 'Semua divisi sudah menjawab.');
+    // Batas penyalahgunaan: satu pengingat per divisi per hari (WIB), sama dengan pengingat sifat kerja.
+    const today = hariIni();
+    const sudahHariIni = belum.filter((b) => b.remindedAt && wibDate(b.remindedAt) === today);
+    if (sudahHariIni.length === belum.length) throw conflict('sudah_diingatkan', 'Pengingat sudah dikirim hari ini ke divisi yang belum menjawab. Kirim lagi besok bila perlu.');
+    if (sudahHariIni.length) belum = belum.filter((b) => !sudahHariIni.includes(b));
     const kepala = await penggunaPeran(this.db, companyId, 'unit_head', belum.map((b) => b.unitId));
     const company = await this.waves.company(companyId);
     for (const k of kepala)

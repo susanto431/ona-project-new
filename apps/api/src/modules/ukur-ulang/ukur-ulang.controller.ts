@@ -1,10 +1,11 @@
 import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { CurrentCtx, Roles } from '../../common/auth/decorators';
+import { CurrentCtx, PerluVerifikasiBaru, Roles } from '../../common/auth/decorators';
 import type { UserCtx } from '../../common/auth/context';
 import { ZodPipe } from '../../common/zod.pipe';
 import { notFound } from '../../common/errors';
 import { UkurUlangService } from './ukur-ulang.service';
+import { PerbandinganService } from './perbandingan.service';
 import { JENIS, PERAN_PENERIMA } from './pengingat';
 
 const dateRe = /^\d{4}-\d{2}-\d{2}$/;
@@ -25,10 +26,13 @@ const PratinjauDto = z.object({
 });
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => notFound('Pengingat tidak ditemukan.') });
 
-/** E15 · Ukur ulang dan pengingatnya. Layar 1 hanya admin perusahaan; Layar 2 (data dasar) manajemen. */
+/** E15 · Ukur ulang dan pengingatnya. Layar 1 hanya admin perusahaan; Layar 2 perbandingan untuk pembaca hasil. */
 @Controller()
 export class UkurUlangController {
-  constructor(private readonly svc: UkurUlangService) {}
+  constructor(
+    private readonly svc: UkurUlangService,
+    private readonly banding: PerbandinganService,
+  ) {}
 
   @Roles('company_admin')
   @Get('admin/ukur-ulang')
@@ -73,10 +77,24 @@ export class UkurUlangController {
     return this.svc.kirimUlang(ctx, id);
   }
 
-  /** E15 Layar 2: keadaan dasar perbandingan antargelombang (angka perbandingan menyusul setelah E6). */
-  @Roles('management')
+  /**
+   * E15 Layar 2: perbandingan antargelombang dari salinan versi terbit kedua gelombang. Manajemen dan HR manager membaca agregat
+   * perusahaan; kepala divisi hanya divisinya (unitId dari sesi). Tanpa identitas.
+   */
+  @Roles('management', 'hr_manager', 'unit_head')
   @Get('hasil/perbandingan')
   perbandingan(@CurrentCtx() ctx: UserCtx) {
-    return this.svc.perbandingan(ctx);
+    return this.banding.baca(ctx);
+  }
+
+  /**
+   * Perubahan posisi jaringan per orang (HR manager): kode email baru, sesi data dengan identitas peserta (lingkup + alasan dari E10),
+   * hanya peserta yang menyetujui di kedua gelombang. Setiap pembukaan tercatat di riwayat akses.
+   */
+  @Roles('hr_manager')
+  @PerluVerifikasiBaru()
+  @Get('hasil/perbandingan/per-orang')
+  perOrang(@CurrentCtx() ctx: UserCtx) {
+    return this.banding.perOrang(ctx);
   }
 }
