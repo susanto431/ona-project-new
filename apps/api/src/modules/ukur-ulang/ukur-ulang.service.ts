@@ -813,37 +813,4 @@ export class UkurUlangService {
       peranLabel: isi.peranLabel,
     };
   }
-
-  // ================================================================ Layar 2 (data dasar)
-
-  /**
-   * E15 Layar 2 (manajemen): hanya keadaan dasar. Perbandingan angka antargelombang menunggu hasil terbit dari E6
-   * (modul hasil) dan uji perubahan; sampai itu selalu "belum tersedia".
-   */
-  async perbandingan(ctx: UserCtx) {
-    const companyId = ctx.companyId!;
-    const { lama, baru } = await this.pasangan(companyId);
-    const vBaru = baru ? await this.versiTerbit(companyId, baru.id) : null;
-    const vLama = await this.versiTerbit(companyId, lama.id);
-    const nomorLama = await this.nomor(companyId, lama);
-    const info = (w: Wave, nomor: number, v: { nomor: string; terbitPada: Date | null } | null) => ({
-      nomor,
-      bulan: w.startsAt ? fmtBulan(wibDate(w.startsAt)) : null,
-      status: w.status,
-      dibuka: w.startsAt,
-      ditutup: w.endsAt,
-      versi: v?.nomor ?? null,
-      terbitPada: v?.terbitPada ?? null,
-    });
-    return {
-      tersedia: false,
-      alasan: !baru
-        ? 'Ukur ulang belum dijadwalkan.'
-        : !vBaru
-          ? 'Perbandingan tampil setelah tim analis memeriksa dan menerbitkan hasil gelombang ukur ulang.'
-          : 'Perbandingan antargelombang sedang disiapkan.',
-      gelombangLama: info(lama, nomorLama, vLama),
-      gelombangBaru: baru ? info(baru, nomorLama + 1, vBaru) : null,
-    };
-  }
 }
