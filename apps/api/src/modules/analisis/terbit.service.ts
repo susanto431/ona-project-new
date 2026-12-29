@@ -177,7 +177,7 @@ export class TerbitService {
   async status(ctx: UserCtx) {
     const companyId = ctx.companyId!;
     const { w, keadaan, run } = await this.temuan.keadaan(companyId);
-    const dasar = { keadaan, gelombang: { nama: w.name } };
+    const dasar = { keadaan, gelombang: { nama: w.name, tutup: w.endsAt, ditutupPada: w.closedAt ?? (w.status === 'closed' ? w.endsAt : null) } };
     if (keadaan !== 'siap' || !run) return dasar;
     const [l, versi, penerima] = await Promise.all([this.langkah(companyId, w), riwayatVersi(this.db, companyId, w.id), this.penerima(companyId)]);
     const berlaku = versi.find((v) => v.status === 'terbit') ?? null;

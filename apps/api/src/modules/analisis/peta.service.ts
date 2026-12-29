@@ -94,7 +94,7 @@ export class PetaService {
   async ringkasan(ctx: UserCtx) {
     const companyId = ctx.companyId!;
     const { w, keadaan, run } = await this.temuan.keadaan(companyId);
-    const dasar = { keadaan, gelombang: { nama: w.name } };
+    const dasar = { keadaan, gelombang: { nama: w.name, tutup: w.endsAt, ditutupPada: w.closedAt ?? (w.status === 'closed' ? w.endsAt : null) } };
     if (keadaan !== 'siap' || !run) return dasar;
 
     const [rows, { divisi }, pertanyaan, sifatRows, temuanRows, izin] = await Promise.all([
@@ -256,7 +256,7 @@ export class PetaService {
       .where(and(eq(analysisPersonRoles.companyId, companyId), eq(analysisPersonRoles.runId, run.id)));
     const jaringanAda = [...new Set(peranRows.map((p) => p.network))].sort(urutJaringan);
     if (!jaringanAda.includes(jaringan)) throw badRequest('validation', 'Jaringan tidak dikenal.');
-    const ids = [...new Set(peranRows.map((p) => p.employeeId))];
+    const ids = [...new Set(peranRows.map((p) => p.employeeId))].sort();
     const [emp, { peta: unit }, data] = await Promise.all([
       ids.length
         ? this.db
