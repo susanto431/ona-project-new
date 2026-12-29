@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /**
  * A3 · Kuesioner (desain MVP-A3 + A3b): admin melihat; tim analis memilih jaringan, mengunci, membuka kunci.
- * US-66: tim analis bisa membuat aspek, jaringan, dan pertanyaan baru (atau menyalin item library lalu mengubahnya).
+ * US-66: tim analis bisa membuat aspek, jaringan, dan pertanyaan baru (atau menyalin item bank pertanyaan standar lalu mengubahnya).
  * A3b: jenis jawaban (pilih rekan, Ya atau Tidak, pilih divisi, jawaban teks), pertanyaan lanjutan ("muncul bila … dijawab Ya"),
- * paket library "Hambatan koordinasi", urutan, dan koreksi teks (salah ketik) oleh admin perusahaan atau tim analis.
+ * paket bank pertanyaan standar "Hambatan koordinasi", urutan, dan koreksi teks (salah ketik) oleh admin perusahaan atau tim analis.
  */
 import { computed, nextTick, ref, watch } from 'vue';
 import AppShell from '@/components/shell/AppShell.vue';
@@ -93,7 +93,7 @@ function bisaPindah(i: Item, arah: 'naik' | 'turun') {
   const k = dasar.findIndex((x) => x.code === i.code);
   return arah === 'naik' ? k > 0 : k < dasar.length - 1;
 }
-const sumber = (i: Item) => (i.paket ? `paket ${data.value?.pakets.find((p) => p.key === i.paket)?.label ?? 'library'}` : i.custom ? `bank soal ${data.value?.companyName ?? ''}` : 'library baku');
+const sumber = (i: Item) => (i.paket ? `paket ${data.value?.pakets.find((p) => p.key === i.paket)?.label ?? 'bank pertanyaan standar'}` : i.custom ? `bank soal ${data.value?.companyName ?? ''}` : 'bank pertanyaan standar');
 const syaratTeks = (s: Syarat) => `Muncul bila ${s.code} dijawab ${s.jawab === 'ya' ? 'Ya' : 'Tidak'}`;
 
 const infoOpen = ref(false);
@@ -111,9 +111,9 @@ const heroStatus = computed(() => {
   const d = data.value;
   if (!d) return '';
   const by = `Dikunci ${d.lockedBy ?? 'tim analis'} (tim analis), ${fmtDate(d.lockedAt)}`;
-  if (isAdmin.value && d.locked) return `${by} · versi library ${d.version}. Anda tidak perlu mengubah apa pun di sini.`;
+  if (isAdmin.value && d.locked) return `${by} · bank pertanyaan standar v${d.version}. Anda tidak perlu mengubah apa pun di sini.`;
   if (isAdmin.value) return `Tim analis (${analystName.value}) sedang menyusun kuesioner. Anda diberi tahu lewat email setelah dikunci.`;
-  if (d.locked) return d.canUnlock ? `${by} · versi library ${d.version}. Buka kunci hanya bisa sebelum survei dijadwalkan.` : `${by} · versi library ${d.version}. Survei sudah dijadwalkan, kunci tidak bisa dibuka.`;
+  if (d.locked) return d.canUnlock ? `${by} · bank pertanyaan standar v${d.version}. Buka kunci hanya bisa sebelum survei dijadwalkan.` : `${by} · bank pertanyaan standar v${d.version}. Survei sudah dijadwalkan, kunci tidak bisa dibuka.`;
   return `Draf: ${nNet.value} jaringan, ${jumlahTeks.value}, ${menitTeks.value}. Kunci agar admin bisa menjadwalkan survei.`;
 });
 
@@ -136,7 +136,7 @@ async function jalankan(key: string, aksi: () => Promise<Q>, pesan?: string) {
     busyKey.value = '';
   }
 }
-/** Jaringan library langsung tersimpan saat dicentang. */
+/** Jaringan bank pertanyaan standar langsung tersimpan saat dicentang. */
 function ubahJaringan() {
   if (!sel.value.length && !items.value.some((i) => i.custom || i.paket)) {
     sel.value = tersimpan();
@@ -464,7 +464,7 @@ const kartu = (on: boolean) => ({
               </p>
             </div>
             <fieldset v-if="data.canEdit" class="flex flex-col gap-2 m-0 p-0" style="border: 0" aria-describedby="a3-jar-help">
-              <legend class="b3s muted" style="margin-bottom: 8px">Library baku v{{ data.version }} · centang jaringan yang diukur</legend>
+              <legend class="b3s muted" style="margin-bottom: 8px">Bank pertanyaan standar v{{ data.version }} · centang jaringan yang diukur</legend>
               <label v-for="n in data.networks" :key="n.key" :for="`a3-n-${n.key}`" class="flex items-center gap-3" :style="kartu(sel.includes(n.key))">
                 <input :id="`a3-n-${n.key}`" v-model="sel" class="check" type="checkbox" :value="n.key" :disabled="!!busyKey" @change="ubahJaringan" />
                 <span class="flex flex-col" style="flex: 1"><span class="b2s">{{ n.label }}</span><span class="b3 muted">{{ n.desc }}</span></span>
@@ -473,7 +473,7 @@ const kartu = (on: boolean) => ({
               <p id="a3-jar-help" class="help m-0">Centangan langsung tersimpan sebagai draf.</p>
             </fieldset>
             <fieldset v-if="data.canEdit && data.pakets.length" class="flex flex-col gap-2 m-0 p-0" style="border: 0">
-              <legend class="b3s muted" style="margin-bottom: 8px">Paket pertanyaan library · bukan pilih rekan</legend>
+              <legend class="b3s muted" style="margin-bottom: 8px">Paket dari bank pertanyaan standar · bukan pilih rekan</legend>
               <label v-for="p in data.pakets" :key="p.key" :for="`a3-p-${p.key}`" class="flex items-start gap-3" :style="kartu(p.selected)">
                 <input :id="`a3-p-${p.key}`" class="check" type="checkbox" :checked="p.selected" :disabled="!!busyKey" style="margin-top: 2px" @change="pakaiPaket(p, !p.selected)" />
                 <span class="flex flex-col gap-1" style="flex: 1; min-width: 0">
@@ -632,7 +632,7 @@ const kartu = (on: boolean) => ({
             : 'Kuesioner kembali menjadi draf dan admin tidak bisa menjadwalkan survei sampai Anda menguncinya lagi. Pembukaan kunci tercatat di riwayat perubahan.'
         }}
       </p>
-      <div class="section b2s tnum">{{ nNet }} jaringan · {{ jumlahTeks }} · {{ menitTeks }} · library v{{ data?.version }}</div>
+      <div class="section b2s tnum">{{ nNet }} jaringan · {{ jumlahTeks }} · {{ menitTeks }} · bank pertanyaan standar v{{ data?.version }}</div>
       <div>
         <label class="b2 flex items-center gap-2" style="min-height: 44px">
           <input id="a3-kunci-cek" v-model="confirmChk" class="check" type="checkbox" :aria-invalid="confirmErr" :aria-describedby="confirmErr ? 'a3-kunci-err' : undefined" @change="confirmErr = false" />
@@ -733,7 +733,7 @@ const kartu = (on: boolean) => ({
       <p class="b2 m-0">
         Pertanyaan disimpan di bank soal {{ data?.companyName }} dan langsung dipakai di kuesioner ini. Tim HCC menyimpan salinannya sebagai arsip. Perusahaan lain tidak bisa melihatnya.
       </p>
-      <p v-if="f.dariPustaka" class="b2 m-0 section">Disalin dari <span class="b2s">{{ f.dariPustaka }}</span>. Library baku tidak berubah.</p>
+      <p v-if="f.dariPustaka" class="b2 m-0 section">Disalin dari <span class="b2s">{{ f.dariPustaka }}</span>. Bank pertanyaan standar tidak berubah.</p>
       <fieldset v-if="!f.dariPustaka" class="flex flex-col gap-2 m-0 p-0" style="border: 0">
         <legend class="label" style="margin-bottom: 4px">Jenis jawaban <span aria-hidden="true">*</span></legend>
         <div class="grid gap-2" style="grid-template-columns: repeat(auto-fit, minmax(130px, 1fr))">

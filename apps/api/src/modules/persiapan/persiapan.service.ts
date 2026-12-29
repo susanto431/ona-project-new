@@ -263,7 +263,7 @@ export class PersiapanService {
     const { q } = await this.draftTerbuka(ctx.companyId!, 'mengubah jaringan');
     const keys = new Set(networks);
     const unknown = networks.filter((n) => !LIBRARY_NETWORKS.some((x) => x.key === n));
-    if (unknown.length) throw badRequest('validation', 'Jaringan tidak dikenal.', { fields: { networks: 'Pilih jaringan dari library.' } });
+    if (unknown.length) throw badRequest('validation', 'Jaringan tidak dikenal.', { fields: { networks: 'Pilih jaringan dari bank pertanyaan standar.' } });
     const isPustaka = (i: QuestionItem) => !i.custom && !i.paket;
     // Urutan yang sudah diatur tetap; jaringan yang baru dicentang ditambahkan setelah pertanyaan pustaka terakhir.
     const tetap = q.items.filter((i) => !isPustaka(i) || keys.has(i.network));
@@ -364,7 +364,7 @@ export class PersiapanService {
     const aspek = input.aspek.trim().replace(/\s+/g, ' ');
     const sama = (a: string, b: string) => a.toLocaleLowerCase('id') === b.toLocaleLowerCase('id');
     if (bank.some((b) => sama(b.text, teks)) || [...LIBRARY_ITEMS, ...PAKET_HAMBATAN].some((i) => sama(i.text, teks)))
-      throw badRequest('validation', 'Pertanyaan ini sudah ada.', { fields: { teks: 'Pertanyaan yang sama sudah ada di pustaka baku atau bank soal perusahaan.' } });
+      throw badRequest('validation', 'Pertanyaan ini sudah ada.', { fields: { teks: 'Pertanyaan yang sama sudah ada di bank pertanyaan standar atau bank soal perusahaan.' } });
     if (input.dariPustaka && !LIBRARY_ITEMS.some((i) => i.code === input.dariPustaka))
       throw badRequest('validation', 'Item pustaka tidak dikenal.', { fields: { dariPustaka: 'Item pustaka tidak dikenal.' } });
     if (input.syarat) this.cekSyarat(q.items, input.syarat, null);
@@ -472,7 +472,7 @@ export class PersiapanService {
     for (const a of admins) {
       await this.mail.send({
         companyId, to: a.email, subject: `Kuesioner ${company.name} sudah dikunci`,
-        text: `Halo ${a.name},\n\nKuesioner survei jaringan kerja ${company.name} sudah dikunci oleh ${ctx.userName} (tim analis): ${q.items.length} pertanyaan, versi pustaka ${q.libraryVersion}.\n\nAnda sekarang bisa menjadwalkan pengumpulan: ${config.appUrl}/admin/tinjau`,
+        text: `Halo ${a.name},\n\nKuesioner survei jaringan kerja ${company.name} sudah dikunci oleh ${ctx.userName} (tim analis): ${q.items.length} pertanyaan, bank pertanyaan standar v${q.libraryVersion}.\n\nAnda sekarang bisa menjadwalkan pengumpulan: ${config.appUrl}/admin/tinjau`,
       });
     }
     return { lockedAt: new Date() };
