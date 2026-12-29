@@ -65,15 +65,15 @@ const routes: RouteRecordRaw[] = [
   { path: '/hasil/temuan/:kode', component: Segera, meta: { area: 'user', roles: PEMBACA, title: 'Hasil survei', layar: 'E7' } },
   { path: '/hasil/laporan', component: Segera, meta: { area: 'user', roles: PEMBACA, title: 'Laporan', layar: 'E9' } },
   { path: '/hasil/perbandingan', component: Segera, meta: { area: 'user', roles: ['management'], title: 'Perbandingan antargelombang', layar: 'E15' } },
-  { path: '/program', component: Segera, meta: { area: 'user', roles: ['management', 'analyst', 'hr_manager'], title: 'Program tindak lanjut', layar: 'E14' } },
-  { path: '/hr/data-identitas', component: Segera, meta: { area: 'user', roles: HR, title: 'Data dengan identitas peserta', layar: 'E10' } },
-  { path: '/hr/tindak-lanjut', component: Segera, meta: { area: 'user', roles: HR, title: 'Tindak lanjut individu', layar: 'E14' } },
+  { path: '/program', component: () => import('@/pages/g2/tindak-lanjut/Program.vue'), meta: { area: 'user', roles: ['management', 'analyst', 'hr_manager'], title: 'Program tindak lanjut', layar: 'E14' } },
+  { path: '/hr/data-identitas', component: () => import('@/pages/g2/data-identitas/DataIdentitas.vue'), meta: { area: 'user', roles: HR, title: 'Data dengan identitas peserta', layar: 'E10' } },
+  { path: '/hr/tindak-lanjut', component: () => import('@/pages/g2/tindak-lanjut/TindakLanjutIndividu.vue'), meta: { area: 'user', roles: HR, title: 'Tindak lanjut individu', layar: 'E14' } },
 
   // Gelombang 2 · kepala divisi (E3, E8, E9, E14)
   { path: '/unit/hasil', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Hasil divisi', layar: 'E8' } },
   { path: '/unit/sifat-kerja', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Sifat kerja divisi', layar: 'E3' } },
   { path: '/unit/laporan', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Laporan divisi', layar: 'E9' } },
-  { path: '/unit/program', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Program tindak lanjut', layar: 'E14' } },
+  { path: '/unit/program', component: () => import('@/pages/g2/tindak-lanjut/ProgramUnit.vue'), meta: { area: 'user', roles: KEPALA, title: 'Program tindak lanjut', layar: 'E14' } },
 
   // Gelombang 2 · admin perusahaan (E3, E12, E15 Layar 1)
   { path: '/admin/sifat-kerja', component: Segera, meta: { area: 'user', roles: ADMIN, title: 'Sifat kerja tim', layar: 'E3' } },
