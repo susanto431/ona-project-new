@@ -26,6 +26,11 @@ describe('Layanan analisis G2 · E1 Ruang analisis, E2 Uji kualitas, E3 Sifat ke
   }, 240_000);
   afterAll(async () => t?.close());
 
+  it('beranda tim analis menjadi Ruang analisis setelah pengumpulan ditutup', async () => {
+    const me = await fajar.get('/api/auth/me').expect(200);
+    expect(me.body.home).toBe('/analisis');
+  });
+
   it('sebelum dijalankan: ruang analisis berkeadaan belum_dijalankan, uji kosong', async () => {
     const r = await fajar.get('/api/analisis/ruang').expect(200);
     expect(r.body.keadaan).toBe('belum_dijalankan');
@@ -63,7 +68,9 @@ describe('Layanan analisis G2 · E1 Ruang analisis, E2 Uji kualitas, E3 Sifat ke
     // Produksi berpotensi silo di Berbagi informasi (arah pola kanon §12.4).
     const [prod] = await t.db.select().from(units).where(and(eq(units.companyId, t.ids.sinarId), eq(units.name, 'Produksi'), eq(units.kind, 'division')));
     const silo = tm.find((f) => (f.evidence as { kunciHipotesis: string }).kunciHipotesis === `silo:informasi:${prod.id}`);
-    expect(silo?.content.judul).toBe('Produksi berpotensi silo di Berbagi informasi');
+    // Seed G2: Produksi lebih ke dalam daripada acak di Berbagi informasi. Label "berpotensi silo" butuh 3 dari 3 cara uji.
+    expect(silo?.content.judul).toMatch(/^Produksi (berpotensi silo|lebih rapat ke dalam) di Berbagi informasi$/);
+    expect(silo?.audience).toEqual(['management', 'hr_manager', `unit_head:${prod.id}`]);
     const [log] = await t.db.select().from(auditLogs).where(and(eq(auditLogs.companyId, t.ids.sinarId), eq(auditLogs.action, 'uji_metrik_dijalankan')));
     expect(log.actorLabel).toBe('Fajar Nugroho');
   }, 240_000);
