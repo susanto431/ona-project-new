@@ -3,10 +3,11 @@
  * PT Sinar Contoh setelah pengumpulan DITUTUP Selasa 19 Jan 2027 17.00 WIB.
  * - 140 diundang: 117 selesai, 6 sebagian, 17 belum mulai. Per divisi (selesai/diundang): Operasional 30/37,
  *   Produksi 31/40, Pemasaran 19/22, Teknologi Informasi 16/18, Keuangan 12/14, SDM 9/9.
- * - Pilihan rekan dibentuk ulang secara deterministik (RNG ber-seed) agar polanya sama dengan papan E4/E5/E7/E10:
- *   Produksi rapat ke dalam dan sedikit ke luar (berpotensi silo di Berbagi informasi), TI terhubung ke semua divisi,
- *   koordinasi Gudang & Logistik–Produksi bertumpu pada Dedy Saputra dan Andi Pratama, Cabang Medan jarang dimintai
- *   saran dari luar cabang, Lina Marlina di pinggiran jaringan Dukungan.
+ * - Pilihan rekan dibentuk secara deterministik (RNG ber-seed) oleh seed-g2-pilihan.ts agar mesin analisis menghasilkan
+ *   cerita kanon §12: T1 Produksi berpotensi silo di Berbagi informasi (3 dari 3 cara uji, Tinggi), T2 koordinasi
+ *   Gudang & Logistik–Produksi bertumpu pada Dedy Saputra dan Andi Pratama, T3 Cabang Medan jarang dimintai saran dari
+ *   luar cabang (dugaan, uji 11), T4 TI pusat informasi, T5 Pemasaran (bukan temuan); tanpa hipotesis silo untuk SDM,
+ *   Keuangan, Pemasaran; uji mutu 7 lolos. Lina Marlina di pinggiran jaringan Dukungan.
  * - Tokoh G2 (kanon §6): Yuni Astuti (HR manager, ditambahkan Jum 22 Jan 11.15 → permintaan persetujuan ke 123 peserta:
  *   101 setuju, 3 tidak setuju, 19 belum menjawab) dan Irawan Setiadi (Manajemen perusahaan).
  * - Sifat kerja divisi: 5 dari 6 divisi dikonfirmasi kepala divisi di survei; Keuangan belum (Hendra tidak mengirim survei).
@@ -29,9 +30,9 @@ import { newToken, sha256 } from '../common/crypto';
 import { addDays, wibAt, wibDate } from '../common/time';
 import { CONSENT_TEXT, CONSENT_VERSION, LIBRARY_ITEMS } from '../common/content';
 import { seedRiwayatAksesG2 } from './seed-g2-riwayat-akses';
+import { JARINGAN, bentukPilihan, buatRng, type Jaringan } from './seed-g2-pilihan';
 
 type Status = 'complete' | 'partial' | 'not_started';
-type Jaringan = 'kolaborasi' | 'informasi' | 'dukungan';
 
 /** Angka akhir per divisi saat ditutup (MVP-E0; rincian Produksi dari E9/E10, sisanya dibagi agar total 6 sebagian / 17 belum mulai). */
 export const G2_DIVISI: Record<string, { diundang: number; selesai: number; sebagian: number; belum: number }> = {
@@ -50,59 +51,7 @@ const TETAP_SEBAGIAN = ['SC-0105'];
 
 const ALASAN_HR = 'Merancang program pengembangan dan pendampingan pegawai berdasarkan hasil survei.';
 
-function buatRng(seed: number) {
-  let st = seed;
-  const rnd = () => {
-    st |= 0;
-    st = (st + 0x6d2b79f5) | 0;
-    let t = Math.imul(st ^ (st >>> 15), 1 | st);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const ri = (n: number) => Math.floor(rnd() * n);
-  const shuffle = <T>(a: T[]): T[] => {
-    const b = [...a];
-    for (let i = b.length - 1; i > 0; i--) {
-      const j = ri(i + 1);
-      [b[i], b[j]] = [b[j], b[i]];
-    }
-    return b;
-  };
-  /** Pilih satu dari daftar berbobot. */
-  const pilih = <T>(xs: T[], w: (x: T) => number): T | undefined => {
-    const ws = xs.map(w);
-    const tot = ws.reduce((a, b) => a + b, 0);
-    if (!(tot > 0)) return undefined;
-    let r = rnd() * tot;
-    for (let i = 0; i < xs.length; i++) if ((r -= ws[i]) <= 0) return xs[i];
-    return xs[xs.length - 1];
-  };
-  return { rnd, ri, shuffle, pilih };
-}
-
 type Peg = { id: string; code: string; name: string; div: string; dept: string; branch: string; isHead: boolean };
-
-/** Peluang memilih rekan di divisi sendiri, per jaringan. */
-const P_DALAM: Record<Jaringan, Record<string, number>> = {
-  kolaborasi: { Operasional: 0.62, Produksi: 0.76, Pemasaran: 0.6, 'Teknologi Informasi': 0.42, Keuangan: 0.55, SDM: 0.5 },
-  informasi: { Operasional: 0.55, Produksi: 0.88, Pemasaran: 0.52, 'Teknologi Informasi': 0.4, Keuangan: 0.45, SDM: 0.4 },
-  dukungan: { Operasional: 0.6, Produksi: 0.88, Pemasaran: 0.56, 'Teknologi Informasi': 0.48, Keuangan: 0.52, SDM: 0.48 },
-};
-/** Pengali bobot divisi tujuan untuk pilihan ke luar divisi (selain ukuran divisi). */
-const BOBOT_LUAR: Record<Jaringan, Record<string, number>> = {
-  kolaborasi: { 'Teknologi Informasi': 1.6, Produksi: 0.8 },
-  informasi: { 'Teknologi Informasi': 4.2, Produksi: 0.5 },
-  dukungan: { 'Teknologi Informasi': 1.3, Produksi: 0.6 },
-};
-/** Popularitas tokoh per jaringan (pengali bobot sebagai rekan yang dipilih). */
-const POPULER: Record<string, Partial<Record<Jaringan, number>>> = {
-  'SC-0104': { kolaborasi: 2.5, informasi: 3.5, dukungan: 3 }, // Dewi Lestari: penghubung sentral di ketiga jaringan
-  'SC-0102': { kolaborasi: 2, informasi: 2.5, dukungan: 2 }, // Siti Rahmawati: penghubung sentral di Berbagi informasi
-  'SC-0511': { kolaborasi: 1.3, informasi: 2.8, dukungan: 1 }, // Agus Setiawan: perantara informasi
-  'SC-0220': { kolaborasi: 3, informasi: 2 }, // Dedy Saputra: penjembatan batas Gudang & Logistik–Produksi
-  'SC-0218': { kolaborasi: 2.5, informasi: 1.6 }, // Andi Pratama: penjembatan batas
-  'SC-0318': { kolaborasi: 0.8, informasi: 0.7, dukungan: 0.1 }, // Lina Marlina: pinggiran di Dukungan dan saran
-};
 
 /**
  * Seed G2 ke database yang SUDAH dimigrasi dan masih kosong. Mengembalikan id G1 ditambah id tokoh G2.
@@ -113,7 +62,7 @@ export async function seedG2(db: Db, opts: { writeFile?: boolean; quiet?: boolea
   const jan = (d: number) => addDays(H, d - 27); // tanggal Januari 2027 di prototipe → tanggal relatif
   const des30 = addDays(H, -28);
   const ids = await seedDemo(db, { quiet: true, hariIni: jan(12) });
-  const { rnd, ri, shuffle, pilih } = buatRng(20270119);
+  const { rnd, ri, shuffle } = buatRng(20270119);
   const sinarId = ids.sinarId;
   const waveId = ids.waveId;
 
@@ -219,59 +168,10 @@ export async function seedG2(db: Db, opts: { writeFile?: boolean; quiet?: boolea
   await db.delete(s.answerValues).where(inArray(s.answerValues.respondentId, respIds));
   const [q] = await db.select().from(s.questionnaires).where(eq(s.questionnaires.waveId, waveId));
 
-  // Pinggiran acak per orang per jaringan (agar sebutan tidak merata; Gini ≈ 0,4).
-  const acak = new Map<string, number>();
-  for (const p of peg) for (const n of ['kolaborasi', 'informasi', 'dukungan']) acak.set(`${p.code}:${n}`, Math.exp((rnd() + rnd() + rnd() - 1.5) * 0.9));
-  const hubTI = peg.filter((p) => p.div === 'Teknologi Informasi' && /^SC-05[1-9]/.test(p.code) && p.code !== 'SC-0511').sort((a, b) => a.code.localeCompare(b.code))[0];
-  const bobotOrang = (c: Peg, n: Jaringan, pemilih: Peg) => {
-    let w = acak.get(`${c.code}:${n}`)! * (c.isHead ? 1.8 : 1) * (POPULER[c.code]?.[n] ?? 1);
-    if (hubTI && c.code === hubTI.code && n === 'informasi') w *= 2.5; // orang ketiga pusat informasi TI (T4: 3 orang menerima 61%)
-    if (n === 'dukungan' && c.branch === 'Medan' && pemilih.branch !== 'Medan') w *= 0.3; // T3: Medan jarang dimintai saran dari luar cabang
-    if (c.dept === pemilih.dept) w *= 1.5;
-    return w;
-  };
-  const jembatan = new Set(['SC-0220', 'SC-0218']);
-  const gudang = (p: Peg) => p.div === 'Operasional' && p.dept === 'Gudang & Logistik';
+  const statusKode = new Map<string, string>();
+  for (const r of respRows) statusKode.set(byId.get(r.employeeId)!.code, akhir.get(r.id)!);
+  const { pilihan, maks, kosong } = bentukPilihan(peg, statusKode, WAJIB_SELESAI);
 
-  function rekan(p: Peg, n: Jaringan, m: number): Peg[] {
-    const dipilih = new Set<string>([p.code]);
-    const hasil: Peg[] = [];
-    let pDalam = P_DALAM[n][p.div] ?? 0.6;
-    if (n === 'kolaborasi' && jembatan.has(p.code)) pDalam = 0.45;
-    for (let coba = 0; hasil.length < m && coba < 300; coba++) {
-      let kolam: Peg[];
-      if (rnd() < pDalam) {
-        kolam = peg.filter((c) => c.div === p.div);
-      } else {
-        const divLain = Object.keys(G2_DIVISI).filter((d) => d !== p.div);
-        let tujuan = pilih(divLain, (d) => G2_DIVISI[d].diundang * (BOBOT_LUAR[n][d] ?? 1) * (n === 'kolaborasi' && p.div === 'Produksi' && d === 'Operasional' ? 2.5 : 1))!;
-        // T2: koordinasi Gudang & Logistik–Produksi (Kolaborasi) lewat Dedy dan Andi.
-        if (n === 'kolaborasi' && jembatan.has(p.code) && rnd() < 0.8) tujuan = 'Produksi';
-        if (n === 'kolaborasi' && gudang(p) && !jembatan.has(p.code) && tujuan === 'Produksi' && rnd() < 0.85) continue;
-        kolam = peg.filter((c) => c.div === tujuan);
-        if (n === 'kolaborasi' && p.div === 'Produksi' && tujuan === 'Operasional') {
-          const sisaJembatan = [...jembatan].filter((k) => !dipilih.has(k));
-          if (sisaJembatan.length && rnd() < 0.71) kolam = sisaJembatan.map((k) => byCode.get(k)!);
-          else kolam = kolam.filter((c) => !jembatan.has(c.code) && (!gudang(c) || rnd() < 0.3));
-        }
-      }
-      const c = pilih(kolam.filter((x) => !dipilih.has(x.code)), (x) => bobotOrang(x, n, p));
-      if (!c) continue;
-      dipilih.add(c.code);
-      hasil.push(c);
-    }
-    return hasil;
-  }
-
-  // Uji 3 (E2): 5 responden memilih 10 rekan di ≥ 3 pertanyaan; 2 responden "Tidak ada yang sesuai" di ≥ 4 pertanyaan.
-  const selesaiAcak = shuffle(respRows.filter((r) => akhir.get(r.id) === 'complete' && !WAJIB_SELESAI.includes(byId.get(r.employeeId)!.code)));
-  const maks: string[] = [];
-  for (const r of selesaiAcak) {
-    if (maks.length < 5 && !maks.some((x) => byId.get(respRows.find((y) => y.id === x)!.employeeId)!.div === byId.get(r.employeeId)!.div)) maks.push(r.id);
-  }
-  const kosong = selesaiAcak.filter((r) => !maks.includes(r.id)).slice(0, 2).map((r) => r.id);
-
-  const UKURAN: Record<Jaringan, () => number> = { kolaborasi: () => 6 + ri(6), informasi: () => 4 + ri(7), dukungan: () => 3 + ri(6) };
   const butirJaringan: Record<Jaringan, [string, string]> = { kolaborasi: ['KOL-1', 'KOL-2'], informasi: ['INF-1', 'INF-2'], dukungan: ['DUK-1', 'DUK-2'] };
   const pickRows: (typeof s.picks.$inferInsert)[] = [];
   const itemRows: (typeof s.answerItems.$inferInsert)[] = [];
@@ -283,33 +183,33 @@ export async function seedG2(db: Db, opts: { writeFile?: boolean; quiet?: boolea
     const langkah = st === 'complete' ? 6 : rr.stepsDone;
     const waktu = rr.startedAt!;
     const perButir = new Map<string, Peg[] | 'none'>();
-    for (const n of ['kolaborasi', 'informasi', 'dukungan'] as Jaringan[]) {
+    for (const n of JARINGAN) {
       const [a, b] = butirJaringan[n];
-      if (kosong.includes(r.id) && n !== 'kolaborasi') {
+      const u = pilihan.get(p.code)![n].map((c) => byId.get(c.id)!);
+      if (kosong.has(p.code) && n !== 'kolaborasi') {
         perButir.set(a, 'none');
         perButir.set(b, 'none');
         continue;
       }
-      if (maks.includes(r.id) && n !== 'dukungan') {
-        // 10 rekan di KOL-1, KOL-2, INF-1 (dan INF-2 sebagian besar).
-        const u = rekan(p, n, 13);
+      if (maks.has(p.code) && n !== 'dukungan') {
+        // 10 rekan di KOL-1, KOL-2, INF-1 (dan INF-2 sebagian).
         perButir.set(a, u.slice(0, 10));
         perButir.set(b, n === 'kolaborasi' ? u.slice(3, 13) : u.slice(5, 11));
         continue;
       }
-      const u = rekan(p, n, UKURAN[n]());
+      // Setiap rekan masuk ke salah satu atau kedua butir jaringan itu (paling banyak 9 per butir).
       const A: Peg[] = [];
       const B: Peg[] = [];
       for (const c of u) {
         const x = rnd();
-        if (x < 0.3) A.push(c), B.push(c);
-        else if (x < 0.65) A.push(c);
-        else B.push(c);
+        if (x < 0.65 && A.length < 9) A.push(c);
+        if ((x < 0.3 || x >= 0.65) && B.length < 9) B.push(c);
+        if (!A.includes(c) && !B.includes(c) && A.length < 9) A.push(c);
       }
       if (!A.length && u.length) A.push(u[0]);
       if (!B.length && u.length) B.push(u[u.length - 1]);
-      perButir.set(a, rnd() < 0.04 ? 'none' : A.slice(0, 10));
-      perButir.set(b, rnd() < 0.04 ? 'none' : B.slice(0, 10));
+      perButir.set(a, A);
+      perButir.set(b, B);
     }
     LIBRARY_ITEMS.forEach((item, i) => {
       const v = perButir.get(item.code)!;

@@ -68,8 +68,9 @@ describe('Layanan analisis G2 · E1 Ruang analisis, E2 Uji kualitas, E3 Sifat ke
     // Produksi berpotensi silo di Berbagi informasi (arah pola kanon §12.4).
     const [prod] = await t.db.select().from(units).where(and(eq(units.companyId, t.ids.sinarId), eq(units.name, 'Produksi'), eq(units.kind, 'division')));
     const silo = tm.find((f) => (f.evidence as { kunciHipotesis: string }).kunciHipotesis === `silo:informasi:${prod.id}`);
-    // Seed G2: Produksi lebih ke dalam daripada acak di Berbagi informasi. Label "berpotensi silo" butuh 3 dari 3 cara uji.
-    expect(silo?.content.judul).toMatch(/^Produksi (berpotensi silo|lebih rapat ke dalam) di Berbagi informasi$/);
+    // Seed G2 memenuhi 3 dari 3 cara uji, jadi labelnya "berpotensi silo" (kanon §12.4 T1, keyakinan Tinggi).
+    expect(silo?.content.judul).toBe('Produksi berpotensi silo di Berbagi informasi');
+    expect(silo?.confidence).toBe('tinggi');
     expect(silo?.audience).toEqual(['management', 'hr_manager', `unit_head:${prod.id}`]);
     const [log] = await t.db.select().from(auditLogs).where(and(eq(auditLogs.companyId, t.ids.sinarId), eq(auditLogs.action, 'uji_metrik_dijalankan')));
     expect(log.actorLabel).toBe('Fajar Nugroho');
@@ -155,7 +156,8 @@ describe('Layanan analisis G2 · E1 Ruang analisis, E2 Uji kualitas, E3 Sifat ke
     await fajar.put(`/api/analisis/sifat-kerja/${prod.unitId}`).send({ nilai: 'saling', alasan: 'Sama dengan sekarang, harus ditolak.' }).expect(400);
     const rev = await fajar.put(`/api/analisis/sifat-kerja/${prod.unitId}`).send({ nilai: 'mandiri', alasan: 'Wawancara 21 Jan: kerja lini sepenuhnya internal.' }).expect(200);
     expect(rev.body.jenis).toBe('revisi');
-    if (prod.label?.labelSilo) expect(rev.body.dampak).toContain('dilepas');
+    expect(prod.label?.labelSilo).toBe(true);
+    expect(rev.body.dampak).toContain('dilepas');
 
     const logs = await t.db.select().from(auditLogs).where(and(eq(auditLogs.companyId, t.ids.sinarId), eq(auditLogs.action, 'revisi_sifat_kerja')));
     expect(logs).toHaveLength(1);
@@ -171,7 +173,7 @@ describe('Layanan analisis G2 · E1 Ruang analisis, E2 Uji kualitas, E3 Sifat ke
     const d2 = await fajar.get('/api/analisis/sifat-kerja').expect(200);
     expect(d2.body.lengkap).toBe(true);
     expect(d2.body.divisi.find((x: { nama: string }) => x.nama === 'Produksi')).toMatchObject({ status: 'direvisi_analis', bisaRevisi: true });
-    if (prod.label?.labelSilo) expect(d2.body.divisi.find((x: { nama: string }) => x.nama === 'Produksi').label.labelSilo).toBe(false);
+    expect(d2.body.divisi.find((x: { nama: string }) => x.nama === 'Produksi').label.labelSilo).toBe(false);
   }, 240_000);
 
   it('peran lain ditolak', async () => {
