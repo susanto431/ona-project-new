@@ -104,10 +104,24 @@ const berlapis = computed(() => {
   return { porsi: porsi(b.porsi), dua: pct(2), tiga: pct(3) };
 });
 const nDiv = computed(() => h.value?.jumlahDivisi ?? 0);
+/** Nama jaringan sumber kartu "Hubungan lintas divisi" (E4 menampilkan angka per jaringan; definisinya sama). */
+const jaringanLintas = computed(() => {
+  const g = gabungan.value;
+  if (!g) return '';
+  if (!g.kunci.startsWith('__')) return `Jaringan ${g.label}.`;
+  const n = (h.value?.jaringan.length ?? 1) - 1;
+  return `Jaringan gabungan: ${n === 3 ? 'ketiga' : n} jaringan disatukan, satu pasangan dihitung sekali.`;
+});
+const lintasPerJaringan = computed(() =>
+  (h.value?.jaringan ?? [])
+    .filter((j) => !j.kunci.startsWith('__'))
+    .map((j) => `${j.label} ${porsi(j.porsiLintasDivisi)}`)
+    .join(' · '),
+);
 const caraLintas = computed<[string, string][]>(() => [
-  ['Apa yang diukur', `Porsi pasangan rekan di jaringan gabungan (${new Intl.NumberFormat('id-ID').format(gabungan.value?.jumlahHubungan ?? 0)} pasangan) yang berasal dari divisi berbeda.`],
+  ['Apa yang diukur', `Porsi pasangan rekan di jaringan gabungan (${new Intl.NumberFormat('id-ID').format(gabungan.value?.jumlahHubungan ?? 0)} pasangan) yang berasal dari divisi berbeda. Cara hitungnya sama dengan angka per jaringan.`],
   ['Kapan wajar atau perlu perhatian', 'Tidak ada batas baku yang berlaku untuk semua ukuran organisasi, jadi angka ini tidak diberi warna dan dibaca bersama acuan acak. Tim wajar lebih banyak berhubungan ke dalam. Warna per divisi ada di Perbandingan antardivisi.'],
-  ['Pembanding', `Bila hubungan terbentuk acak tanpa memandang divisi (hanya mengikuti ukuran divisi), porsi lintas divisi sekitar ${porsi(gabungan.value?.acuanAcakLintasDivisi)}. Angka acak ini acuan untuk membaca, bukan target.`],
+  ['Pembanding', `Per jaringan: ${lintasPerJaringan.value}. Bila hubungan terbentuk acak tanpa memandang divisi (hanya mengikuti ukuran divisi), porsi lintas divisi sekitar ${porsi(gabungan.value?.acuanAcakLintasDivisi)}. Angka acak ini acuan untuk membaca, bukan target.`],
   ['Bukan ukuran kinerja', 'Lebih banyak hubungan lintas divisi tidak otomatis lebih baik.'],
 ]);
 const caraBerlapis = computed<[string, string][]>(() => [
@@ -307,6 +321,7 @@ const unduhTeks = computed(() => {
           <div class="kpi flex flex-col gap-2" style="min-width: 0">
             <span class="b2s">Hubungan lintas divisi</span>
             <span class="h1 tnum">{{ porsi(gabungan?.porsiLintasDivisi) }}</span>
+            <p class="b3 muted m-0">{{ jaringanLintas }}</p>
             <p class="b2 tnum m-0">Bila hubungan terbentuk acak tanpa memandang divisi, sekitar {{ porsi(gabungan?.acuanAcakLintasDivisi) }}. Tim wajar lebih banyak berhubungan ke dalam.</p>
             <div style="margin-top: auto"><CaraMembaca judul="Hubungan lintas divisi" :isi="caraLintas" /></div>
           </div>

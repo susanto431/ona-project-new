@@ -135,4 +135,14 @@ describe('Seed G2 · cerita kanon §12 dari mesin analisis', () => {
     expect(status(11)).toBe('perlu_perhatian');
     expect(hasil.ujiKualitas.filter((u) => u.status === 'perlu_perhatian').map((u) => u.no)).toEqual([11]);
   });
+
+  // Temuan QA 3 (docs/QA-G2-PERSONA.md): penghubung sentral dulu menumpuk di Produksi (14 dari 16 di Berbagi informasi).
+  it('penghubung sentral tersebar: Produksi ≤ 3 di Berbagi informasi (kanon §12.3), tidak ada divisi > separuh daftar', () => {
+    const info = hasil.jaringan.find((j) => j.kunci === 'informasi')!;
+    expect(info.perDivisi.find((d) => d.divisiId === id('Produksi'))!.peran.penghubung_sentral).toBeLessThanOrEqual(3);
+    for (const j of hasil.jaringan.filter((x) => ['kolaborasi', 'informasi', 'dukungan'].includes(x.kunci))) {
+      const total = j.perDivisi.reduce((a, d) => a + d.peran.penghubung_sentral, 0);
+      for (const d of j.perDivisi) expect(d.peran.penghubung_sentral, `${j.kunci} ${d.divisiId}`).toBeLessThanOrEqual(total / 2);
+    }
+  });
 });

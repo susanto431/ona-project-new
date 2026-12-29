@@ -113,6 +113,8 @@ const AGUS = 'SC-0511';
 const DEDY = 'SC-0220';
 const ANDI = 'SC-0218';
 const JEMBATAN = new Set([DEDY, ANDI]);
+/** Berbagi informasi: paling banyak 2 rekan dari satu departemen lain per responden. */
+const BATAS_PER_DEPT = 2;
 
 export interface HasilPilihan {
   /** kode pegawai responden → jaringan → daftar rekan (urutan pilihan). */
@@ -321,7 +323,6 @@ export function bentukPilihan(peg: PegPilihan[], status: Map<string, string>, wa
   // menyebar, sehingga hubungan satu departemen dengan divisi lain tidak bertumpu pada satu orang tanpa disengaja
   // (hanya Gudang & Logistik–Produksi di Kolaborasi kerja yang sengaja begitu, T2). Kelebihannya diganti rekan yang
   // memilih dirinya dari departemen lain, atau dilepas bila rekan itu tetap disebut orang lain. Tanpa RNG.
-  const BATAS_PER_DEPT = 2;
   for (const p of aktif) {
     if (!dihitung(p, 'informasi')) continue;
     const daftar = pilihan.get(p.code)!.informasi;
@@ -351,5 +352,176 @@ export function bentukPilihan(peg: PegPilihan[], status: Map<string, string>, wa
       }
     }
   }
+  rujukanDanRata({ peg, aktif, pilihan, pemilihDari, wajibPilih, maks, selesai, dihitung, byCode, seed });
   return { pilihan, maks, kosong };
+}
+
+/**
+ * Rujukan per divisi (kanon §12.3, temuan QA G2 no. 3). Tanpa langkah ini sebutan di dalam divisi hampir merata
+ * (pilihan cenderung berbalas), sehingga divisi besar yang rapat ke dalam (Produksi, lalu Operasional) memenuhi daftar
+ * "10% teratas" penghubung sentral. Di organisasi nyata sebutan terpusat pada sedikit orang yang dirujuk rekannya.
+ *
+ * Tiap baris: [kode, peluang dari rekan sedivisi, peluang dari divisi lain, lintas cabang].
+ * - Pilihan yang diganti adalah rekan yang paling banyak disebut di antara pilihan responden itu, di divisi yang sama dan
+ *   cabang yang sama (dari divisi lain: juga departemen yang sama). Jumlah pilihan per divisi, per departemen untuk
+ *   pilihan dari luar divisi, per cabang, ke dalam, dan ke luar tidak berubah, sehingga pola antardivisi dan antarcabang
+ *   (T1–T5) tetap sama.
+ * - Lintas cabang 1: boleh mengganti rekan sedivisi di cabang lain selain Medan (Medan tidak disentuh, T3).
+ *   Lintas cabang 2: sama, untuk orang rujukan yang berkantor di Medan.
+ * - Tokoh (Dewi, Ilham, Agus) tidak pernah diganti; pilihan wajib (T2, jalur Agus) tidak pernah diganti; rekan yang
+ *   belum selesai mengisi tidak disentuh (uji 2 dan 11).
+ */
+const RUJUKAN: Record<Jaringan, [string, number, number, (1 | 2)?][]> = {
+  kolaborasi: [
+    ['SC-0102', 0.8, 0, 1], // Siti Rahmawati, Kepala Divisi Produksi
+    ['SC-0316', 0.8, 0, 1], // Prasetya Firmansyah, Leader Lini
+    ['SC-0312', 0.8, 0, 2], // Citra Hakim, Koordinator Produksi (Medan)
+    ['SC-0101', 0.8, 0], // Budi Santoso, Kepala Divisi Operasional
+    ['SC-0211', 0.8, 0], // Fajri Tarigan, Koordinator Operasional
+    ['SC-0244', 0.8, 0], // Putri Syahputra, Koordinator Distribusi
+    ['SC-0103', 0.8, 0.2], // Andreas Wijaya, Kepala Divisi Pemasaran
+    ['SC-0423', 0.8, 0.2], // Rizki Siregar, Account Executive
+    ['SC-0104', 0.8, 0.2], // Dewi Lestari, Kepala Divisi TI
+    ['SC-0519', 0.8, 0.1], // Lukman Ginting, Analis Sistem
+    ['SC-0611', 0.8, 0.3], // Zainal Halim, Staf Akuntansi
+    ['SC-0106', 0.8, 0.3], // Maya Puspita, Kepala Divisi SDM
+  ],
+  informasi: [
+    ['SC-0102', 0.9, 0, 1],
+    ['SC-0312', 0.9, 0, 2],
+    ['SC-0342', 0.9, 0, 1], // Cahya Hakim, Supervisor Pemeliharaan
+    ['SC-0101', 0.8, 0.4],
+    ['SC-0211', 0.8, 0.4],
+    ['SC-0244', 0.8, 0.4],
+    ['SC-0243', 0.9, 0.4], // Hadi Purnomo, Koordinator Distribusi (Medan)
+    ['SC-0103', 0.9, 0.6],
+    ['SC-0423', 0.9, 0.6],
+    ['SC-0611', 0.9, 0.8],
+    ['SC-0106', 0.9, 0.8],
+    ['SC-0519', 0.8, 0.25],
+    ['SC-0612', 1, 1], // Eko Permana, Kasir (Surabaya)
+  ],
+  dukungan: [
+    ['SC-0102', 0.7, 0, 1],
+    ['SC-0345', 0.7, 0, 1], // Rani Purnomo, Supervisor Pemeliharaan
+    ['SC-0101', 0.7, 0],
+    ['SC-0211', 0.7, 0],
+    ['SC-0244', 0.7, 0],
+    ['SC-0243', 0.7, 0],
+    ['SC-0103', 0.7, 0.2],
+    ['SC-0423', 0.7, 0.1],
+    ['SC-0104', 0.7, 0.2],
+    ['SC-0519', 0.7, 0.1],
+    ['SC-0611', 0.8, 0.3],
+    ['SC-0106', 0.8, 0.5],
+  ],
+};
+/**
+ * Perataan sesudah rujukan: sebutan sedivisi ke orang yang paling banyak dipilih dipindahkan ke rekan sedivisi yang
+ * paling jarang dipilih (cabang yang sama, atau cabang lain selain Medan), sampai tidak ada yang melewati batas.
+ * [divisi, batas sebutan masuk, hanya untuk kode ini (opsional)]. Andi Pratama di Berbagi informasi diratakan agar tetap
+ * penjembatan batas, bukan penghubung sentral (kanon §12.3).
+ */
+const RATA: Record<Jaringan, [string, number, string?][]> = {
+  kolaborasi: [
+    ['Produksi', 9],
+    ['Operasional', 9],
+  ],
+  informasi: [
+    ['Produksi', 8],
+    ['Operasional', 8, ANDI],
+  ],
+  dukungan: [],
+};
+
+function rujukanDanRata(x: {
+  peg: PegPilihan[];
+  aktif: PegPilihan[];
+  pilihan: Map<string, Record<Jaringan, PegPilihan[]>>;
+  pemilihDari: (kode: string, n: Jaringan) => Set<string>;
+  wajibPilih: Map<string, Map<Jaringan, string[]>>;
+  maks: Set<string>;
+  selesai: (p: PegPilihan) => boolean;
+  dihitung: (p: PegPilihan, n: Jaringan) => boolean;
+  byCode: Map<string, PegPilihan>;
+  seed: number;
+}) {
+  const { peg, aktif, pilihan, pemilihDari, wajibPilih, maks, selesai, dihitung, byCode } = x;
+  // Aliran bilangan acak tersendiri: pilihan yang dibentuk sebelum langkah ini tidak bergeser.
+  const { rnd } = buatRng(x.seed + 1);
+  const rujukan = (n: Jaringan, kode: string) => RUJUKAN[n].some((r) => r[0] === kode);
+  const dilindungi = new Set([AGUS, 'SC-0104', 'SC-0512']);
+  const bukanPemilih = (p: PegPilihan) => maks.has(p.code) || JEMBATAN.has(p.code) || p.code === AGUS;
+  const masuk = (kode: string, n: Jaringan) => pemilihDari(kode, n).size;
+  const ganti = (p: PegPilihan, n: Jaringan, i: number, baru: PegPilihan) => {
+    const daftar = pilihan.get(p.code)![n];
+    pemilihDari(daftar[i].code, n).delete(p.code);
+    daftar[i] = baru;
+    pemilihDari(baru.code, n).add(p.code);
+  };
+  const bolehDiganti = (p: PegPilihan, n: Jaringan, c: PegPilihan) =>
+    selesai(c) && !rujukan(n, c.code) && !dilindungi.has(c.code) && !(wajibPilih.get(p.code)?.get(n) ?? []).includes(c.code);
+  /** Batas 2 rekan per departemen lain di Berbagi informasi tetap dijaga. */
+  const muatDept = (p: PegPilihan, n: Jaringan, lama: PegPilihan, baru: PegPilihan) =>
+    n !== 'informasi' || baru.dept === p.dept || baru.dept === lama.dept || pilihan.get(p.code)![n].filter((c) => c.dept === baru.dept).length < BATAS_PER_DEPT;
+  const urutAktif = [...aktif].sort((a, b) => a.code.localeCompare(b.code));
+
+  for (const n of JARINGAN) {
+    for (const [kode, qDalam, qLuar, lintasCabang] of RUJUKAN[n]) {
+      const h = byCode.get(kode)!;
+      for (const p of urutAktif) {
+        if (!dihitung(p, n) || p.code === kode || bukanPemilih(p)) continue;
+        const dalam = p.div === h.div;
+        if (!(rnd() < (dalam ? qDalam : qLuar))) continue;
+        const daftar = pilihan.get(p.code)![n];
+        if (daftar.some((c) => c.code === kode)) continue;
+        let i = -1;
+        daftar.forEach((c, k) => {
+          const cabang = c.branch === h.branch || (!!lintasCabang && dalam && c.branch !== 'Medan' && (h.branch !== 'Medan' || lintasCabang === 2));
+          if (c.div !== h.div || !cabang || (!dalam && c.dept !== h.dept) || !bolehDiganti(p, n, c) || !muatDept(p, n, c, h)) return;
+          if (masuk(c.code, n) < 3) return;
+          if (i < 0 || masuk(c.code, n) > masuk(daftar[i].code, n)) i = k;
+        });
+        if (i >= 0) ganti(p, n, i, h);
+      }
+    }
+  }
+
+  for (const n of JARINGAN) {
+    for (const [div, batas, hanya] of RATA[n]) {
+      // Lina Marlina tetap di pinggiran Dukungan dan saran.
+      const anggota = peg
+        .filter((a) => a.div === div && !rujukan(n, a.code) && !dilindungi.has(a.code) && !(n === 'dukungan' && a.code === 'SC-0318'))
+        .sort((a, b) => a.code.localeCompare(b.code));
+      for (let langkah = 0; langkah < 500; langkah++) {
+        const sasaran = anggota.filter((a) => selesai(a) && (!hanya || a.code === hanya)).sort((a, b) => masuk(b.code, n) - masuk(a.code, n) || a.code.localeCompare(b.code))[0];
+        if (!sasaran || masuk(sasaran.code, n) <= batas) break;
+        let pindah = false;
+        for (const kode of [...pemilihDari(sasaran.code, n)].sort()) {
+          const p = byCode.get(kode)!;
+          if (p.div !== div || bukanPemilih(p)) continue;
+          const daftar = pilihan.get(p.code)![n];
+          const i = daftar.findIndex((c) => c.code === sasaran.code);
+          if (i < 0 || !bolehDiganti(p, n, sasaran)) continue;
+          const ada = new Set(daftar.map((c) => c.code));
+          const y = anggota
+            .filter(
+              (a) =>
+                (a.branch === sasaran.branch || (a.branch !== 'Medan' && sasaran.branch !== 'Medan')) &&
+                a.code !== p.code &&
+                !ada.has(a.code) &&
+                selesai(a) &&
+                masuk(a.code, n) < Math.min(batas, masuk(sasaran.code, n) - 1) &&
+                muatDept(p, n, sasaran, a),
+            )
+            .sort((a, b) => masuk(a.code, n) - masuk(b.code, n) || a.code.localeCompare(b.code))[0];
+          if (!y) continue;
+          ganti(p, n, i, y);
+          pindah = true;
+          break;
+        }
+        if (!pindah) anggota.splice(anggota.indexOf(sasaran), 1);
+      }
+    }
+  }
 }

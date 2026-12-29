@@ -56,6 +56,11 @@ describe('E4–E6 · peta pola, validasi temuan, terbitkan', () => {
     const j = r.body.jaringan[0];
     expect(j.titik).toBeGreaterThan(0);
     expect(j.divisi.length).toBeGreaterThan(0);
+    // Temuan QA 9: baris Total sebaran peran = jumlah kolom per divisi (peran utama, satu orang dihitung sekali).
+    type Kol = 'sentral' | 'penjembatan' | 'perantara' | 'pinggiran';
+    for (const x of r.body.jaringan as { peran: Record<Kol, number>; divisi: { peran: Record<Kol, number> }[] }[]) {
+      for (const k of ['sentral', 'penjembatan', 'perantara', 'pinggiran'] as Kol[]) expect(x.peran[k]).toBe(x.divisi.reduce((a, d) => a + d.peran[k], 0));
+    }
     const pegawai = await t.db.select({ id: employees.id, nama: employees.name }).from(employees).where(eq(employees.companyId, t.ids.sinarId));
     const isi = JSON.stringify(r.body.jaringan);
     for (const p of pegawai) expect(isi).not.toContain(p.id);

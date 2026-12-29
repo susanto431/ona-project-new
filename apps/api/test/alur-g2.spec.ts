@@ -165,7 +165,18 @@ describe('Alur G2 lintas peran (QA persona)', () => {
     expect(JSON.stringify(pb)).not.toContain('"siap"');
   });
 
-  // Temuan QA (docs/QA-G2-PERSONA.md, temuan 1): setelah ukur ulang dijadwalkan, E12 membaca gelombang draf baru,
+  // Temuan QA (docs/QA-G2-PERSONA.md, temuan 1): dulu, setelah ukur ulang dijadwalkan, E12 membaca gelombang draf baru,
   // sehingga pembukaan data dengan identitas peserta atas hasil gelombang yang sudah terbit tidak terlihat admin.
-  it.todo('E12 tetap menampilkan pembukaan data dengan identitas peserta gelombang terbit setelah ukur ulang dijadwalkan');
+  it('E12 tetap menampilkan pembukaan data dengan identitas peserta gelombang terbit setelah ukur ulang dijadwalkan', async () => {
+    const [terbit] = await t.db.select().from(waves).where(eq(waves.id, t.ids.waveId));
+    const e12 = (await rina.get('/api/admin/riwayat-akses').expect(200)).body;
+    expect(e12.gelombang?.nama).toBe(terbit.name);
+    expect(e12.ringkasan.bukaGelombang.jumlah).toBeGreaterThan(0);
+    const bukaYuni = (e12.items as { siapa: string; kategori: string }[]).filter((b) => b.kategori === 'buka' && b.siapa === 'Yuni Astuti');
+    expect(bukaYuni.length).toBeGreaterThan(0);
+    // Filter jenis "buka" memberi baris yang sama.
+    const hanyaBuka = (await rina.get('/api/admin/riwayat-akses?jenis=buka').expect(200)).body.items as { kategori: string }[];
+    expect(hanyaBuka.length).toBeGreaterThanOrEqual(bukaYuni.length);
+    expect(hanyaBuka.every((b) => b.kategori === 'buka')).toBe(true);
+  });
 });
