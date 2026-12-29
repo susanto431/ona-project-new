@@ -38,6 +38,7 @@ import {
   type QuestionItem,
 } from '../../db/schema';
 import { versiBerlaku } from '../analisis/terbit.service';
+import { keadaanAnalisis } from '../analisis/analisis-otomatis.service';
 import type { SalinanTerbit } from '../analisis/salinan-terbit';
 import { LABEL_STATUS_PROGRAM, statusTampil } from '../tindak-lanjut/bersama';
 import { LABEL_PERAN, URUT_PERAN, persetujuanHr } from '../data-identitas/peserta-hr';
@@ -179,7 +180,7 @@ export class PerbandinganService {
         tautan,
         gelombangLama: lama,
         gelombangBaru: baru,
-        tahap: this.tahap(u.baru, baru.nomor, !!u.vBaru),
+        tahap: await this.tahap(companyId, u.baru, baru.nomor, !!u.vBaru),
         berikutnya,
       };
     }
@@ -269,15 +270,21 @@ export class PerbandinganService {
     return w.startsAt && w.endsAt ? 'terjadwal' : 'disiapkan';
   }
 
-  /** Tahap gelombang ukur ulang (papan E15 "Tahap gelombang 2"). */
-  private tahap(w: Wave, n: number, terbit: boolean) {
+  /** Tahap gelombang ukur ulang (papan E15 "Tahap gelombang 2"), menurut keadaan analisis yang sebenarnya. */
+  private async tahap(companyId: string, w: Wave, n: number, terbit: boolean) {
     const tutup = w.status === 'closed';
     const jalan = w.status === 'running';
+    const a = tutup ? await keadaanAnalisis(this.db, companyId, w.id) : null;
+    const uji = a?.keadaan === 'selesai';
     const rentang = w.startsAt && w.endsAt ? `${tgl(w.startsAt)} sampai ${tgl(w.endsAt)}` : 'Jadwal belum disimpan';
     return [
       { label: jalan ? 'Pengumpulan berjalan' : tutup ? 'Pengumpulan ditutup' : 'Pengumpulan dijadwalkan', keterangan: rentang, status: tutup ? 'selesai' : jalan ? 'berjalan' : 'menunggu' },
-      { label: 'Uji kualitas data otomatis', keterangan: 'Setelah pengumpulan ditutup', status: tutup ? 'selesai' : 'menunggu' },
-      { label: 'Pemeriksaan tim analis', keterangan: 'Validasi temuan sebelum hasil terbit', status: tutup && !terbit ? 'berjalan' : terbit ? 'selesai' : 'menunggu' },
+      {
+        label: 'Uji kualitas data otomatis',
+        keterangan: !tutup ? 'Setelah pengumpulan ditutup' : uji || terbit ? 'Selesai' : a?.keadaan === 'berjalan' ? 'Sedang dianalisis' : 'Menunggu analisis tim',
+        status: uji || terbit ? 'selesai' : a?.keadaan === 'berjalan' ? 'berjalan' : 'menunggu',
+      },
+      { label: 'Pemeriksaan tim analis', keterangan: 'Validasi temuan sebelum hasil terbit', status: terbit ? 'selesai' : tutup && uji ? 'berjalan' : 'menunggu' },
       { label: `Hasil gelombang ${n} dan perbandingan terbit`, keterangan: 'Anda menerima email', status: terbit ? 'selesai' : 'menunggu' },
     ] as { label: string; keterangan: string; status: 'selesai' | 'berjalan' | 'menunggu' }[];
   }

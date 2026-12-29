@@ -191,8 +191,13 @@ export class AuthService {
       .from(waves)
       .where(and(eq(waves.companyId, companyId), ne(waves.status, 'cancelled')))
       .orderBy(desc(waves.createdAt));
-    if (role === 'analyst') return rows[0] && effectiveStatus(rows[0]) === 'closed' ? '/analisis' : HOME_BY_ROLE[role];
     const ditutup = rows.find((w) => effectiveStatus(w) === 'closed');
+    if (role === 'analyst') {
+      // Gelombang ukur ulang (E15) yang masih draf tidak memindahkan beranda: pekerjaan tim analis tetap di gelombang yang
+      // sudah ditutup sampai gelombang baru dijadwalkan atau berjalan (lalu Kuesioner/G1 seperti biasa).
+      const terbaru = rows[0] ? effectiveStatus(rows[0]) : null;
+      return terbaru === 'closed' || (terbaru === 'draft' && !!ditutup) ? '/analisis' : HOME_BY_ROLE[role];
+    }
     if (!ditutup) return HOME_BY_ROLE[role];
     const [v] = await this.db
       .select({ id: resultVersions.id })

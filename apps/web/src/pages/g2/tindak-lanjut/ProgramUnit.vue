@@ -12,6 +12,7 @@ import ErrorSummary from '@/components/ui/ErrorSummary.vue';
 import { ApiError, get, post } from '@/lib/api';
 import { fmtWaktuLengkap } from '@/lib/format';
 import { useToast } from '@/stores/toast';
+import { useAuth } from '@/stores/auth';
 import FormKemajuan from './_komponen/FormKemajuan.vue';
 import FormStatusIndividu from './_komponen/FormStatusIndividu.vue';
 import { PILL_INDIVIDU, PILL_PROGRAM, fmtTenggat, type Keikutsertaan, type StatusIndividu, type StatusProgram } from './_komponen/status';
@@ -52,6 +53,13 @@ async function load(awal = false) {
 onMounted(() => load(true));
 
 const div = computed(() => data.value?.divisi.nama ?? '');
+const auth = useAuth();
+/** Penanggung jawab tindak lanjut anggota: bila itu kepala divisi ini sendiri, tulis "Anda" (bukan "Kepala Divisi X, bersama Anda"). */
+function pjAnggota(pj: string): string {
+  const t = pj.trim().toLowerCase();
+  const saya = [auth.me?.user.name, `kepala divisi ${div.value}`, 'kepala divisi', 'atasan langsung'].filter(Boolean).map((x) => x!.toLowerCase());
+  return !t || saya.includes(t) ? 'Anda' : `${pj}, bersama Anda`;
+}
 const menunggu = computed(() => (data.value?.tawaran ?? []).filter((t) => !t.andaPj && t.jawabanDivisi?.status === 'belum_menjawab'));
 const lambatDiv = computed(() => (data.value?.programDivisi ?? []).filter((p) => p.statusTampil === 'terlambat').length);
 const kepala = computed(() =>
@@ -322,7 +330,7 @@ const terakhir = (a: Anggota) => a.kemajuan[a.kemajuan.length - 1] ?? null;
                     {{ a.rencana }}
                     <div v-if="terakhir(a)?.teks" class="b3 muted mt-1">Terakhir: "{{ terakhir(a)!.teks }}" · {{ terakhir(a)!.oleh }}</div>
                   </td>
-                  <td class="b3">{{ a.penanggungJawab }}, bersama Anda</td>
+                  <td class="b3">{{ pjAnggota(a.penanggungJawab) }}</td>
                   <td class="b2 tnum" style="min-width: 130px">{{ fmtTenggat(a.tenggat) }}</td>
                   <td><span class="pill" :class="PILL_INDIVIDU[a.status][0]"><i :class="PILL_INDIVIDU[a.status][1]" aria-hidden="true"></i>{{ PILL_INDIVIDU[a.status][2] }}</span></td>
                   <td><button type="button" class="btn btn-secondary btn-sm" style="min-height: 44px" @click="bukaAnggota(a)">Perbarui kemajuan</button></td>

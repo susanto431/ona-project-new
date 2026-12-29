@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { and, count, desc, eq, gt, isNotNull, isNull, ne, notInArray, or, sql } from 'drizzle-orm';
 import { DB, type Db } from '../../common/db.module';
 import {
-  auditLogs, dispatches, employees, globalQuestionItems, questionBank, questionnaires, respondentAccounts, respondents, units, userRoles, users, waveExclusions, waves,
+  auditLogs, dispatches, employees, globalQuestionItems, questionBank, questionnaires, respondentAccounts, respondents, resultVersions, units, userRoles, users, waveExclusions, waves,
 } from '../../db/schema';
 import type { UserCtx } from '../../common/auth/context';
 import { AuditService } from '../../common/audit.service';
@@ -160,8 +160,11 @@ export class PersiapanService {
     return {
       company: { name: company.name, unitHeadTitle: company.unitHeadTitle },
       today: new Date(),
+      hasil: await this.hasilTerbit(companyId, wave),
       wave: {
         id: wave.id, name: wave.name, status: wave.status, thresholdTotal: wave.thresholdTotal, thresholdUnit: wave.thresholdUnit,
+        /** Gelombang ukur ulang (E15): jadwal tanggal disimpan dari Ukur ulang, cara masuk dan undangan dari Jadwal & akses. */
+        ukurUlang: !!wave.previousWaveId,
         thresholdDefault: wave.thresholdTotal === DEFAULT_TOTAL && wave.thresholdUnit === DEFAULT_UNIT,
         schedule: this.scheduleView(wave),
       },
@@ -170,6 +173,22 @@ export class PersiapanService {
       summary: { employees: p.total, invited, excluded: scheduled ? p.total - invited : p.excluded, channels },
       progress,
     };
+  }
+
+  /**
+   * Temuan 5 QA G2: status hasil untuk beranda admin, tanpa isi (admin tidak melihat hasil). Versi terbit terbaru dari
+   * gelombang yang ditutup terakhir (gelombang ini, atau gelombang sebelumnya bila ukur ulang sudah disiapkan).
+   */
+  private async hasilTerbit(companyId: string, wave: Wave) {
+    const ditutup = wave.status === 'closed' ? wave : await this.waves.untukAnalisis(companyId);
+    if (ditutup.status !== 'closed') return null;
+    const [v] = await this.db
+      .select({ versi: resultVersions.version, pada: resultVersions.publishedAt })
+      .from(resultVersions)
+      .where(and(eq(resultVersions.companyId, companyId), eq(resultVersions.waveId, ditutup.id), eq(resultVersions.status, 'terbit')))
+      .orderBy(desc(resultVersions.publishedAt))
+      .limit(1);
+    return v ? { versi: v.versi, terbitPada: v.pada, gelombangIni: ditutup.id === wave.id } : null;
   }
 
   // ---------- A3 Kuesioner ----------

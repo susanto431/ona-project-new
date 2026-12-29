@@ -13,6 +13,7 @@ import { AuditService } from '../../common/audit.service';
 import { RiwayatAksesService } from '../../common/riwayat-akses.service';
 import { WaveService, type Wave } from '../../common/wave.service';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
+import { wibDate } from '../../common/time';
 import type { UserCtx } from '../../common/auth/context';
 import { izinIdentitasSampai } from '../../common/auth/verifikasi-baru';
 import { LIBRARY_NETWORKS } from '../../common/content';
@@ -459,7 +460,7 @@ export class DataIdentitasService {
     });
     await this.audit.log(ctx, 'ekspor_data_identitas', { type: 'identity_access_session', id: sesi.id, new: { jumlah: daftar.length, alasan: f.alasan, filter: filterTeks } });
     const slug = l.divisi ? l.divisi.toLowerCase().replace(/[^a-z0-9]+/g, '-') : 'perusahaan';
-    return { buffer, jumlah: daftar.length, fileName: `peserta-${slug}-${now.toISOString().slice(0, 10)}.xlsx` };
+    return { buffer, jumlah: daftar.length, fileName: `peserta-${slug}-${wibDate(now)}.xlsx` };
   }
 }
 

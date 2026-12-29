@@ -474,6 +474,25 @@ const teksTersimpan = computed(() => {
           </Notice>
           <Notice v-if="pesanGagal" kind="alert"><span>{{ pesanGagal }}</span></Notice>
           <Notice v-if="baruSaja && terjadwal" kind="good"><span class="tnum"><span class="b2s">Ukur ulang terjadwal.</span> {{ teksTersimpan }}</span></Notice>
+          <!-- Temuan 5 QA G2: jadwal E15 belum mengundang peserta; langkah berikutnya ada di Jadwal & akses (A4) lalu Tinjau & jadwalkan (A5). -->
+          <section
+            v-if="terjadwal && data.baru && data.baru.status === 'draft'"
+            class="section flex flex-wrap items-center justify-between gap-3"
+            style="background: var(--bg-light)"
+            aria-labelledby="e15-lanjut-h"
+          >
+            <div class="flex items-start gap-3" style="flex: 1 1 420px; min-width: 0">
+              <i class="ri-arrow-right-circle-line" aria-hidden="true" style="font-size: 20px; color: var(--action)"></i>
+              <div class="flex flex-col gap-1">
+                <h2 id="e15-lanjut-h" class="b2s m-0">Langkah berikutnya: atur cara masuk dan undangan</h2>
+                <p class="b2 m-0">
+                  Jadwal ini menyimpan tanggal dan pengingat, tetapi undangan ke peserta belum dijadwalkan. Atur cara masuk dan undangan di Jadwal &amp; akses.
+                  {{ data.baru.kuesionerDikunci ? 'Lalu jadwalkan di Tinjau & jadwalkan.' : 'Setelah tim analis mengunci kuesioner salinan, jadwalkan di Tinjau & jadwalkan.' }}
+                </p>
+              </div>
+            </div>
+            <RouterLink class="btn btn-secondary btn-sm" style="min-height: 44px" to="/admin/jadwal">Buka Jadwal &amp; akses</RouterLink>
+          </section>
 
           <!-- Pengingat gagal terkirim -->
           <Notice v-if="terkirimUlang && !gagal.length" kind="good">

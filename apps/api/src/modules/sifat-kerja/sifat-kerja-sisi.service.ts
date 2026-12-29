@@ -34,7 +34,7 @@ import { LIBRARY_ITEMS } from '../../common/content';
 import { langkahDasar } from '../../common/jenis';
 import { wibDate } from '../../common/time';
 import { config } from '../../config';
-import { auditLogs, companies, employees, questionnaires, respondents, units, unitWorkNatures, userRoles, users, type SifatKerja } from '../../db/schema';
+import { auditLogs, companies, employees, questionnaires, respondents, units, unitWorkNatures, userRoles, users, waves, type SifatKerja } from '../../db/schema';
 import { sifatBerlaku } from '../analisis/muat-data';
 
 export type Nilai3 = Exclude<SifatKerja, 'tidak_tahu'>;
@@ -346,6 +346,88 @@ export class SifatKerjaSisiService {
       new: { divisi: u.name, kepala: k.name, email, tautanSurvei: !!tautanSurvei, gagal: kirim.failed },
     });
     return { kepala: k.name, email, pada: now, tautanSurvei: !!tautanSurvei, tutup: w.endsAt, gagal: kirim.failed };
+  }
+
+  /**
+   * US-17 AC2 (cron): saat pengumpulan dibuka, kepala divisi yang bukan peserta survei menerima permintaan terpisah untuk
+   * mengonfirmasi sifat kerja divisinya, sekali saja. Penanda: `head_reminded_at` (sama dengan pengingat admin), diklaim
+   * dulu sebelum email dikirim supaya dua pemanggilan cron tidak mengirim ganda. Kepala divisi yang sudah diingatkan admin,
+   * sudah menjawab, atau tanpa email dilewati. Pengingat berikutnya tetap lewat tombol Ingatkan admin.
+   */
+  async cronMintaKepala(opts: { companyId?: string } = {}) {
+    const rows = await this.db
+      .select()
+      .from(waves)
+      .where(opts.companyId ? and(eq(waves.companyId, opts.companyId), inArray(waves.status, ['scheduled', 'running'])) : inArray(waves.status, ['scheduled', 'running']));
+    let terkirim = 0;
+    for (const w0 of rows) {
+      const w = await this.waves.refresh(w0);
+      if (w.status !== 'running') continue;
+      const kepala = alias(employees, 'kepala_minta');
+      const daftar = await this.db
+        .select({ u: units, k: { id: kepala.id, name: kepala.name, email: kepala.email }, s: unitWorkNatures, resp: respondents.id })
+        .from(units)
+        .innerJoin(kepala, eq(kepala.id, units.headEmployeeId))
+        .leftJoin(unitWorkNatures, and(eq(unitWorkNatures.unitId, units.id), eq(unitWorkNatures.waveId, w.id), eq(unitWorkNatures.companyId, w.companyId)))
+        .leftJoin(respondents, and(eq(respondents.employeeId, units.headEmployeeId), eq(respondents.waveId, w.id), eq(respondents.companyId, w.companyId)))
+        .where(and(eq(units.companyId, w.companyId), eq(units.kind, 'division')));
+      const perlu = daftar.filter((r) => !r.resp && !r.s?.headValue && !r.s?.headRemindedAt);
+      if (!perlu.length) continue;
+      const [company] = await this.db.select({ name: companies.name }).from(companies).where(eq(companies.id, w.companyId));
+      for (const r of perlu) {
+        const [akun] = await this.db
+          .select({ email: users.email })
+          .from(userRoles)
+          .innerJoin(users, eq(users.id, userRoles.userId))
+          .where(and(eq(userRoles.companyId, w.companyId), eq(userRoles.role, 'unit_head'), eq(userRoles.unitId, r.u.id), isNull(userRoles.deactivatedAt)))
+          .limit(1);
+        const email = r.k.email ?? akun?.email ?? null;
+        if (!email) continue;
+        const now = new Date();
+        await this.db.insert(unitWorkNatures).values({ companyId: w.companyId, waveId: w.id, unitId: r.u.id }).onConflictDoNothing();
+        const klaim = await this.db
+          .update(unitWorkNatures)
+          .set({ headRemindedAt: now, updatedAt: now })
+          .where(
+            and(
+              eq(unitWorkNatures.companyId, w.companyId),
+              eq(unitWorkNatures.waveId, w.id),
+              eq(unitWorkNatures.unitId, r.u.id),
+              isNull(unitWorkNatures.headRemindedAt),
+              isNull(unitWorkNatures.headValue),
+            ),
+          )
+          .returning({ adminValue: unitWorkNatures.adminValue });
+        if (!klaim.length) continue;
+        const isian: SifatKerja = klaim[0].adminValue ?? 'tidak_tahu';
+        const url = `${config.appUrl}/unit/sifat-kerja`;
+        const paragraf = [
+          `Survei jaringan kerja ${company?.name ?? ''} sudah dibuka. Anda tidak termasuk peserta survei, tetapi sebagai kepala Divisi ${r.u.name} Anda diminta mengonfirmasi sifat kerja divisi. Isian ini dipakai saat membaca hasil survei.`,
+          isian === 'tidak_tahu'
+            ? 'Admin perusahaan belum mengisinya. Pilih yang paling sesuai dengan cara kerja divisi Anda.'
+            : `Isian admin perusahaan: "${LABEL_SIFAT[isian]}". Setujui, atau pilih yang lebih tepat.`,
+          `Buka Capture Network, lalu pilih Sifat kerja divisi. Sekitar 1 menit. Tenggat ${waktuLengkap(w.endsAt)}, saat pengumpulan ditutup.`,
+        ];
+        const kirim = await this.mail
+          .send({
+            companyId: w.companyId,
+            to: email,
+            subject: `Mohon konfirmasi sifat kerja Divisi ${r.u.name}`,
+            text: `Halo ${r.k.name},\n\n${paragraf.join('\n\n')}\n\n${url}\n\nPesan ini dikirim otomatis oleh Capture Network.`,
+            html: `<p>Halo ${esc(r.k.name)},</p>${paragraf.map((p) => `<p>${esc(p)}</p>`).join('')}<p><a href="${esc(url)}">Buka Capture Network</a></p><p>Pesan ini dikirim otomatis oleh Capture Network.</p>`,
+          })
+          .catch(() => ({ failed: true }));
+        await this.audit.log(null, 'ingatkan_sifat_kerja', {
+          companyId: w.companyId,
+          actorLabel: 'Sistem',
+          type: 'unit_work_nature',
+          id: r.u.id,
+          new: { divisi: r.u.name, kepala: r.k.name, email, tautanSurvei: false, otomatis: true, gagal: kirim.failed },
+        });
+        terkirim++;
+      }
+    }
+    return { terkirim };
   }
 
   // ------------------------------------------------------------------ kepala divisi (halaman unit)
