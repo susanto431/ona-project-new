@@ -172,7 +172,15 @@ export class PetaService {
         medianKerapatan: m.medianKerapatan,
         medianKeLuar: m.medianKeLuar,
         medianEI: median(per.map((d) => d.indeksEI)),
-        peran: { sentral: m.jumlahPeran.penghubungSentral, penjembatan: m.jumlahPeran.penjembatanBatas, perantara: m.jumlahPeran.perantaraInformasi, pinggiran: m.jumlahPeran.pinggiran, orangKunci: m.jumlahPeran.orangKunci },
+        // Baris Total tabel sebaran peran = jumlah kolom per divisi (peran utama, satu orang satu peran). Panjang daftar
+        // peran (jumlahPeran) lebih besar karena satu orang bisa masuk beberapa daftar; hanya orang kunci yang memakainya.
+        peran: {
+          sentral: jumlahKolom(per, 'sentral'),
+          penjembatan: jumlahKolom(per, 'penjembatan'),
+          perantara: jumlahKolom(per, 'perantara'),
+          pinggiran: jumlahKolom(per, 'pinggiran'),
+          orangKunci: m.jumlahPeran.orangKunci,
+        },
         berlapis: m.berlapis ? { porsi: m.berlapis.porsiBerlapis, perJumlahJaringan: m.berlapis.perJumlahJaringan, pasangan: m.berlapis.pasanganGabungan } : null,
         pertanyaan: pertanyaan.get(o.network) ?? [],
         divisi: per,
@@ -328,3 +336,7 @@ function median(xs: (number | null)[]): number | null {
   return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
 }
 
+type KolomPeran = 'sentral' | 'penjembatan' | 'perantara' | 'pinggiran';
+function jumlahKolom(per: { peran: Record<KolomPeran, number> }[], k: KolomPeran): number {
+  return per.reduce((a, d) => a + d.peran[k], 0);
+}

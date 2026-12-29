@@ -141,6 +141,9 @@ describe('E10 · data dengan identitas peserta, E14 · program tindak lanjut', (
     // Rincian: jumlah pemilih tanpa nama pemilih; peserta tidak setuju → 404.
     const d = await yuni.get(`/api/hr/data-identitas/peserta/${setujuProduksi[0]}`).expect(200);
     expect(Array.isArray(d.body.dipilihOleh)).toBe(true);
+    // Temuan QA 9: E10 hanya memuat tiga jaringan kuesioner; jaringan gabungan (tersimpan 'gabungan') tidak ikut, jadi tidak ada baris "gabungan 0".
+    expect((d.body.dipilihOleh as { jaringan: string }[]).map((x) => x.jaringan)).toHaveLength(3);
+    expect(JSON.stringify(d.body.dipilihOleh)).not.toMatch(/gabungan/i);
     expect(d.body.pola).toBeTruthy();
     const tolakProduksi = (await t.db.select({ id: employees.id }).from(employees).where(and(eq(employees.divisionId, produksiId), inArray(employees.id, tidakSetuju))))[0];
     if (tolakProduksi) await yuni.get(`/api/hr/data-identitas/peserta/${tolakProduksi.id}`).expect(404);

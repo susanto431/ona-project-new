@@ -241,8 +241,12 @@ export class DataIdentitasService {
     const unit = new Map(unitRows.map((u) => [u.id, u.nama]));
     const label = this.labelJaringan(butir);
     const perOrang = new Map<string, BarisPeran[]>();
-    for (const r of peranRows) if (r.network !== KUNCI_GABUNGAN) perOrang.set(r.employeeId, [...(perOrang.get(r.employeeId) ?? []), r]);
-    const jaringan = [...new Set(peranRows.filter((r) => r.network !== KUNCI_GABUNGAN).map((r) => r.network))].sort(urutJaringan);
+    // Peran per jaringan pertanyaan saja (papan E10: tiga jaringan). Baris Gabungan disimpan dengan kunci 'gabungan'
+    // (analysis_person_roles), bukan KUNCI_GABUNGAN mesin; keduanya disaring agar Gabungan tidak ikut menentukan peran utama
+    // dan "Siapa memilih dia" tidak menampilkan baris Gabungan tanpa pilihan.
+    const bukanGabungan = (r: BarisPeran) => r.network !== KUNCI_GABUNGAN && r.network !== 'gabungan';
+    for (const r of peranRows) if (bukanGabungan(r)) perOrang.set(r.employeeId, [...(perOrang.get(r.employeeId) ?? []), r]);
+    const jaringan = [...new Set(peranRows.filter(bukanGabungan).map((r) => r.network))].sort(urutJaringan);
     const jaringanRekan = jaringan.includes('informasi') ? 'informasi' : (jaringan[0] ?? null);
     const jumlahCatatan = new Map<string, number>();
     for (const c of catatan) jumlahCatatan.set(c.employeeId, (jumlahCatatan.get(c.employeeId) ?? 0) + 1);
