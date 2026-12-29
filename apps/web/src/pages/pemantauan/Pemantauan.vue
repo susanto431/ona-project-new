@@ -341,7 +341,15 @@ const grafikAria = computed(() => {
       <h1 class="h1">Pemantauan pengumpulan</h1>
       <div class="card flex flex-col gap-2">
         <span class="b2s">Pengumpulan belum dimulai</span>
-        <span v-if="g?.mulai" class="b2 tnum">Undangan akan terkirim otomatis saat survei dibuka, {{ tglPanjang(g.mulai) }} pukul {{ jam(g.mulai) }} WIB, ke {{ rk.angka.diundang }} orang. Kelengkapan tampil di sini setelah itu.</span>
+        <!-- Draf (mis. ukur ulang E15): tanggal sudah tersimpan, tetapi peserta dan undangan baru ditetapkan saat dijadwalkan di Tinjau & jadwalkan. -->
+        <span v-if="g?.mulai && g.status === 'draft'" class="b2 tnum"
+          >Tanggal dibuka tersimpan: {{ tglPanjang(g.mulai) }} pukul {{ jam(g.mulai) }} WIB. Undangan belum dijadwalkan. Atur cara masuk dan undangan di Jadwal &amp; akses, lalu jadwalkan di
+          Tinjau &amp; jadwalkan. Kelengkapan tampil di sini setelah survei dibuka.</span
+        >
+        <span v-else-if="g?.mulai" class="b2 tnum"
+          >Undangan akan terkirim otomatis saat survei dibuka, {{ tglPanjang(g.mulai) }} pukul {{ jam(g.mulai) }} WIB<template v-if="rk.angka.diundang">, ke {{ rk.angka.diundang }} orang</template>. Kelengkapan tampil di
+          sini setelah itu.</span
+        >
         <span v-else class="b2">Jadwal pengumpulan belum disimpan. Kelengkapan tampil di sini setelah pengumpulan dimulai.</span>
         <div class="flex flex-wrap gap-2">
           <RouterLink v-if="isAdmin" class="btn btn-secondary btn-sm" to="/admin/jadwal">Periksa jadwal &amp; akses</RouterLink>

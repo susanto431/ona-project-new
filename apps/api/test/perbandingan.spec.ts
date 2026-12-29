@@ -199,7 +199,8 @@ describe('E15 Layar 2 · perbandingan antargelombang', () => {
     expect(r.body.keadaan).toBe('belum_terbit');
     expect(r.body.tersedia).toBe(false);
     expect(r.body.kalimat).toMatch(/^Pengumpulan gelombang 2 sudah ditutup /);
-    expect(r.body.tahap[2]).toMatchObject({ label: 'Pemeriksaan tim analis', status: 'berjalan' });
+    expect(r.body.tahap[1]).toMatchObject({ label: 'Uji kualitas data otomatis', keterangan: 'Menunggu analisis tim', status: 'menunggu' });
+    expect(r.body.tahap[2]).toMatchObject({ label: 'Pemeriksaan tim analis', status: 'menunggu' });
     expect(r.body.temuan).toBeUndefined();
     await yuni.get('/api/hasil/perbandingan/per-orang').expect((res) => expect([403, 409]).toContain(res.status));
   });
