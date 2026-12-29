@@ -141,6 +141,13 @@
       "when": 1798580405237,
       "tag": "0019_triangulasi_baca",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798582752611,
+      "tag": "0020_pembaca_hasil",
+      "breakpoints": true
     }
   ]
 }

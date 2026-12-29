@@ -61,18 +61,18 @@ const routes: RouteRecordRaw[] = [
   { path: '/analisis/triangulasi', component: () => import('@/pages/g2/analisis/Triangulasi.vue'), meta: { area: 'user', roles: ANALIS, title: 'Triangulasi data tambahan', layar: 'E13' } },
 
   // Gelombang 2 · pembaca hasil (E7, E9, E15 Layar 2) dan HR manager (E10, E14)
-  { path: '/hasil', component: Segera, meta: { area: 'user', roles: PEMBACA, title: 'Hasil survei', layar: 'E7' } },
-  { path: '/hasil/temuan/:kode', component: Segera, meta: { area: 'user', roles: PEMBACA, title: 'Hasil survei', layar: 'E7' } },
-  { path: '/hasil/laporan', component: Segera, meta: { area: 'user', roles: PEMBACA, title: 'Laporan', layar: 'E9' } },
+  { path: '/hasil', component: () => import('@/pages/g2/hasil/HasilSurvei.vue'), meta: { area: 'user', roles: PEMBACA, title: 'Hasil survei', layar: 'E7' } },
+  { path: '/hasil/temuan/:kode', component: () => import('@/pages/g2/hasil/HasilSurvei.vue'), meta: { area: 'user', roles: PEMBACA, title: 'Hasil survei', layar: 'E7' } },
+  { path: '/hasil/laporan', component: () => import('@/pages/g2/hasil/Laporan.vue'), meta: { area: 'user', roles: PEMBACA, title: 'Laporan', layar: 'E9' } },
   { path: '/hasil/perbandingan', component: Segera, meta: { area: 'user', roles: ['management'], title: 'Perbandingan antargelombang', layar: 'E15' } },
   { path: '/program', component: () => import('@/pages/g2/tindak-lanjut/Program.vue'), meta: { area: 'user', roles: ['management', 'analyst', 'hr_manager'], title: 'Program tindak lanjut', layar: 'E14' } },
   { path: '/hr/data-identitas', component: () => import('@/pages/g2/data-identitas/DataIdentitas.vue'), meta: { area: 'user', roles: HR, title: 'Data dengan identitas peserta', layar: 'E10' } },
   { path: '/hr/tindak-lanjut', component: () => import('@/pages/g2/tindak-lanjut/TindakLanjutIndividu.vue'), meta: { area: 'user', roles: HR, title: 'Tindak lanjut individu', layar: 'E14' } },
 
   // Gelombang 2 · kepala divisi (E3, E8, E9, E14)
-  { path: '/unit/hasil', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Hasil divisi', layar: 'E8' } },
+  { path: '/unit/hasil', component: () => import('@/pages/g2/hasil/HasilDivisi.vue'), meta: { area: 'user', roles: KEPALA, title: 'Hasil divisi', layar: 'E8' } },
   { path: '/unit/sifat-kerja', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Sifat kerja divisi', layar: 'E3' } },
-  { path: '/unit/laporan', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Laporan divisi', layar: 'E9' } },
+  { path: '/unit/laporan', component: () => import('@/pages/g2/hasil/Laporan.vue'), meta: { area: 'user', roles: KEPALA, title: 'Laporan divisi', layar: 'E9' } },
   { path: '/unit/program', component: () => import('@/pages/g2/tindak-lanjut/ProgramUnit.vue'), meta: { area: 'user', roles: KEPALA, title: 'Program tindak lanjut', layar: 'E14' } },
 
   // Gelombang 2 · admin perusahaan (E3, E12, E15 Layar 1)
