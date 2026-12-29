@@ -28,6 +28,7 @@ import { DEMO_PASSWORD, seedDemo } from './seed';
 import { newToken, sha256 } from '../common/crypto';
 import { addDays, wibAt, wibDate } from '../common/time';
 import { CONSENT_TEXT, CONSENT_VERSION, LIBRARY_ITEMS } from '../common/content';
+import { seedRiwayatAksesG2 } from './seed-g2-riwayat-akses';
 
 type Status = 'complete' | 'partial' | 'not_started';
 type Jaringan = 'kolaborasi' | 'informasi' | 'dukungan';
@@ -403,6 +404,9 @@ export async function seedG2(db: Db, opts: { writeFile?: boolean; quiet?: boolea
     { companyId: sinarId, actorUserId: rina.id, actorLabel: 'Rina Wulandari', action: 'undang_pengguna', objectType: 'user_role', objectId: yuniRole.id, newValue: { peran: 'HR manager', email: yuniEmail }, createdAt: wibAt(jan(22), '11:15') },
     { companyId: sinarId, actorUserId: rina.id, actorLabel: 'Rina Wulandari', action: 'ajukan_perubahan_akses', objectType: 'access_request', objectId: req.id, newValue: { peran: 'HR manager', alasan: ALASAN_HR, peserta: terdampak.length }, createdAt: wibAt(jan(22), '11:15') },
   ]);
+
+  // E12: riwayat akses data dengan identitas peserta (kanon §12.1).
+  await seedRiwayatAksesG2(db, { sinarId, waveId, yuniUserId: yuni.id, jan });
 
   // ---------- Berkas bantu lokal ----------
   const out = [

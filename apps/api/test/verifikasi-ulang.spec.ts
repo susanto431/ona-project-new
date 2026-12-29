@@ -38,9 +38,35 @@ describe('G2 · verifikasi ulang 60 menit untuk data dengan identitas peserta', 
   });
   afterAll(async () => t?.close());
 
-  it('memilih perusahaan/peran mengosongkan izin; kode email memulihkannya', async () => {
+  it('kode email saat masuk di perangkat baru sudah membuka izin: HR manager/tim analis tidak memasukkan kode kedua kali', async () => {
     const a = await masukFajar(t);
+    const st = (await a.get('/api/auth/verifikasi-ulang/akses').expect(200)).body;
+    expect(st.berlaku).toBe(true);
+    expect(new Date(st.sampai).getTime()).toBeGreaterThan(Date.now() + 59 * 60_000);
+    // Tetap tunduk pada aturan 60 menit tanpa dipakai.
+    await geserWaktuIdentitas(t, FAJAR, 61);
+    expect((await a.get('/api/auth/verifikasi-ulang/akses').expect(403)).body.code).toBe('perlu_verifikasi_ulang');
+  });
+
+  it('masuk tanpa kode karena perangkat diingat → kode tetap diminta saat membuka data dengan identitas', async () => {
+    await t.db.delete(rateLimits);
+    const a = t.agent();
+    await a.post('/api/auth/login').send({ email: FAJAR, password: DEMO_PASSWORD }).expect(200);
+    await a.post('/api/auth/mfa/kirim').expect(200);
+    await a.post('/api/auth/mfa/verify').send({ code: await kodeTerakhir(t, FAJAR), ingat: true }).expect(200);
+    // Masuk lagi di perangkat yang sama (cookie perangkat tepercaya ikut): tanpa kode.
+    const r = await a.post('/api/auth/login').send({ email: FAJAR, password: DEMO_PASSWORD }).expect(200);
+    expect(r.body.mfa.passed).toBe(true);
+    await a.post('/api/auth/select').send({ companyId: t.ids.sinarId, role: 'analyst' }).expect(200);
+    expect((await a.get('/api/auth/verifikasi-ulang/akses').expect(403)).body.code).toBe('perlu_verifikasi_ulang');
+    expect((await a.get('/api/auth/verifikasi-ulang').expect(200)).body.berlaku).toBe(false);
+  });
+
+  it('memilih ulang perusahaan/peran dari peran tim analis mengosongkan izin; kode email memulihkannya', async () => {
+    const a = await masukFajar(t);
+    await a.get('/api/auth/verifikasi-ulang/akses').expect(200);
     // Pilih peran ulang = izin dikosongkan (data dengan identitas tidak terbawa antarperan/perusahaan).
+    await a.post('/api/auth/select').send({ companyId: t.ids.sinarId, role: 'analyst' }).expect(200);
     const r = await a.get('/api/auth/verifikasi-ulang/akses').expect(403);
     expect(r.body.code).toBe('perlu_verifikasi_ulang');
     expect(r.body.message).toMatch(/60 menit/);
