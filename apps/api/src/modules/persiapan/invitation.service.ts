@@ -1,5 +1,5 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { and, eq, inArray, isNull, lte, ne, notExists, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte, ne, notExists, or, sql } from 'drizzle-orm';
 import * as bcrypt from 'bcryptjs';
 import ExcelJS from 'exceljs';
 import { DB, type Db } from '../../common/db.module';
@@ -39,6 +39,9 @@ function tenureMonths(joinedAt: string | null, at: Date): number | null {
   const m = (at.getUTCFullYear() - j.getUTCFullYear()) * 12 + (at.getUTCMonth() - j.getUTCMonth());
   return Math.max(0, m);
 }
+
+/** Jeda sebelum undangan email yang gagal (mis. kuota penyedia email habis) dicoba lagi. */
+export const COBA_ULANG_EMAIL_MS = 10 * 60_000;
 
 @Injectable()
 export class InvitationService {
@@ -178,7 +181,7 @@ export class InvitationService {
 
   private async sendDueNow(waveId: string): Promise<{ email: number; whatsapp: number }> {
     const [w] = await this.db.select().from(waves).where(eq(waves.id, waveId)).limit(1);
-    const res = { email: 0, whatsapp: 0 };
+    const res = { email: 0, whatsapp: 0, emailGagal: 0 };
     if (!w) return res;
     const eff = effectiveStatus(w);
     if (eff !== 'running') return res;
@@ -191,22 +194,36 @@ export class InvitationService {
           eq(respondents.waveId, waveId),
           ne(respondents.channel, 'account'),
           ne(respondents.status, 'declined'),
-          notExists(this.db.select({ x: dispatches.id }).from(dispatches).where(and(eq(dispatches.respondentId, respondents.id), eq(dispatches.kind, 'invitation')))),
+          // Belum punya undangan, atau undangan email terakhir gagal dan sudah lewat jeda coba ulang.
+          notExists(
+            this.db
+              .select({ x: dispatches.id })
+              .from(dispatches)
+              .where(
+                and(
+                  eq(dispatches.respondentId, respondents.id),
+                  eq(dispatches.kind, 'invitation'),
+                  or(ne(dispatches.status, 'email_failed'), gte(dispatches.createdAt, new Date(Date.now() - COBA_ULANG_EMAIL_MS))),
+                ),
+              ),
+          ),
         ),
       );
     for (const r of due) {
       try {
         const out = await this.notify.send(r.id, 'invitation', null);
-        if (out.channel === 'email') res.email++;
+        if (out.status === 'email_failed') res.emailGagal++;
+        else if (out.channel === 'email') res.email++;
         else if (out.channel === 'whatsapp') res.whatsapp++;
       } catch (e) {
         this.log.warn(`Undangan gagal untuk ${r.id}: ${(e as Error).message}`);
       }
     }
+    if (res.emailGagal) this.log.warn(`${res.emailGagal} undangan email gagal terkirim; dicoba lagi otomatis.`);
     if (res.email || res.whatsapp) {
       await this.audit.log(null, 'kirim_undangan_responden', { companyId: w.companyId, type: 'wave', id: w.id, actorLabel: 'Sistem', new: res });
     }
-    return res;
+    return { email: res.email, whatsapp: res.whatsapp };
   }
 
   /** Batalkan jadwal (hanya sebelum survei dibuka). Token & akun dicabut; gelombang draf baru dibuat agar bisa diulang. */

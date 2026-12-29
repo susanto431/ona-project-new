@@ -88,6 +88,7 @@ async function simpanPerpanjang() {
       `Jadwal diperpanjang sampai ${tglPanjang(r.tutup)}, ${jam(r.tutup)} WIB. ` +
         (p
           ? `${p.email} email terkirim.` +
+            (p.emailGagal ? ` ${p.emailGagal} email gagal terkirim; coba kirim lagi nanti dari Pemantauan.` : '') +
             (p.emailBaruSaja ? ` ${p.emailBaruSaja} orang tidak dikirimi email lagi karena baru menerima email dalam 2 jam terakhir.` : '') +
             ` ${p.whatsapp} orang masuk antrean WhatsApp.` +
             (p.whatsappSudahHariIni ? ` ${p.whatsappSudahHariIni} orang sudah Anda ingatkan lewat WhatsApp hari ini.` : '') +

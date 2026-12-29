@@ -54,7 +54,7 @@ export class JadwalService {
     const today = wibDate(now);
     const hasil = [];
     for (const w of await this.activeWaves(opts.companyId)) {
-      const r = { waveId: w.id, status: w.status, undangan: 0, email: 0, whatsapp: 0, akunDilewati: 0, pengingatDijalankan: false };
+      const r = { waveId: w.id, status: w.status, undangan: 0, email: 0, emailGagal: 0, whatsapp: 0, akunDilewati: 0, pengingatDijalankan: false };
       if (w.status !== 'running') {
         hasil.push(r);
         continue;
@@ -127,7 +127,8 @@ export class JadwalService {
             }
             try {
               const s = await this.notify.send(p.id, 'reminder', null);
-              if (s.channel === 'email') r.email++;
+              if (s.status === 'email_failed') r.emailGagal++;
+              else if (s.channel === 'email') r.email++;
               else if (s.channel === 'whatsapp') r.whatsapp++;
             } catch {
               /* lanjut */
@@ -145,7 +146,7 @@ export class JadwalService {
                 companyId: w.companyId,
                 to: a.email,
                 subject: `Antrean WhatsApp hari ini: ${r.whatsapp} orang`,
-                text: `Halo ${a.name},\n\nPengingat otomatis ${company.name} sudah berjalan: ${r.email} email terkirim.\n\nAntrean WhatsApp hari ini: ${r.whatsapp} orang. Buka Pemantauan untuk mengirim pesan lewat WhatsApp Anda, lalu tandai terkirim.\n${config.appUrl}/admin/pemantauan\n\n${r.akunDilewati ? `${r.akunDilewati} pemilik akun tidak bisa diingatkan otomatis; berikan langsung ke orangnya.\n\n` : ''}Pesan ini dikirim otomatis oleh Capture Network.`,
+                text: `Halo ${a.name},\n\nPengingat otomatis ${company.name} sudah berjalan: ${r.email} email terkirim.${r.emailGagal ? ` ${r.emailGagal} email gagal terkirim karena ditolak layanan pengiriman email; kirim ulang dari Pemantauan.` : ''}\n\nAntrean WhatsApp hari ini: ${r.whatsapp} orang. Buka Pemantauan untuk mengirim pesan lewat WhatsApp Anda, lalu tandai terkirim.\n${config.appUrl}/admin/pemantauan\n\n${r.akunDilewati ? `${r.akunDilewati} pemilik akun tidak bisa diingatkan otomatis; berikan langsung ke orangnya.\n\n` : ''}Pesan ini dikirim otomatis oleh Capture Network.`,
               });
             }
           }

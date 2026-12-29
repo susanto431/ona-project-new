@@ -87,12 +87,16 @@ export type BarisOrang = {
   pengingatTerakhir: { jenis: string; kanal: Kanal; status: 'queued' | 'sent' | 'marked_sent' | 'email_failed'; waktu: string } | null;
   kaliTerkirim: number;
   perluDicek: boolean;
+  /** MVP-C6: waktu ditambahkan sebagai peserta susulan; null untuk peserta awal. */
+  susulan: string | null;
 };
 export type DaftarOrang = { total: number; halaman: number; perHalaman: number; jumlahHalaman: number; langkahTotal: number; mulai: string | null; baris: BarisOrang[]; /** US-64: khusus HR manager. */ disembunyikan?: number };
 
 export type HasilKirim = {
   jumlah: number;
   email: number;
+  /** Email ditolak layanan pengiriman email (mis. kuota habis). */
+  emailGagal: number;
   emailDilewati: number;
   emailBaruSaja: number;
   whatsapp: number;

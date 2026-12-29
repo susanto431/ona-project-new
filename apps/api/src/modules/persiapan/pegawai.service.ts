@@ -58,12 +58,12 @@ const REQUIRED: [TextField, string][] = [['name', 'Name'], ['email', 'Email'], [
 /** Judul kolom templat, urutan sesuai keputusan PO; tiga terakhir opsional tambahan. */
 export const TEMPLAT_KOLOM = ['No', 'Name', 'Email', 'Position', 'Division', 'Department', 'Section', 'Cabang', 'WhatsApp', 'Level', 'Tanggal masuk'];
 /** Nomor WhatsApp dinormalkan ke 628…, untuk mencocokkan pegawai tanpa email saat unggah ulang. */
-const waKey = (raw: string | null | undefined) => {
+export const waKey = (raw: string | null | undefined) => {
   const d = (raw ?? '').replace(/\D/g, '');
   return d.startsWith('62') ? d : d.startsWith('0') ? `62${d.slice(1)}` : d;
 };
 /** ID pegawai berikutnya: P-0001, P-0002, … (lanjut dari nomor P- terbesar yang pernah dipakai perusahaan ini). */
-function idBerikut(codes: Iterable<string>) {
+export function idBerikut(codes: Iterable<string>) {
   let max = 0;
   for (const c of codes) {
     const m = /^P-(\d+)$/i.exec(c);
