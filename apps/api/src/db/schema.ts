@@ -310,6 +310,8 @@ export const respondents = pgTable(
     accessReissuedAt: ts('access_reissued_at'),
     /** Peserta susulan: ditambahkan admin saat pengumpulan sudah dijadwalkan/berjalan (MVP-C6). Kosong = peserta awal. */
     addedLateAt: ts('added_late_at'),
+    /** Pengingat otomatis ditunda sampai tanggal WIB ini (termasuk). Kosong = ikut jadwal pengingat biasa. Diatur operator (platform:tunda-pengingat). */
+    remindersPausedUntil: date('reminders_paused_until'),
     createdAt: createdAt(),
   },
   (t) => [

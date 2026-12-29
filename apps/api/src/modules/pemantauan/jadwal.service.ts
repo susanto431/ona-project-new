@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, desc, eq, gte, inArray, isNull, notExists, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, lt, notExists, or, sql } from 'drizzle-orm';
 import { DB, type Db } from '../../common/db.module';
 import { auditLogs, dispatches, employees, respondents, unitDailySnapshots, units, userRoles, users, waveDailyProgress, waves } from '../../db/schema';
 import { WaveService, type Wave } from '../../common/wave.service';
@@ -91,6 +91,8 @@ export class JadwalService {
                 eq(respondents.waveId, w.id),
                 eq(respondents.companyId, w.companyId),
                 inArray(respondents.status, ['not_started', 'partial']),
+                // Ditunda operator sampai tanggal tertentu (termasuk), mis. rekan pabrik yang sedang libur.
+                or(isNull(respondents.remindersPausedUntil), lt(respondents.remindersPausedUntil, today)),
                 notExists(
                   this.db
                     .select({ x: sql`1` })

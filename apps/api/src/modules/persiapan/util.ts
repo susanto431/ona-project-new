@@ -117,6 +117,7 @@ export const ACTION_LABEL: Record<string, string> = {
   minta_pengingat: 'Kepala unit meminta pengingat',
   perpanjang_jadwal: 'Memperpanjang pengumpulan',
   ubah_pengingat_otomatis: 'Mengubah pengingat otomatis',
+  tunda_pengingat_otomatis: 'Menunda pengingat otomatis untuk sebagian peserta',
   tandai_whatsapp_terkirim: 'Menandai WhatsApp terkirim',
   atur_ulang_sandi_akun: 'Mengatur ulang kata sandi akun responden',
   tandai_terkirim: 'Menandai WhatsApp terkirim',

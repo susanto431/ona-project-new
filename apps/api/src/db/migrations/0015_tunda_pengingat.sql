@@ -1,0 +1,1 @@
+ALTER TABLE "respondents" ADD COLUMN "reminders_paused_until" date;
