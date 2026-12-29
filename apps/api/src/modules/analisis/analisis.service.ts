@@ -63,7 +63,7 @@ const WARNA_SIMPAN = (k: KategoriWarna | null) => (k === 'perlu_perhatian' ? 'pe
 
 /** Pemicu hitung ulang di analysis_runs.trigger. Detail pemicu disimpan di progress.pemicu. */
 export type Pemicu = 'tutup' | 'jalankan_ulang' | 'manual';
-export type PemicuRinci = 'tutup' | 'jalankan' | 'jalankan_ulang' | 'sifat_kerja' | 'uji_tampang';
+export type PemicuRinci = 'tutup' | 'jalankan' | 'jalankan_ulang' | 'sifat_kerja' | 'uji_tampang' | 'parameter';
 
 /** Run yang berstatus berjalan lebih lama dari ini dianggap macet (mis. fungsi serverless terhenti). */
 const BATAS_BERJALAN_MS = 5 * 60_000;
@@ -81,7 +81,7 @@ export class AnalisisService {
 
   /** Gelombang aktif yang sudah ditutup; selain itu 409. */
   async gelombangDitutup(companyId: string): Promise<Wave> {
-    const w = await this.waves.current(companyId);
+    const w = await this.waves.untukAnalisis(companyId);
     if (w.status !== 'closed') throw conflict('gelombang_belum_ditutup', 'Analisis baru bisa dijalankan setelah pengumpulan ditutup.');
     return w;
   }

@@ -71,7 +71,7 @@ export class SifatKerjaService {
 
   async daftar(ctx: UserCtx) {
     const companyId = ctx.companyId!;
-    const w = await this.waves.current(companyId);
+    const w = await this.waves.untukAnalisis(companyId);
     const gelombang = { nama: w.name, status: w.status, tutup: w.endsAt, ditutupPada: w.closedAt ?? (w.status === 'closed' ? w.endsAt : null), mulai: w.startsAt };
     if (w.status !== 'closed') return { keadaan: 'belum_ditutup' as const, gelombang };
 

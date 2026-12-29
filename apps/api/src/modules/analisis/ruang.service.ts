@@ -101,7 +101,7 @@ export class RuangService {
 
   async ruang(ctx: UserCtx) {
     const companyId = ctx.companyId!;
-    const w = await this.waves.current(companyId);
+    const w = await this.waves.untukAnalisis(companyId);
     const [perusahaan] = await this.db.select({ nama: companies.name }).from(companies).where(eq(companies.id, companyId));
     const { keadaan, run, berjalan } = await this.keadaan(companyId, w);
     const dasar = { keadaan, berjalan, perusahaan: perusahaan?.nama ?? '', gelombang: this.gelombang(w) };
@@ -384,7 +384,7 @@ export class RuangService {
 
   async uji(ctx: UserCtx) {
     const companyId = ctx.companyId!;
-    const w = await this.waves.current(companyId);
+    const w = await this.waves.untukAnalisis(companyId);
     const { keadaan, run, berjalan } = await this.keadaan(companyId, w);
     const dasar = { keadaan, berjalan, gelombang: this.gelombang(w) };
     if (keadaan !== 'siap' || !run) return dasar;
