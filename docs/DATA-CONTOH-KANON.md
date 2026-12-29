@@ -47,9 +47,9 @@ Jaringan dan kode item:
 - **Kolaborasi kerja** — KOL-1 "Dalam 3 bulan terakhir, dengan siapa Anda paling sering bekerja sama untuk menyelesaikan pekerjaan?" · KOL-2 "Hasil kerja siapa yang paling Anda butuhkan agar pekerjaan Anda bisa selesai?"
 - **Berbagi informasi** — INF-1 "Kepada siapa Anda biasanya mencari informasi atau pengetahuan yang Anda butuhkan untuk bekerja?" · INF-2 "Siapa yang biasanya datang kepada Anda untuk meminta informasi terkait pekerjaan?"
 - **Dukungan dan saran** — DUK-1 "Kepada siapa Anda meminta saran saat menghadapi masalah pekerjaan yang sulit?" · DUK-2 "Siapa yang membantu Anda mempelajari keterampilan atau cara kerja baru?"
-- 6 pertanyaan, perkiraan 12 menit. Kuesioner dikunci Fajar Nugroho, Selasa 29 Des 2026, versi pustaka 1.0.
+- 6 pertanyaan, perkiraan 12 menit. Kuesioner dikunci Fajar Nugroho, Selasa 29 Des 2026, Bank pertanyaan standar v1.0.
 - **Aspek** (label per pertanyaan; usulan, menunggu konfirmasi pemilik produk): KOL-1 Kerja sama rutin · KOL-2 Ketergantungan hasil kerja · INF-1 Sumber informasi · INF-2 Rujukan informasi · DUK-1 Saran saat ada masalah · DUK-2 Belajar dari rekan.
-- **Bank soal perusahaan (US-66)**: tim analis bisa membuat pertanyaan baru (jaringan pustaka, jaringan bank soal, atau jaringan baru + aspek) atau "Salin & ubah" item pustaka. Kode `KHS-n` per perusahaan; tabel `question_bank` (per perusahaan, tidak terlihat perusahaan lain) + salinan di `global_question_items` berstatus `arsip` (arsip & riset internal pemilik platform). Masuk pustaka baku untuk semua perusahaan hanya setelah disetujui tim analis platform (HCC) — layar persetujuannya gelombang 2. Teks wajib 15–250 karakter, diakhiri "?", dan dijawab dengan memilih rekan ("Siapa / Kepada siapa / Dengan siapa / rekan"). Bank soal hanya bisa diubah selama kuesioner belum dikunci. Admin perusahaan hanya melihat (paket mandiri belum ada di MVP).
+- **Bank soal perusahaan (US-66)**: tim analis bisa membuat pertanyaan baru (jaringan dari Bank pertanyaan standar, jaringan bank soal, atau jaringan baru + aspek) atau "Salin & ubah" item Bank pertanyaan standar. Kode `KHS-n` per perusahaan; tabel `question_bank` (per perusahaan, tidak terlihat perusahaan lain) + salinan di `global_question_items` berstatus `arsip` (arsip & riset internal pemilik platform). Masuk Bank pertanyaan standar untuk semua perusahaan hanya setelah disetujui tim analis platform (HCC) — layar persetujuannya gelombang 2. Teks wajib 15–250 karakter, diakhiri "?", dan dijawab dengan memilih rekan ("Siapa / Kepada siapa / Dengan siapa / rekan"). Bank soal hanya bisa diubah selama kuesioner belum dikunci. Admin perusahaan hanya melihat (paket mandiri belum ada di MVP).
 
 ## 5. Kalimat privasi baku (sama di B1, B2, B4, B5, C5)
 
@@ -394,3 +394,13 @@ Dasar kode warna per angka (ringkas):
   - Tokoh papan muncul dengan peran yang sama seperti 12.3.
 - Selisih kecil angka hasil mesin terhadap 12.4 dan 12.6 boleh; arah pola, label, dan kategori warna tidak boleh berbeda.
 - Program, tindak lanjut individu, dan jadwal ukur ulang (12.9, 12.10) boleh di-seed sebagai keadaan contoh; angka hasil ukur ulang tidak.
+
+### 12.13 Keputusan Mandor untuk hal yang tidak ditetapkan desain (29 Des 2026, menunggu tinjauan PO)
+- **Atasan langsung (E14)** = kepala divisi pegawai itu (peran `unit_head` di divisinya). Bila divisi tidak punya kepala divisi berakun, catatan tidak dibagikan ke siapa pun selain HR manager, dan HR melihat keterangan itu.
+- **Peran `management`** diberikan admin perusahaan di layar Pengguna & peran (A6), maksimal 5 orang per perusahaan, dengan alur undangan yang sama seperti peran lain.
+- **Email baru G2** (hasil terbit, versi ditarik, konfirmasi sifat kerja, program dibagikan, pengingat ukur ulang): teks ditulis pembangun mengikuti gaya email G1 (singkat, tanpa isi hasil, tautan ke aplikasi), lalu diperiksa Pemeriksa desain.
+- **Membaca layar hasil** (E7/E8) tidak dicatat per pembukaan. Yang dicatat: membuka data dengan identitas (E10), unduhan PDF/data (E9), dan semua aksi tim analis.
+- **Berkas triangulasi**: tim analis bisa menghapus sebelum Terbitkan; masa simpan mengikuti masa simpan jawaban di perjanjian kerja sama.
+- **Versi ditarik (E9)**: PDF versi itu tidak bisa diunduh lagi; pengunduh sebelumnya menerima email bahwa laporannya tidak berlaku (sesuai E6).
+- **Warna tingkat respons di G1 (C1/C5, saat pengumpulan)**: kode G1 masih memakai aturan "kurang hingga 10 poin dari ambang". Disamakan ke Baik ≥ 80%, Perlu perhatian 60–79%, Alert < 60% bersama rilis G2, setelah PO mengonfirmasi (contoh §1 69,3% akan menjadi Perlu perhatian).
+- **Pemberitahuan peserta (B2)**: kalimat bahwa catatan tindak lanjut individu dibagikan ke atasan langsung masuk versi pemberitahuan berikutnya (v1.6), menunggu persetujuan teks dari PO. Sampai itu, catatan individu hanya dibuat untuk peserta yang menyetujui pemberitahuan versi yang memuat kalimat itu, atau HR mematikan berbagi ke atasan.
