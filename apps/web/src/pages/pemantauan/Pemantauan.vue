@@ -7,6 +7,7 @@ import LoadState from '@/components/ui/LoadState.vue';
 import ModalDialog from '@/components/ui/ModalDialog.vue';
 import KirimPengingat from './_komponen/KirimPengingat.vue';
 import PerpanjangTutup from './_komponen/PerpanjangTutup.vue';
+import TambahPeserta from './_komponen/TambahPeserta.vue';
 import GrafikHarian from './_komponen/GrafikHarian.vue';
 import DaftarAntreanWa from './_komponen/DaftarAntreanWa.vue';
 import UnduhDataMentah from './_komponen/UnduhDataMentah.vue';
@@ -196,6 +197,7 @@ function pengingatTeks(b: BarisOrang) {
   const d = b.pengingatTerakhir;
   if (!d) return 'Belum dikirim';
   if (d.status === 'queued') return kapan(d.waktu, false) === 'hari ini' ? 'Belum dikirim hari ini' : 'Belum dikirim';
+  if (d.status === 'email_failed') return d.jenis === 'invitation' ? `Email gagal · dicoba lagi otomatis` : `Email gagal terkirim · ${kapan(d.waktu)}`;
   if (d.kanal === 'email') return `Email terkirim · ${kapan(d.waktu)}`;
   return `Ditandai terkirim · ${kapan(d.waktu)}`;
 }
@@ -220,6 +222,9 @@ function tutupC2() {
   c2.open = false;
   if (c2.sasaran === 'terpilih' && !c2.satu) pilih.clear();
 }
+/** MVP-C6: tambah peserta saat pengumpulan dijadwalkan/berjalan (khusus admin perusahaan). */
+const tambahOpen = ref(false);
+const bisaTambah = computed(() => isAdmin.value && (g.value?.status === 'scheduled' || g.value?.status === 'running'));
 const c4 = reactive({ open: false, mode: 'perpanjang' as 'perpanjang' | 'tutup' });
 
 // Antrean WhatsApp (dari kartu pengingat)
@@ -338,7 +343,11 @@ const grafikAria = computed(() => {
         <span class="b2s">Pengumpulan belum dimulai</span>
         <span v-if="g?.mulai" class="b2 tnum">Undangan akan terkirim otomatis saat survei dibuka, {{ tglPanjang(g.mulai) }} pukul {{ jam(g.mulai) }} WIB, ke {{ rk.angka.diundang }} orang. Kelengkapan tampil di sini setelah itu.</span>
         <span v-else class="b2">Jadwal pengumpulan belum disimpan. Kelengkapan tampil di sini setelah pengumpulan dimulai.</span>
-        <RouterLink v-if="isAdmin" class="btn btn-secondary btn-sm self-start" to="/admin/jadwal">Periksa jadwal &amp; akses</RouterLink>
+        <div class="flex flex-wrap gap-2">
+          <RouterLink v-if="isAdmin" class="btn btn-secondary btn-sm" to="/admin/jadwal">Periksa jadwal &amp; akses</RouterLink>
+          <button v-if="bisaTambah" class="btn btn-secondary btn-sm" type="button" @click="tambahOpen = true"><i class="ri-user-add-line" aria-hidden="true"></i>Tambah peserta</button>
+        </div>
+        <p v-if="bisaTambah" class="b3 muted m-0">Data pegawai terkunci setelah jadwal disimpan. Orang yang terlewat bisa ditambahkan di sini.</p>
       </div>
     </template>
 
@@ -486,7 +495,10 @@ const grafikAria = computed(() => {
       <!-- 3. Per orang -->
       <section class="card flex flex-col gap-4" aria-labelledby="judul-orang">
         <div class="flex flex-col gap-1">
-          <h2 id="judul-orang" class="h2">Per orang</h2>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="judul-orang" class="h2">Per orang</h2>
+            <button v-if="bisaTambah" class="btn btn-secondary btn-sm" type="button" @click="tambahOpen = true"><i class="ri-user-add-line" aria-hidden="true"></i>Tambah peserta</button>
+          </div>
           <p class="b3 muted m-0 flex items-center gap-1"><i class="ri-lock-line" aria-hidden="true" style="font-size: 16px"></i>Hanya status kelengkapan. Isi jawaban tidak pernah ditampilkan ke admin.</p>
           <CaraMembaca
             judul="Per orang"
@@ -596,7 +608,11 @@ const grafikAria = computed(() => {
                     <input v-if="b.status !== 'complete'" type="checkbox" class="check" :checked="pilih.has(b.id)" :aria-label="`Pilih ${b.nama}`" @change="togglePilih(b)" />
                   </td>
                   <th scope="row" style="font-weight: 400">
-                    <div class="flex flex-col"><span class="b2s">{{ b.nama }}</span><span class="b3 muted">{{ b.kode }} · {{ b.posisi }}</span></div>
+                    <div class="flex flex-col">
+                      <span class="b2s flex flex-wrap items-center gap-2"
+                        >{{ b.nama }}<span v-if="b.susulan" class="pill pill-info" :title="`Ditambahkan sebagai peserta susulan, ${tglPanjang(b.susulan)}`">Susulan · {{ tglPendek(b.susulan) }}</span></span
+                      ><span class="b3 muted">{{ b.kode }} · {{ b.posisi }}</span>
+                    </div>
                   </th>
                   <td>
                     <div class="flex flex-col"><span>{{ b.divisi }}</span><span class="b3 muted">{{ [b.departemen, b.cabang].filter(Boolean).join(' · ') }}</span></div>
@@ -866,6 +882,14 @@ const grafikAria = computed(() => {
         </template>
       </ModalDialog>
     </template>
+    <TambahPeserta
+      v-if="bisaTambah && rk"
+      :open="tambahOpen"
+      :selesai="rk.angka.selesai"
+      :belum-selesai="rk.angka.belumSelesai"
+      @close="tambahOpen = false"
+      @ditambahkan="refresh"
+    />
   </AppShell>
 </template>
 

@@ -15,14 +15,18 @@ export class MailService {
   private readonly log = new Logger('Mail');
   constructor(@Inject(DB) private readonly db: Db) {}
 
-  async send(m: Mail): Promise<{ id: string; delivered: boolean }> {
+  /**
+   * `delivered`: diterima penyedia email. `failed`: dicoba kirim tetapi ditolak/gagal (mis. kuota Resend habis).
+   * Tanpa RESEND_API_KEY/MAIL_FROM (lokal): tidak dikirim dan tidak dianggap gagal (cukup tersimpan di outbox).
+   */
+  async send(m: Mail): Promise<{ id: string; delivered: boolean; failed: boolean }> {
     const [row] = await this.db
       .insert(outbox)
       .values({ companyId: m.companyId ?? null, to: m.to, subject: m.subject, text: m.text, html: m.html ?? null })
       .returning({ id: outbox.id });
     const key = process.env.RESEND_API_KEY;
     const from = process.env.MAIL_FROM;
-    if (!key || !from) return { id: row.id, delivered: false };
+    if (!key || !from) return { id: row.id, delivered: false, failed: false };
     try {
       const res = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -31,10 +35,10 @@ export class MailService {
       });
       if (!res.ok) throw new Error(`Resend ${res.status}`);
       await this.db.update(outbox).set({ sentAt: new Date() }).where(eq(outbox.id, row.id));
-      return { id: row.id, delivered: true };
+      return { id: row.id, delivered: true, failed: false };
     } catch (e) {
       this.log.warn(`Email gagal dikirim (${(e as Error).message}); tetap tersimpan di outbox.`);
-      return { id: row.id, delivered: false };
+      return { id: row.id, delivered: false, failed: true };
     }
   }
 }

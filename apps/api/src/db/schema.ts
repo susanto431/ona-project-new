@@ -308,6 +308,8 @@ export const respondents = pgTable(
     submittedAt: ts('submitted_at'),
     lastOpenedAt: ts('last_opened_at'),
     accessReissuedAt: ts('access_reissued_at'),
+    /** Peserta susulan: ditambahkan admin saat pengumpulan sudah dijadwalkan/berjalan (MVP-C6). Kosong = peserta awal. */
+    addedLateAt: ts('added_late_at'),
     createdAt: createdAt(),
   },
   (t) => [
