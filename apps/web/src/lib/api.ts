@@ -1,4 +1,6 @@
 /** Klien API: cookie sesi (HttpOnly) ikut otomatis. Error dikembalikan dalam bentuk ApiError dengan pesan Indonesia. */
+import { mintaVerifikasiUlang } from './verifikasi-ulang';
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -11,7 +13,13 @@ export class ApiError extends Error {
   }
 }
 
-type Opts = { method?: string; body?: unknown; signal?: AbortSignal };
+type Opts = {
+  method?: string;
+  body?: unknown;
+  signal?: AbortSignal;
+  /** Jangan buka dialog kode email saat 403 perlu_verifikasi_ulang (dipakai dialog itu sendiri dan pemeriksaan izin). */
+  tanpaVerifikasiUlang?: boolean;
+};
 
 export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T> {
   let res: Response;
@@ -34,6 +42,10 @@ export async function api<T = unknown>(path: string, opts: Opts = {}): Promise<T
     /* bukan JSON */
   }
   if (!res.ok) {
+    // G2 · US-69: data dengan identitas peserta tidak dipakai > 60 menit → minta kode email, lalu ulangi permintaan ini.
+    if (res.status === 403 && data.code === 'perlu_verifikasi_ulang' && !opts.tanpaVerifikasiUlang) {
+      if (await mintaVerifikasiUlang(typeof data.message === 'string' ? data.message : '')) return api<T>(path, { ...opts, tanpaVerifikasiUlang: true });
+    }
     const msg = typeof data.message === 'string' ? data.message : res.status >= 500 ? 'Terjadi gangguan di server. Coba lagi sebentar lagi.' : 'Permintaan tidak bisa diproses.';
     throw new ApiError(res.status, String(data.code ?? res.status), msg, (data.fields as Record<string, string>) ?? {}, data);
   }
