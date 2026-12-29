@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
  * Isi survei (B1 sambutan / selamat datang kembali / belum dibuka / ditutup / ganti sandi akun,
- * B2 persetujuan, B3/B5 pertanyaan, B4 periksa & kirim, B4d terima kasih, keluar).
+ * B2 persetujuan, B3/B5 pertanyaan, B4e sifat kerja divisi (khusus kepala divisi, sebelum periksa), B4 periksa & kirim, B4d terima kasih, keluar).
  * Langkah di URL: /isi · /isi/persetujuan · /isi/pertanyaan/:n · /isi/periksa · /isi/selesai
  */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { post } from '@/lib/api';
+import { get, post } from '@/lib/api';
 import { useToast } from '@/stores/toast';
 import LoadState from '@/components/ui/LoadState.vue';
 import RespFrame from './_komponen/RespFrame.vue';
@@ -16,6 +16,7 @@ import Pertanyaan from './_komponen/Pertanyaan.vue';
 import Periksa from './_komponen/Periksa.vue';
 import PertanyaanLain from './_komponen/PertanyaanLain.vue';
 import KonfirmasiBukanSaya from './_komponen/KonfirmasiBukanSaya.vue';
+import SifatKerjaB4e, { type SifatB4e } from './_komponen/SifatKerjaB4e.vue';
 import { tanggalPanjang } from './_komponen/fmt';
 import { answeredCount, berikut, firstUnanswered, posisi, ringkasBeban, terlihat, totalWajib, useSaya, type Saya } from './_komponen/saya';
 
@@ -43,7 +44,7 @@ const qNo = computed(() => {
   return Number.isInteger(n) && n >= 1 && n <= max ? n : 0;
 });
 
-type View = 'memuat' | 'gagal' | 'tanpa-sesi' | 'keluar' | 'bukan-konfirmasi' | 'jadwal' | 'ganti-sandi' | 'menolak' | 'sambutan' | 'lanjut' | 'persetujuan' | 'pertanyaan' | 'periksa' | 'selesai';
+type View = 'memuat' | 'gagal' | 'tanpa-sesi' | 'keluar' | 'bukan-konfirmasi' | 'jadwal' | 'ganti-sandi' | 'menolak' | 'sambutan' | 'lanjut' | 'persetujuan' | 'pertanyaan' | 'sifat-kerja' | 'periksa' | 'selesai';
 const view = computed<View>(() => {
   if (keluarState.value) return 'keluar';
   const s = saya.value;
@@ -54,7 +55,7 @@ const view = computed<View>(() => {
   if (s.consent === 'declined' || s.consent === 'withdrawn') return step.value === 'persetujuan' ? 'persetujuan' : 'menolak';
   if (s.consent === 'none') return step.value === 'persetujuan' ? 'persetujuan' : 'sambutan';
   if (step.value === 'pertanyaan' && qNo.value) return 'pertanyaan';
-  if (step.value === 'periksa') return 'periksa';
+  if (step.value === 'periksa') return b4e.value === 'memuat' ? 'memuat' : b4e.value === 'tampil' ? 'sifat-kerja' : 'periksa';
   if (step.value === 'selesai') return s.status === 'complete' ? 'selesai' : 'periksa';
   return 'lanjut';
 });
@@ -88,6 +89,50 @@ watch(
 onMounted(async () => {
   if (!saya.value) await load();
 });
+
+// ---- B4e: sifat kerja divisi, khusus kepala divisi, setelah pertanyaan terakhir dan sebelum Periksa jawaban.
+// Tidak menahan survei: gagal dimuat = tidak ditampilkan; "Lewati" diingat di tab ini (bisa diisi dari halaman Sifat kerja divisi).
+const sifat = ref<SifatB4e | null>(null);
+const sifatMemuat = ref(false);
+const sifatSelesai = ref(false);
+const kunciLewati = computed(() => (saya.value ? `ona_b4e_lewati_${saya.value.code ?? saya.value.fullName}` : ''));
+watch(
+  () => [saya.value?.wave.status, saya.value?.consent] as const,
+  async ([status, consent]) => {
+    if (status !== 'running' || consent !== 'agreed' || sifat.value || sifatMemuat.value) return;
+    try {
+      if (kunciLewati.value && sessionStorage.getItem(kunciLewati.value)) sifatSelesai.value = true;
+    } catch {
+      /* sessionStorage tidak tersedia */
+    }
+    sifatMemuat.value = true;
+    try {
+      sifat.value = await get<SifatB4e>('/r/sifat-kerja');
+    } catch {
+      sifat.value = { tampil: false };
+    } finally {
+      sifatMemuat.value = false;
+    }
+  },
+  { immediate: true },
+);
+const b4e = computed<'memuat' | 'tampil' | 'tidak'>(() => {
+  if (sifatSelesai.value) return 'tidak';
+  if (sifatMemuat.value && !sifat.value) return 'memuat';
+  return sifat.value?.tampil ? 'tampil' : 'tidak';
+});
+function lewatiB4e() {
+  try {
+    if (kunciLewati.value) sessionStorage.setItem(kunciLewati.value, '1');
+  } catch {
+    /* abaikan */
+  }
+  sifatSelesai.value = true;
+}
+function lanjutB4e() {
+  sifatSelesai.value = true;
+  if (sifat.value) sifat.value = { ...sifat.value, tampil: false };
+}
 
 const s = computed(() => saya.value as Saya);
 const sudah = computed(() => (saya.value ? answeredCount(saya.value) : 0));
@@ -389,6 +434,7 @@ const layarKecil = typeof window !== 'undefined' ? window.matchMedia('(max-width
       <Pertanyaan v-else :key="qNo" :saya="s" :no="qNo" @keluar="keluar" />
     </template>
   </template>
+  <SifatKerjaB4e v-else-if="view === 'sifat-kerja' && sifat" :data="sifat" :company="s.companyName" @lewati="lewatiB4e" @lanjut="lanjutB4e" />
   <Periksa v-else-if="view === 'periksa'" :saya="s" @sent="onSent" />
 
   <!-- B4d terima kasih -->

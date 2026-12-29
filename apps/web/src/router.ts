@@ -71,12 +71,12 @@ const routes: RouteRecordRaw[] = [
 
   // Gelombang 2 · kepala divisi (E3, E8, E9, E14)
   { path: '/unit/hasil', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Hasil divisi', layar: 'E8' } },
-  { path: '/unit/sifat-kerja', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Sifat kerja divisi', layar: 'E3' } },
+  { path: '/unit/sifat-kerja', component: () => import('@/pages/g2/sifat-kerja/UnitSifatKerja.vue'), meta: { area: 'user', roles: KEPALA, title: 'Sifat kerja divisi', layar: 'E3' } },
   { path: '/unit/laporan', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Laporan divisi', layar: 'E9' } },
   { path: '/unit/program', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Program tindak lanjut', layar: 'E14' } },
 
   // Gelombang 2 · admin perusahaan (E3, E12, E15 Layar 1)
-  { path: '/admin/sifat-kerja', component: Segera, meta: { area: 'user', roles: ADMIN, title: 'Sifat kerja tim', layar: 'E3' } },
+  { path: '/admin/sifat-kerja', component: () => import('@/pages/g2/sifat-kerja/AdminSifatKerja.vue'), meta: { area: 'user', roles: ADMIN, title: 'Sifat kerja tim', layar: 'E3' } },
   { path: '/admin/riwayat-akses', component: () => import('@/pages/g2/identitas/RiwayatAkses.vue'), meta: { area: 'user', roles: ADMIN, title: 'Riwayat akses data dengan identitas peserta', layar: 'E12' } },
   { path: '/admin/ukur-ulang', component: () => import('@/pages/g2/ukur-ulang/UkurUlang.vue'), meta: { area: 'user', roles: ADMIN, title: 'Ukur ulang', layar: 'E15' } },
 

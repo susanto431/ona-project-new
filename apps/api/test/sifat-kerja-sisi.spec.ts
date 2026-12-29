@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
+import ExcelJS from 'exceljs';
 import { issueTokenFor, testApp, type TestApp } from './helpers';
 import { auditLogs, employees, outbox, respondents, sessions, units, unitWorkNatures, users, waves } from '../src/db/schema';
 
@@ -269,5 +270,94 @@ describe('Sifat kerja · B4e di akhir survei (seed G1, pengumpulan berjalan)', (
     const dedi = await buka('SC-0217');
     expect((await dedi.get('/api/r/sifat-kerja').expect(200)).body).toEqual({ tampil: false });
     await dedi.put('/api/r/sifat-kerja').send({ keputusan: 'pilih', nilai: 'mandiri' }).expect(404);
+  });
+});
+
+describe('Sifat kerja · lembar "Divisi" saat unggah data pegawai (A2, seed G1, Nusantara draf)', () => {
+  let t: TestApp;
+  let sari: Agent;
+
+  async function xlsx(lembar: Record<string, (string | number)[][]>): Promise<Buffer> {
+    const wb = new ExcelJS.Workbook();
+    for (const [nama, rows] of Object.entries(lembar)) {
+      const ws = wb.addWorksheet(nama);
+      rows.forEach((r) => ws.addRow(r));
+    }
+    return Buffer.from(await wb.xlsx.writeBuffer());
+  }
+  const PEGAWAI = [
+    ['No', 'Name', 'Email', 'Position', 'Division', 'Department'],
+    [1, 'Agus Wibowo', 'agus@nusantara.example', 'Kepala Divisi Operasional', 'Operasional', 'Operasional'],
+    [2, 'Bunga Lestari', 'bunga@nusantara.example', 'Staf', 'Operasional', 'Operasional'],
+    [3, 'Candra Putra', 'candra@nusantara.example', 'Kepala Divisi Keuangan', 'Keuangan', 'Keuangan'],
+    [4, 'Dian Sari', 'dian@nusantara.example', 'Staf', 'Pemasaran', 'Pemasaran'],
+  ];
+
+  beforeAll(async () => {
+    t = await testApp();
+    sari = await t.login('sari@contohnusantara.example');
+  }, 120_000);
+  afterAll(async () => t?.close());
+
+  it('templat .xlsx punya lembar "Pegawai" dan "Divisi" dengan daftar pilihan', async () => {
+    const r = await sari.get('/api/admin/pegawai/templat.xlsx').buffer(true).parse((res, cb) => {
+      const b: Buffer[] = [];
+      res.on('data', (c: Buffer) => b.push(c));
+      res.on('end', () => cb(null, Buffer.concat(b)));
+    }).expect(200);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(r.body as ArrayBuffer);
+    expect(wb.worksheets.map((w) => w.name)).toEqual(['Pegawai', 'Divisi']);
+    const div = wb.getWorksheet('Divisi')!;
+    expect([div.getCell('A1').value, div.getCell('B1').value]).toEqual(['Divisi', 'Sifat kerja']);
+    expect(div.getCell('B2').dataValidation?.formulae?.[0]).toContain('Saling bergantung dengan divisi lain');
+    await (await t.login('budi@sinarcontoh.example')).get('/api/admin/pegawai/templat.xlsx').expect(403);
+  });
+
+  it('pratinjau membaca lembar "Divisi"; sel kosong/tidak dikenal = "Tidak tahu"; tanpa lembar = null', async () => {
+    const buf = await xlsx({
+      Pegawai: PEGAWAI,
+      Divisi: [
+        ['Divisi', 'Sifat kerja'],
+        ['Operasional', 'Saling bergantung dengan divisi lain'],
+        ['Keuangan', ''],
+        ['Pemasaran', 'entah'],
+      ],
+    });
+    const r = await sari.post('/api/admin/pegawai/pratinjau').attach('file', buf, 'pegawai.xlsx').expect(200);
+    expect(r.body.total).toBe(4);
+    expect(r.body.sifatKerja).toEqual([
+      { divisi: 'Operasional', nilai: 'saling' },
+      { divisi: 'Keuangan', nilai: 'tidak_tahu' },
+      { divisi: 'Pemasaran', nilai: 'tidak_tahu' },
+    ]);
+    const tanpa = await sari.post('/api/admin/pegawai/pratinjau').attach('file', await xlsx({ Pegawai: PEGAWAI }), 'pegawai.xlsx').expect(200);
+    expect(tanpa.body.sifatKerja).toBeNull();
+  });
+
+  it('simpan data pegawai menyimpan isian admin per divisi untuk gelombang draf; tampil di layar admin', async () => {
+    const rows = PEGAWAI.slice(1).map((r) => ({ name: String(r[1]), email: String(r[2]), position: String(r[3]), division: String(r[4]), department: String(r[5]) }));
+    const ok = await sari
+      .post('/api/admin/pegawai/terapkan')
+      .send({ rows, allowNewDivisions: ['Operasional', 'Keuangan', 'Pemasaran'], sifatKerja: [{ divisi: 'Operasional', nilai: 'saling' }, { divisi: 'Pemasaran', nilai: 'melayani' }] })
+      .expect(200);
+    expect(ok.body.sifatKerja).toBe(3);
+    const isi = await t.db.select({ unit: units.name, v: unitWorkNatures.adminValue }).from(unitWorkNatures).innerJoin(units, eq(units.id, unitWorkNatures.unitId)).where(eq(unitWorkNatures.waveId, t.ids.draftWaveId));
+    expect(Object.fromEntries(isi.map((x) => [x.unit, x.v]))).toEqual({ Operasional: 'saling', Pemasaran: 'melayani', Keuangan: 'tidak_tahu' });
+    const l = (await t.db.select().from(auditLogs).where(and(eq(auditLogs.companyId, t.ids.nusaId), eq(auditLogs.action, 'isi_sifat_kerja_admin'))))[0];
+    expect(l.newValue).toMatchObject({ sumber: 'unggah', divisi: { Operasional: 'saling', Keuangan: 'tidak_tahu', Pemasaran: 'melayani' } });
+
+    const a = await sari.get('/api/admin/sifat-kerja').expect(200);
+    expect(a.body.gelombang.status).toBe('draft');
+    expect(a.body.bisaDiubah).toBe(true);
+    expect(a.body.kartu).toMatchObject({ total: 3, dijawab: 0, tidakTahu: 1 });
+    const keu = a.body.divisi.find((x: { nama: string }) => x.nama === 'Keuangan');
+    expect(keu).toMatchObject({ status: 'tidak_tahu_menunggu', bisaUbah: true, bisaIngatkan: false });
+    // Pengingat hanya selama pengumpulan berjalan.
+    expect((await sari.post(`/api/admin/sifat-kerja/${keu.unitId}/ingatkan`).expect(409)).body.code).toBe('tidak_berjalan');
+    await sari.put(`/api/admin/sifat-kerja/${keu.unitId}`).send({ nilai: 'saling' }).expect(200);
+    // Tanpa sifatKerja di body: isian tidak diubah.
+    await sari.post('/api/admin/pegawai/terapkan').send({ rows, allowNewDivisions: [] }).expect(200);
+    expect((await t.db.select().from(unitWorkNatures).where(and(eq(unitWorkNatures.waveId, t.ids.draftWaveId), eq(unitWorkNatures.unitId, keu.unitId))))[0].adminValue).toBe('saling');
   });
 });
