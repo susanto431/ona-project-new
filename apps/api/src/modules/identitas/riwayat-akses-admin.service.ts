@@ -235,7 +235,10 @@ export class RiwayatAksesAdminService {
   async daftar(ctx: UserCtx, f: Filter) {
     const companyId = ctx.companyId!;
     const now = new Date();
-    const wave = await this.waves.current(companyId).catch(() => null);
+    // Gelombang ukur ulang yang belum dibuka (E15) belum punya kejadian: tetap tampilkan gelombang tertutup terbaru,
+    // supaya riwayat akses data dengan identitas tidak hilang dari layar setelah ukur ulang dijadwalkan.
+    const kini = await this.waves.current(companyId).catch(() => null);
+    const wave = kini && (kini.startsAt ?? kini.createdAt) > now ? await this.waves.untukAnalisis(companyId).catch(() => kini) : kini;
     const sejak = wave ? (wave.startsAt ?? wave.createdAt) : null;
     const semua = await this.semua(companyId);
     const gelombang = semua.filter((b) => !sejak || b.waktu >= sejak);
