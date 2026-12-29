@@ -165,13 +165,13 @@ describe('E15 Layar 2 · perbandingan antargelombang', () => {
     await rina.post('/api/admin/ukur-ulang/salin-kuesioner').expect(200);
     const draf = await irawan.get('/api/hasil/perbandingan').expect(200);
     expect(draf.body.keadaan).toBe('dijadwalkan');
-    expect(draf.body.tahapGelombang).toBe('draft');
+    expect(draf.body.tahapGelombang).toBe('disiapkan');
 
     const buka = addDays(wibDate(new Date()), 70);
     await rina.post('/api/admin/ukur-ulang').send({ startDate: buka, startTime: '08:00', endDate: addDays(buka, 14), endTime: '17:00' }).expect(200);
     const terjadwal = await irawan.get('/api/hasil/perbandingan').expect(200);
     expect(terjadwal.body.keadaan).toBe('dijadwalkan');
-    expect(terjadwal.body.tahapGelombang).toBe('scheduled');
+    expect(terjadwal.body.tahapGelombang).toBe('terjadwal');
     expect(terjadwal.body.gelombangLama.versi).toBe('1.0');
     expect(terjadwal.body.gelombangBaru.nomor).toBe(2);
 
@@ -183,7 +183,7 @@ describe('E15 Layar 2 · perbandingan antargelombang', () => {
       .where(eq(waves.id, baruId));
     const jalan = await siti.get('/api/hasil/perbandingan').expect(200);
     expect(jalan.body.keadaan).toBe('dijadwalkan');
-    expect(jalan.body.tahapGelombang).toBe('running');
+    expect(jalan.body.tahapGelombang).toBe('berjalan');
     expect(jalan.body.kalimat).toMatch(/^Gelombang 2 sedang dikumpulkan sampai .+ Perbandingan tampil setelah tim analis memeriksa dan menerbitkan hasil gelombang 2\. Anda akan menerima email saat terbit\.$/);
     expect(jalan.body.tahap).toHaveLength(4);
     expect(jalan.body.tahap[0]).toMatchObject({ label: 'Pengumpulan berjalan', status: 'berjalan' });

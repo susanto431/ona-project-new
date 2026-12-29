@@ -174,7 +174,7 @@ export class PerbandinganService {
         peran,
         keadaan: u.keadaan,
         tersedia: false,
-        tahapGelombang: u.baru.status as 'draft' | 'scheduled' | 'running' | 'closed',
+        tahapGelombang: this.tahapGelombang(u.baru),
         kalimat: this.kalimatBelum(u.keadaan, u.baru, baru.nomor, lama.nomor, !!u.vLama),
         tautan,
         gelombangLama: lama,
@@ -252,11 +252,21 @@ export class PerbandinganService {
     const ujung = `Perbandingan tampil setelah tim analis memeriksa dan menerbitkan hasil gelombang ${nBaru}. Anda akan menerima email saat terbit.`;
     if (k === 'dijadwalkan') {
       if (w.status === 'running') return `Gelombang ${nBaru} sedang dikumpulkan sampai ${tglJam(w.endsAt) ?? 'tanggal tutup'}. ${ujung}`;
-      if (w.status === 'scheduled' && w.startsAt) return `Ukur ulang dijadwalkan ${tgl(w.startsAt)} sampai ${tgl(w.endsAt)}. ${ujung}`;
+      if (this.tahapGelombang(w) === 'terjadwal') return `Ukur ulang dijadwalkan ${tgl(w.startsAt)} sampai ${tgl(w.endsAt)}. ${ujung}`;
       return `Ukur ulang sedang disiapkan admin perusahaan. ${ujung}`;
     }
     if (!lamaTerbit) return `Hasil gelombang ${nLama} belum terbit, jadi belum ada yang bisa dibandingkan. Perbandingan tampil setelah hasil kedua gelombang diterbitkan tim analis.`;
     return `Pengumpulan gelombang ${nBaru} sudah ditutup ${tglJam(w.closedAt ?? w.endsAt) ?? ''}. ${ujung}`.replace('  ', ' ');
+  }
+
+  /**
+   * Gelombang ukur ulang tetap berstatus draft sampai kuesioner dikunci di A5, walau jadwal E15 sudah disimpan:
+   * disiapkan = belum ada jadwal; terjadwal = jadwal tersimpan, belum dibuka; berjalan; ditutup.
+   */
+  private tahapGelombang(w: Wave): 'disiapkan' | 'terjadwal' | 'berjalan' | 'ditutup' {
+    if (w.status === 'closed') return 'ditutup';
+    if (w.status === 'running') return 'berjalan';
+    return w.startsAt && w.endsAt ? 'terjadwal' : 'disiapkan';
   }
 
   /** Tahap gelombang ukur ulang (papan E15 "Tahap gelombang 2"). */

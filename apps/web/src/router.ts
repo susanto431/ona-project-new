@@ -64,7 +64,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/hasil', component: () => import('@/pages/g2/hasil/HasilSurvei.vue'), meta: { area: 'user', roles: PEMBACA, title: 'Hasil survei', layar: 'E7' } },
   { path: '/hasil/temuan/:kode', component: () => import('@/pages/g2/hasil/HasilSurvei.vue'), meta: { area: 'user', roles: PEMBACA, title: 'Hasil survei', layar: 'E7' } },
   { path: '/hasil/laporan', component: () => import('@/pages/g2/hasil/Laporan.vue'), meta: { area: 'user', roles: PEMBACA, title: 'Laporan', layar: 'E9' } },
-  { path: '/hasil/perbandingan', component: Segera, meta: { area: 'user', roles: ['management'], title: 'Perbandingan antargelombang', layar: 'E15' } },
+  { path: '/hasil/perbandingan', component: () => import('@/pages/g2/perbandingan/Perbandingan.vue'), meta: { area: 'user', roles: ['management', 'hr_manager', 'unit_head'], title: 'Perbandingan antargelombang', layar: 'E15' } },
   { path: '/program', component: () => import('@/pages/g2/tindak-lanjut/Program.vue'), meta: { area: 'user', roles: ['management', 'analyst', 'hr_manager'], title: 'Program tindak lanjut', layar: 'E14' } },
   { path: '/hr/data-identitas', component: () => import('@/pages/g2/data-identitas/DataIdentitas.vue'), meta: { area: 'user', roles: HR, title: 'Data dengan identitas peserta', layar: 'E10' } },
   { path: '/hr/tindak-lanjut', component: () => import('@/pages/g2/tindak-lanjut/TindakLanjutIndividu.vue'), meta: { area: 'user', roles: HR, title: 'Tindak lanjut individu', layar: 'E14' } },
