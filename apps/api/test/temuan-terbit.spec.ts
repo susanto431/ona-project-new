@@ -250,4 +250,15 @@ describe('E4–E6 · peta pola, validasi temuan, terbitkan', () => {
     const st = await fajar.get('/api/analisis/terbit').expect(200);
     expect(st.body.versi.map((x: { versi: string; status: string }) => `${x.versi}:${x.status}`)).toEqual(['1.1:terbit', '1.0:ditarik']);
   }, 240_000);
+  it('setelah ukur ulang dijadwalkan (gelombang draf baru), E4–E6 tetap membaca gelombang yang sudah ditutup', async () => {
+    const rina = await t.login('rina@sinarcontoh.example');
+    await rina.post('/api/admin/ukur-ulang/salin-kuesioner').expect(200);
+    const j = await fajar.get('/api/analisis/jaringan').expect(200);
+    expect(j.body.keadaan).toBe('siap');
+    const tm = await fajar.get('/api/analisis/temuan').expect(200);
+    expect(tm.body.temuan.length).toBeGreaterThan(0);
+    const st = await fajar.get('/api/analisis/terbit').expect(200);
+    expect(st.body.keadaan).toBe('siap');
+    expect(st.body.berlaku.versi).toBe('1.1');
+  }, 120_000);
 });

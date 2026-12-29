@@ -50,7 +50,7 @@ export class TemuanService {
 
   /** Keadaan analisis + run selesai terakhir. */
   async keadaan(companyId: string): Promise<{ w: Wave; keadaan: KeadaanTemuan; run: Run | null }> {
-    const w = await this.waves.current(companyId);
+    const w = await this.waves.untukAnalisis(companyId);
     if (w.status !== 'closed') return { w, keadaan: 'belum_ditutup', run: null };
     const [terakhir, selesai] = await Promise.all([this.analisis.runTerakhir(companyId, w.id), this.analisis.runSelesai(companyId, w.id)]);
     if (selesai) return { w, keadaan: 'siap', run: selesai };
