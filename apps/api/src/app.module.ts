@@ -14,6 +14,8 @@ import { UkurUlangModule } from './modules/ukur-ulang/ukur-ulang.module';
 import { TriangulasiModule } from './modules/analisis/triangulasi/triangulasi.module';
 import { DataIdentitasModule } from './modules/data-identitas/data-identitas.module';
 import { TindakLanjutModule } from './modules/tindak-lanjut/tindak-lanjut.module';
+import { HasilModule } from './modules/hasil/hasil.module';
+import { SifatKerjaModule } from './modules/sifat-kerja/sifat-kerja.module';
 import { DevController } from './modules/dev/dev.controller';
 import { HealthController } from './modules/dev/health.controller';
 
@@ -22,7 +24,7 @@ export class AppModule {
   static register(handle: DbHandle): DynamicModule {
     return {
       module: AppModule,
-      imports: [DbModule.forRoot(handle), CommonModule, AuthModule, PersiapanModule, RespondenModule, PemantauanModule, PlatformModule, IdentitasModule, AnalisisModule, ParameterModule, UkurUlangModule, TriangulasiModule, DataIdentitasModule, TindakLanjutModule],
+      imports: [DbModule.forRoot(handle), CommonModule, AuthModule, PersiapanModule, RespondenModule, PemantauanModule, PlatformModule, IdentitasModule, AnalisisModule, ParameterModule, UkurUlangModule, TriangulasiModule, DataIdentitasModule, TindakLanjutModule, HasilModule, SifatKerjaModule],
       controllers: [HealthController, DevController],
     };
   }
