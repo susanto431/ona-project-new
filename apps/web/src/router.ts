@@ -7,11 +7,20 @@ declare module 'vue-router' {
     area: 'public' | 'step' | 'user' | 'respondent' | 'platform';
     roles?: Role[];
     title?: string;
+    /** Kode layar desain (mis. 'E7'), untuk layar Gelombang 2. */
+    layar?: string;
   }
 }
 
 const ADMIN: Role[] = ['company_admin'];
 const MONITOR: Role[] = ['company_admin', 'analyst', 'hr_manager'];
+// Gelombang 2 (docs/G2-SPESIFIKASI.md)
+const ANALIS: Role[] = ['analyst'];
+const PEMBACA: Role[] = ['management', 'hr_manager'];
+const HR: Role[] = ['hr_manager'];
+const KEPALA: Role[] = ['unit_head'];
+/** Layar G2 yang belum dibangun: pembangun mengganti `component` rute ini dengan halamannya. */
+const Segera = () => import('@/pages/g2/Segera.vue');
 
 const routes: RouteRecordRaw[] = [
   { path: '/', redirect: () => '/mulai', meta: { area: 'public' } },
@@ -39,6 +48,40 @@ const routes: RouteRecordRaw[] = [
   { path: '/admin/pemantauan', component: () => import('@/pages/pemantauan/Pemantauan.vue'), meta: { area: 'user', roles: MONITOR, title: 'Pemantauan' } },
   { path: '/admin/pemantauan/orang/:id', component: () => import('@/pages/pemantauan/DetailResponden.vue'), meta: { area: 'user', roles: ADMIN, title: 'Detail responden' } },
   { path: '/unit', component: () => import('@/pages/unit/BerandaUnit.vue'), meta: { area: 'user', roles: ['unit_head'], title: 'Beranda unit' } },
+
+  // Gelombang 2 · tim analis (E1–E6, E11, E13)
+  { path: '/analisis', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Ruang analisis', layar: 'E1' } },
+  { path: '/analisis/uji-kualitas', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Uji kualitas data', layar: 'E2' } },
+  { path: '/analisis/sifat-kerja', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Sifat kerja tim', layar: 'E3' } },
+  { path: '/analisis/peta', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Peta dan pola', layar: 'E4' } },
+  { path: '/analisis/temuan', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Validasi temuan', layar: 'E5' } },
+  { path: '/analisis/temuan/:kode', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Validasi temuan', layar: 'E5' } },
+  { path: '/analisis/terbitkan', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Terbitkan', layar: 'E6' } },
+  { path: '/analisis/parameter', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Parameter analisis', layar: 'E11' } },
+  { path: '/analisis/triangulasi', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Triangulasi data tambahan', layar: 'E13' } },
+
+  // Gelombang 2 · pembaca hasil (E7, E9, E15 Layar 2) dan HR manager (E10, E14)
+  { path: '/hasil', component: Segera, meta: { area: 'user', roles: PEMBACA, title: 'Hasil survei', layar: 'E7' } },
+  { path: '/hasil/temuan/:kode', component: Segera, meta: { area: 'user', roles: PEMBACA, title: 'Hasil survei', layar: 'E7' } },
+  { path: '/hasil/laporan', component: Segera, meta: { area: 'user', roles: PEMBACA, title: 'Laporan', layar: 'E9' } },
+  { path: '/hasil/perbandingan', component: Segera, meta: { area: 'user', roles: ['management'], title: 'Perbandingan antargelombang', layar: 'E15' } },
+  { path: '/program', component: Segera, meta: { area: 'user', roles: ['management', 'analyst', 'hr_manager'], title: 'Program tindak lanjut', layar: 'E14' } },
+  { path: '/hr/data-identitas', component: Segera, meta: { area: 'user', roles: HR, title: 'Data dengan identitas peserta', layar: 'E10' } },
+  { path: '/hr/tindak-lanjut', component: Segera, meta: { area: 'user', roles: HR, title: 'Tindak lanjut individu', layar: 'E14' } },
+
+  // Gelombang 2 · kepala divisi (E3, E8, E9, E14)
+  { path: '/unit/hasil', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Hasil divisi', layar: 'E8' } },
+  { path: '/unit/sifat-kerja', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Sifat kerja divisi', layar: 'E3' } },
+  { path: '/unit/laporan', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Laporan divisi', layar: 'E9' } },
+  { path: '/unit/program', component: Segera, meta: { area: 'user', roles: KEPALA, title: 'Program tindak lanjut', layar: 'E14' } },
+
+  // Gelombang 2 · admin perusahaan (E3, E12, E15 Layar 1)
+  { path: '/admin/sifat-kerja', component: Segera, meta: { area: 'user', roles: ADMIN, title: 'Sifat kerja tim', layar: 'E3' } },
+  { path: '/admin/riwayat-akses', component: () => import('@/pages/g2/identitas/RiwayatAkses.vue'), meta: { area: 'user', roles: ADMIN, title: 'Riwayat akses data dengan identitas peserta', layar: 'E12' } },
+  { path: '/admin/ukur-ulang', component: Segera, meta: { area: 'user', roles: ADMIN, title: 'Ukur ulang', layar: 'E15' } },
+
+  // Bantuan (menu semua peran; isi belum didesain)
+  { path: '/bantuan', component: Segera, meta: { area: 'user', title: 'Bantuan' } },
 
   // Admin platform (MVP-D1/D2): hanya sesi dalam mode platform
   { path: '/platform', component: () => import('@/pages/platform/Perusahaan.vue'), meta: { area: 'platform', title: 'Perusahaan' } },

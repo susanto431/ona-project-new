@@ -12,7 +12,7 @@ import PageHero from './_komponen/PageHero.vue';
 import Notice from './_komponen/Notice.vue';
 import { errMsg, useLoad } from './_komponen/useLoad';
 
-type Role = 'company_admin' | 'analyst' | 'hr_manager' | 'unit_head';
+type Role = 'company_admin' | 'analyst' | 'hr_manager' | 'unit_head' | 'management';
 type Item = {
   roleId: string; userId: string; name: string; email: string; role: Role; roleLabel: string; unit: string | null; position: string | null; isPartner: boolean;
   expiresAt: string | null; invitedAt: string | null; deactivatedAt: string | null; status: 'active' | 'invited' | 'not_invited' | 'inactive' | 'expired'; mfa: string; isSelf: boolean;
@@ -21,6 +21,8 @@ type Item = {
 };
 type Res = {
   companyName: string; unitHeadTitle: string; items: Item[]; hr: { used: number; max: number }; divisions: { id: string; name: string }[];
+  /** G2: Manajemen perusahaan, maks. 5 orang per perusahaan. */
+  management: { used: number; max: number };
   headsWithoutAccount: { unitId: string; unit: string; employeeId: string; name: string; email: string | null; position: string }[];
   /** US-64: survei sudah dibuka dan belum ada HR manager → peserta perlu dimintai persetujuan. */
   hrPerluPersetujuan: boolean;
@@ -101,6 +103,7 @@ async function confirmDeact() {
 const ROLES: { key: Role; label: string; desc: string }[] = [
   { key: 'analyst', label: 'Tim analis', desc: 'Menyusun kuesioner dan membaca jawaban dengan identitas peserta.' },
   { key: 'hr_manager', label: 'HR manager', desc: 'Membaca jawaban dengan identitas peserta dan hasil analisis. Maks. 2 orang.' },
+  { key: 'management', label: 'Manajemen perusahaan', desc: 'Membaca hasil survei, laporan, dan program tindak lanjut seluruh perusahaan, tanpa nama peserta. Maks. 5 orang.' },
   { key: 'company_admin', label: 'Admin perusahaan', desc: 'Mengelola data pegawai, jadwal, dan pemantauan. Tidak melihat jawaban.' },
   { key: 'unit_head', label: 'Kepala unit', desc: 'Melihat persentase pengisian unitnya, tanpa nama.' },
 ];
@@ -285,6 +288,7 @@ const today = new Date().toISOString().slice(0, 10);
                 <tr><td class="b2s">Kepala unit</td><td class="b2">Persentase pengisian unitnya, tanpa nama. Diperbarui setiap hari pukul 18.00.</td><td class="b2">Tidak wajib</td><td class="b2">1 per unit</td></tr>
                 <tr><td class="b2s">Tim analis</td><td class="b2">Jawaban dengan identitas peserta untuk analisis. Mitra memakai tanggal akses berakhir.</td><td class="b2">Wajib, kode lewat email</td><td class="b2">Tanpa batas</td></tr>
                 <tr><td class="b2s">HR manager</td><td class="b2">Jawaban dengan identitas peserta dan hasil analisis. Bila ditambahkan sesudah survei dibuka, hanya melihat peserta yang menyetujui lewat email atau Data saya.</td><td class="b2">Wajib, kode lewat email</td><td class="b2 tnum">Maks. 2 orang</td></tr>
+                <tr><td class="b2s">Manajemen perusahaan</td><td class="b2">Hasil survei, laporan, dan program tindak lanjut seluruh perusahaan setelah hasil terbit. Tanpa nama peserta.</td><td class="b2">Tidak wajib</td><td class="b2 tnum">Maks. {{ data.management.max }} orang</td></tr>
               </tbody>
             </table>
           </div>

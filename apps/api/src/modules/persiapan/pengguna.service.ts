@@ -21,11 +21,13 @@ const ROLE_LABEL: Record<string, string> = {
   management: 'Manajemen perusahaan',
 };
 const HR_MAX = 2;
+/** Manajemen perusahaan (G2, kanon §12.13): diberikan admin perusahaan di A6, maksimal 5 orang per perusahaan. */
+export const MANAJEMEN_MAX = 5;
 
 export type InviteInput = {
   email: string;
   name: string;
-  role: 'company_admin' | 'analyst' | 'hr_manager' | 'unit_head';
+  role: 'company_admin' | 'analyst' | 'hr_manager' | 'unit_head' | 'management';
   unitId?: string | null;
   isPartner?: boolean;
   expiresAt?: string | null;
@@ -84,7 +86,8 @@ export class PenggunaService {
       .map((h) => ({ unitId: h.unitId, unit: h.unit, employeeId: h.empId, name: h.name, email: h.email, position: h.pos }));
     const order: Record<string, number> = { company_admin: 0, analyst: 1, hr_manager: 2, management: 3, unit_head: 4, operator: 5 };
     items.sort((a, b) => (a.deactivatedAt ? 1 : 0) - (b.deactivatedAt ? 1 : 0) || order[a.role] - order[b.role] || a.name.localeCompare(b.name, 'id'));
-    const hrActive = items.filter((i) => i.role === 'hr_manager' && (i.status === 'active' || i.status === 'invited' || i.status === 'not_invited')).length;
+    const terpakai = (role: string) => items.filter((i) => i.role === role && (i.status === 'active' || i.status === 'invited' || i.status === 'not_invited')).length;
+    const hrActive = terpakai('hr_manager');
     const divisions = await this.db
       .select({ id: units.id, name: units.name })
       .from(units)
@@ -94,7 +97,8 @@ export class PenggunaService {
     const ringkas = await this.akses.ringkasPeran(items.filter((i) => i.role === 'hr_manager').map((i) => i.roleId));
     const withAkses = items.map((i) => ({ ...i, persetujuanPeserta: ringkas.get(i.roleId) ?? null }));
     return {
-      companyName: company.name, unitHeadTitle: company.unitHeadTitle, items: withAkses, headsWithoutAccount: pending, hr: { used: hrActive, max: HR_MAX }, divisions,
+      companyName: company.name, unitHeadTitle: company.unitHeadTitle, items: withAkses, headsWithoutAccount: pending, hr: { used: hrActive, max: HR_MAX },
+      management: { used: terpakai('management'), max: MANAJEMEN_MAX }, divisions,
       // US-64: menambah HR manager sekarang memerlukan alasan + persetujuan peserta
       hrPerluPersetujuan: await this.akses.perluPersetujuan(companyId, 'hr_manager', wave),
     };
@@ -197,6 +201,12 @@ export class PenggunaService {
     if (input.role === 'hr_manager') {
       const hr = await this.db.select({ id: userRoles.id }).from(userRoles).where(and(eq(userRoles.companyId, companyId), eq(userRoles.role, 'hr_manager'), this.activeCond()));
       if (hr.length >= HR_MAX) throw conflict('hr_limit', 'HR manager sudah 2 orang (maksimal). Nonaktifkan salah satu dulu.');
+    }
+    if (input.role === 'management') {
+      const mg = await this.db.select({ id: userRoles.id }).from(userRoles).where(and(eq(userRoles.companyId, companyId), eq(userRoles.role, 'management'), this.activeCond()));
+      if (mg.length >= MANAJEMEN_MAX) {
+        throw conflict('management_limit', `Manajemen perusahaan sudah ${MANAJEMEN_MAX} orang (maksimal). Nonaktifkan salah satu dulu.`, { fields: { role: `Manajemen perusahaan maksimal ${MANAJEMEN_MAX} orang.` } });
+      }
     }
 
     let roleId: string;
