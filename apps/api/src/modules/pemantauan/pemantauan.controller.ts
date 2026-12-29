@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import type { Response } from 'express';
 import { z } from 'zod';
 import { CronOnly, CurrentCtx, Roles } from '../../common/auth/decorators';
+import { UkurUlangService } from '../ukur-ulang/ukur-ulang.service';
 import type { UserCtx } from '../../common/auth/context';
 import { ZodPipe } from '../../common/zod.pipe';
 import { notFound } from '../../common/errors';
@@ -305,7 +306,17 @@ export class CronController {
   constructor(
     private readonly jadwal: JadwalService,
     private readonly laporan: LaporanBukanSayaService,
+    private readonly ukurUlang: UkurUlangService,
   ) {}
+
+  /** E15 (G2): pengingat ukur ulang H-1 bulan / H-2 minggu / hari H ikut cron pengingat 09.00 WIB. Gagal di sini tidak menghentikan pengingat G1. */
+  private async prosesUkurUlang() {
+    try {
+      return await this.ukurUlang.cron();
+    } catch {
+      return null;
+    }
+  }
 
   /** MVP-B1d: laporan "Saya bukan …" yang sudah lewat 30 menit ikut diputuskan di setiap cron. */
   private async prosesLaporan() {
@@ -320,7 +331,8 @@ export class CronController {
   @Get('pengingat')
   async pengingat() {
     const laporanBukanSaya = await this.prosesLaporan();
-    return { ...(await this.jadwal.cronPengingat()), laporanBukanSaya };
+    const hasil = await this.jadwal.cronPengingat();
+    return { ...hasil, laporanBukanSaya, ukurUlang: await this.prosesUkurUlang() };
   }
 
   @CronOnly()

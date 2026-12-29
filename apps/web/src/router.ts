@@ -57,7 +57,7 @@ const routes: RouteRecordRaw[] = [
   { path: '/analisis/temuan', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Validasi temuan', layar: 'E5' } },
   { path: '/analisis/temuan/:kode', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Validasi temuan', layar: 'E5' } },
   { path: '/analisis/terbitkan', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Terbitkan', layar: 'E6' } },
-  { path: '/analisis/parameter', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Parameter analisis', layar: 'E11' } },
+  { path: '/analisis/parameter', component: () => import('@/pages/g2/analisis/Parameter.vue'), meta: { area: 'user', roles: ANALIS, title: 'Parameter analisis', layar: 'E11' } },
   { path: '/analisis/triangulasi', component: Segera, meta: { area: 'user', roles: ANALIS, title: 'Triangulasi data tambahan', layar: 'E13' } },
 
   // Gelombang 2 · pembaca hasil (E7, E9, E15 Layar 2) dan HR manager (E10, E14)
@@ -78,7 +78,7 @@ const routes: RouteRecordRaw[] = [
   // Gelombang 2 · admin perusahaan (E3, E12, E15 Layar 1)
   { path: '/admin/sifat-kerja', component: Segera, meta: { area: 'user', roles: ADMIN, title: 'Sifat kerja tim', layar: 'E3' } },
   { path: '/admin/riwayat-akses', component: () => import('@/pages/g2/identitas/RiwayatAkses.vue'), meta: { area: 'user', roles: ADMIN, title: 'Riwayat akses data dengan identitas peserta', layar: 'E12' } },
-  { path: '/admin/ukur-ulang', component: Segera, meta: { area: 'user', roles: ADMIN, title: 'Ukur ulang', layar: 'E15' } },
+  { path: '/admin/ukur-ulang', component: () => import('@/pages/g2/ukur-ulang/UkurUlang.vue'), meta: { area: 'user', roles: ADMIN, title: 'Ukur ulang', layar: 'E15' } },
 
   // Bantuan (menu semua peran; isi belum didesain)
   { path: '/bantuan', component: Segera, meta: { area: 'user', title: 'Bantuan' } },
