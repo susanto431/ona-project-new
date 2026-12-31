@@ -11,7 +11,9 @@ import { ApiError, get, put } from '@/lib/api';
 import { fmtTime } from '@/lib/format';
 import RespFrame from './RespFrame.vue';
 import KerangkaLaptop from './KerangkaLaptop.vue';
-import { answeredCount, berikut, lastSaved, posisi, sebelum, statusButir, terlihat, totalWajib, useSaya, type AnswerStatus, type Saya } from './saya';
+import PitaUbah from './PitaUbah.vue';
+import LembarKosong from './LembarKosong.vue';
+import { answeredCount, berikut, lastSaved, posisi, sebelum, statusButir, tandaiStatus, terlihat, totalWajib, useSaya, type AnswerStatus, type Saya } from './saya';
 import './responden.css';
 
 const TEKS_MAKS = 500;
@@ -95,7 +97,7 @@ async function doSave(): Promise<boolean> {
   dirty = false;
   save.state = 'saving';
   try {
-    const r = await put<{ status: AnswerStatus; count: number; stepsDone: number; respondentStatus: Saya['status']; savedAt: string; dihapus: number }>(
+    const r = await put<{ status: AnswerStatus; count: number; stepsDone: number; respondentStatus: Saya['status']; savedAt: string; dihapus: number; answersChangedAt: string | null }>(
       `/r/jawaban/${encodeURIComponent(butir.value.code)}`,
       body(),
     );
@@ -113,7 +115,7 @@ async function doSave(): Promise<boolean> {
       dihapusInfo.value = r.dihapus ? `Jawaban di ${r.dihapus} pertanyaan lanjutan dihapus karena tidak berlaku lagi.` : '';
     }
     props.saya.stepsDone = r.stepsDone;
-    props.saya.status = r.respondentStatus;
+    tandaiStatus(props.saya, r.respondentStatus, r.answersChangedAt);
     return true;
   } catch (e) {
     dirty = true;
@@ -162,11 +164,33 @@ function statusOf(i: Saya['items'][number]) {
 }
 const penuh = computed(() => !!item.value && units.value.length >= item.value.maxUnits);
 function toggleUnit(id: string) {
-  if (units.value.includes(id)) units.value = units.value.filter((x) => x !== id);
-  else if (!penuh.value) units.value = [...units.value, id];
-  else return;
+  if (units.value.includes(id)) {
+    const lepas = () => {
+      units.value = units.value.filter((x) => x !== id);
+      schedule(500);
+    };
+    // MVP-B4f: melepas divisi terakhir di pertanyaan wajib setelah jawaban terkirim → tanya dulu.
+    if (modeUbah.value && butir.value.wajib !== false && units.value.length === 1) tanya.value = { terapkan: lepas, nama: namaUnit(id) };
+    else lepas();
+    return;
+  }
+  if (penuh.value) return;
+  units.value = [...units.value, id];
   schedule(500);
 }
+
+// ------------------------------------------------------------ MVP-B4f mengubah jawaban yang sudah terkirim
+const modeUbah = computed(() => props.saya.status === 'complete');
+const tanya = ref<{ terapkan: () => void; nama: string } | null>(null);
+function lembarKosongkan() {
+  const t = tanya.value;
+  tanya.value = null;
+  t?.terapkan();
+}
+/** Pilih divisi wajib yang kosong setelah jawaban pernah terkirim (status kembali Sebagian). */
+const kosongSetelahKirim = computed(
+  () => !modeUbah.value && !!props.saya.pernahTerkirimAt && item.value?.kind === 'divisi' && butir.value.wajib !== false && !units.value.length && !disembunyikan.value,
+);
 function ketik() {
   if (teks.value.length > TEKS_MAKS) teks.value = teks.value.slice(0, TEKS_MAKS);
   schedule(900);
@@ -270,6 +294,11 @@ const namaUnit = (id: string) => item.value?.pilihan.find((p) => p.id === id)?.n
           <p v-if="item.kind === 'divisi' && item.pilihan.length" class="b2 muted" style="margin: 0">Pilih paling banyak {{ item.maxUnits }}. Divisi Anda sendiri tidak ditampilkan.</p>
           <p v-else-if="item.kind === 'teks'" class="b2 muted" style="margin: 0">Boleh dikosongkan. Tulis singkat dengan kata-kata Anda sendiri.</p>
         </div>
+        <PitaUbah v-if="modeUbah" />
+        <div v-if="kosongSetelahKirim" class="r-warnbox flex flex-col gap-1" role="status">
+          <span class="b2s flex gap-2 items-center"><i class="ri-error-warning-line" aria-hidden="true"></i>Pertanyaan ini kosong</span>
+          <span class="b2">Jawaban Anda belum terkirim lagi. Pilih divisi, lalu kirim dari layar Periksa.</span>
+        </div>
 
         <div v-if="disembunyikan" class="info flex gap-2 items-start">
           <i class="ri-information-line" aria-hidden="true" style="font-size: 20px; flex: none"></i>
@@ -370,6 +399,7 @@ const namaUnit = (id: string) => item.value?.pilihan.find((p) => p.id === id)?.n
       </div>
     </template>
   </component>
+  <LembarKosong :open="!!tanya" :nama="tanya?.nama ?? ''" :bisa-tidak-ada="false" @batal="tanya = null" @tidak-ada="tanya = null" @kosongkan="lembarKosongkan" />
 </template>
 
 <style scoped>

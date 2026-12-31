@@ -11,6 +11,7 @@ import { ApiError, get, post } from '@/lib/api';
 import { fmtNum } from '@/lib/format';
 import PageHero from '@/pages/admin/_komponen/PageHero.vue';
 import Notice from '@/pages/admin/_komponen/Notice.vue';
+import AturanJadwalUkurUlang, { type AturanUkurUlang } from '@/components/jadwal/AturanJadwalUkurUlang.vue';
 import { errFields, errMsg, fmtYmd, hm, useLoad } from '@/pages/admin/_komponen/useLoad';
 
 type Jenis = 'h_min_1_bulan' | 'h_min_2_minggu' | 'hari_h';
@@ -33,7 +34,7 @@ type Data = {
   usulan: Jadwal | null;
   baru: {
     id: string; nomor: number; nama: string; sebutan: string | null; status: string; jadwal: Jadwal | null; dijadwalkanPada: string | null; dijadwalkanOleh: string | null;
-    disalinPada: string | null; disalinOleh: string | null; kuesionerDikunci: boolean; bisaUbahJadwal: boolean;
+    disalinPada: string | null; disalinOleh: string | null; kuesionerDikunci: boolean; bisaUbahJadwal: boolean; aturanJadwal?: AturanUkurUlang;
   } | null;
   kuesioner: {
     jaringan: number; pertanyaan: number; sama: number; tidakBisa: number; disalinPada: string | null; diubahOleh: string | null; diubahPada: string | null; pemberitahuan: string;
@@ -580,6 +581,9 @@ const teksTersimpan = computed(() => {
                   <span class="b2">{{ jarak }}</span>
                 </div>
               </section>
+
+              <!-- US-74 · Aturan ubah dan hapus jadwal (MVP-A4c) -->
+              <AturanJadwalUkurUlang v-if="data.baru?.aturanJadwal" :aturan="data.baru.aturanJadwal" :sebutan="n2" @tersimpan="(r) => (data = r as Data)" />
 
               <!-- 2 · Kuesioner -->
               <section id="e15-kuesioner" class="card flex flex-col gap-4" aria-labelledby="e15-h2">

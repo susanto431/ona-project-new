@@ -46,6 +46,7 @@ const KOLOM: Record<Exclude<Lembar, 'panduan'>, { judul: string; kolom: Kolom[] 
       { header: 'Mulai mengisi (WIB)', key: 'mulai', width: 20, arti: 'Waktu pertama menjawab (YYYY-MM-DD HH:MM, WIB).' },
       { header: 'Selesai mengisi (WIB)', key: 'selesai', width: 20, arti: 'Waktu mengirim jawaban (YYYY-MM-DD HH:MM, WIB).' },
       { header: 'Lama mengisi (menit)', key: 'menit', width: 18, arti: 'Selisih mulai dan selesai, dibulatkan ke menit. Kosong bila belum selesai.' },
+      { header: 'Terakhir diubah (WIB)', key: 'diubah', width: 20, arti: 'Waktu terakhir peserta mengubah jawaban setelah mengirim (YYYY-MM-DD HH:MM, WIB), termasuk mengosongkan pertanyaan. Kosong bila tidak pernah diubah setelah kirim. Isi jawaban yang diubah tidak dicatat.' },
     ],
   },
   ikatan: {
@@ -160,6 +161,7 @@ export class DataMentahService {
       mulai: waktu(r.startedAt),
       selesai: r.status === 'complete' ? waktu(r.submittedAt) : '',
       menit: r.status === 'complete' && r.startedAt && r.submittedAt ? Math.max(0, Math.round((r.submittedAt.getTime() - r.startedAt.getTime()) / 60_000)) : '',
+      diubah: waktu(r.answersChangedAt),
     }));
 
     const q = await this.waves.questionnaire(waveId);

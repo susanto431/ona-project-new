@@ -11,6 +11,9 @@ import PageHero from './_komponen/PageHero.vue';
 import Notice from './_komponen/Notice.vue';
 import Dikeluarkan from './_komponen/Dikeluarkan.vue';
 import KalimatPengantar from './_komponen/KalimatPengantar.vue';
+import UbahJadwalDialog from '@/components/jadwal/UbahJadwalDialog.vue';
+import HapusJadwalDialog from '@/components/jadwal/HapusJadwalDialog.vue';
+import { pesanHapus, pesanUbah, type HasilHapus, type HasilUbah, type KondisiJadwal } from '@/components/jadwal/jadwal';
 import { daysLabel, errFields, errMsg, fmtYmd, hm, useLoad } from './_komponen/useLoad';
 
 type J = {
@@ -128,6 +131,7 @@ const nav = computed(() => [
 
 async function save() {
   submitted.value = true;
+  hasil.value = null;
   serverMsg.value = '';
   if (errList.value.length) {
     if (!okDates.value) ed.jadwal = true;
@@ -190,9 +194,35 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', onUnload));
 const locked = computed(() => !!data.value && !data.value.editable);
 const lockedText = computed(() =>
   data.value?.status === 'scheduled'
-    ? 'Survei sudah dijadwalkan. Jadwal terkunci untuk diubah di sini; batalkan jadwal dulu di Tinjau & jadwalkan bila perlu mengubah.'
-    : 'Survei sudah berjalan. Jadwal terkunci untuk diubah di sini; perpanjang dari Pemantauan.',
+    ? 'Survei sudah dijadwalkan. Jadwal bisa diubah atau dihapus sampai survei dibuka. Bagian lain terkunci.'
+    : data.value?.status === 'running'
+      ? 'Survei sudah berjalan. Hanya tanggal tutup yang bisa diubah. Jadwal bisa dihapus selama belum ada peserta yang mulai mengisi.'
+      : 'Pengumpulan sudah ditutup. Jadwal tidak bisa diubah.',
 );
+
+// MVP-A4c · US-72 ubah jadwal, US-73 hapus jadwal (survei terjadwal atau berjalan).
+const kondisi = ref<KondisiJadwal | null>(null);
+const dlg = reactive({ ubah: false, hapus: false });
+const hasil = ref<{ judul: string; teks: string } | null>(null);
+async function muatKondisi() {
+  kondisi.value = null;
+  if (!data.value || !['scheduled', 'running'].includes(data.value.status)) return;
+  try {
+    kondisi.value = await get<KondisiJadwal>('/admin/jadwal/kondisi');
+  } catch {
+    /* tombol Ubah dan Hapus tidak tampil; muat ulang halaman untuk mencoba lagi */
+  }
+}
+watch(() => data.value?.status, muatKondisi, { immediate: true });
+async function sesudahUbah(r: HasilUbah) {
+  hasil.value = { judul: 'Jadwal baru tersimpan.', teks: `${pesanUbah(r)} Tercatat di riwayat perubahan.` };
+  await load(true);
+  await muatKondisi();
+}
+async function sesudahHapus(r: HasilHapus) {
+  hasil.value = { judul: 'Jadwal dihapus.', teks: pesanHapus(r) };
+  await load(true);
+}
 </script>
 
 <template>
@@ -206,6 +236,7 @@ const lockedText = computed(() =>
           :status="locked ? `${rentang}.` : 'Semua bagian sudah terisi nilai yang disarankan. Periksa dampaknya, ubah bila perlu, lalu simpan dan tinjau.'"
         />
 
+        <Notice v-if="hasil" kind="good"><span><span class="b2s">{{ hasil.judul }}</span> {{ hasil.teks }}</span></Notice>
         <Notice v-if="locked" kind="info"><span>{{ lockedText }}</span></Notice>
         <Notice v-if="submitted && errList.length" kind="alert">
           <div class="flex flex-col gap-1">
@@ -230,6 +261,12 @@ const lockedText = computed(() =>
                   </div>
                 </div>
                 <button v-if="!locked" class="btn btn-secondary btn-sm" type="button" :aria-expanded="ed.jadwal" @click="ed.jadwal = !ed.jadwal">{{ ed.jadwal ? 'Selesai' : 'Ubah' }}</button>
+                <div v-else-if="kondisi?.bisaUbah" class="flex flex-wrap gap-2">
+                  <button class="btn btn-secondary btn-sm" type="button" @click="(hasil = null), (dlg.ubah = true)"><i class="ri-edit-line" aria-hidden="true"></i>Ubah jadwal</button>
+                  <button class="btn btn-secondary btn-sm" type="button" style="color: var(--status-alert-text)" @click="(hasil = null), (dlg.hapus = true)">
+                    <i class="ri-delete-bin-line" aria-hidden="true"></i>Hapus jadwal
+                  </button>
+                </div>
               </div>
               <div v-if="ed.jadwal && !locked" class="section flex flex-col gap-4">
                 <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr))">
@@ -425,6 +462,8 @@ const lockedText = computed(() =>
         </div>
       </template>
     </LoadState>
+    <UbahJadwalDialog :open="dlg.ubah" :kondisi="kondisi" @close="dlg.ubah = false" @selesai="sesudahUbah" />
+    <HapusJadwalDialog :open="dlg.hapus" :kondisi="kondisi" @close="dlg.hapus = false" @selesai="sesudahHapus" />
     <ModalDialog :open="!!leaveTo" title="Tinggalkan tanpa menyimpan?" @close="leaveTo = null">
       <p class="b2 m-0">Ada ubahan jadwal dan akses yang belum disimpan. Bila Anda pindah halaman sekarang, ubahan itu hilang.</p>
       <template #actions>

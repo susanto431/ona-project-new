@@ -33,6 +33,9 @@ export type Saya = {
   status: 'not_started' | 'partial' | 'complete' | 'declined';
   stepsDone: number;
   submittedAt: string | null;
+  /** MVP-B4f: perubahan terakhir setelah kirim; waktu kirim terakhir bila status turun lagi ke Sebagian. */
+  answersChangedAt: string | null;
+  pernahTerkirimAt: string | null;
   items: Butir[];
   reissued: boolean;
   privacy: string;
@@ -123,4 +126,18 @@ export function statusButir(i: Butir): { text: string; pill: string } {
   if (i.status === 'picked') return { text: `${i.count} rekan`, pill: 'pill pill-neutral' };
   if (i.status === 'none') return { text: 'Tidak ada', pill: 'pill pill-neutral' };
   return { text: 'Belum', pill: 'pill pill-warn' };
+}
+
+/**
+ * MVP-B4f: perbarui status setelah simpan jawaban. Bila jawaban yang sudah terkirim jadi tidak lengkap,
+ * status kembali Sebagian dan waktu kirimnya diingat untuk kotak "belum terkirim lagi".
+ */
+export function tandaiStatus(s: Saya, next: Saya['status'], changedAt?: string | null) {
+  if (s.status === 'complete' && next !== 'complete') {
+    s.pernahTerkirimAt = s.submittedAt;
+    s.submittedAt = null;
+  }
+  if (next === 'complete') s.pernahTerkirimAt = null;
+  if (changedAt !== undefined) s.answersChangedAt = changedAt;
+  s.status = next;
 }

@@ -1,19 +1,20 @@
 <script setup lang="ts">
-/** C4 · Perpanjang jadwal / Tutup pengumpulan (pemicu sekunder → modal → konfirmasi akhir btn-danger). */
+/**
+ * C4 · Tutup pengumpulan (pemicu sekunder → modal → konfirmasi akhir btn-danger). "Perpanjang saja" membuka jendela
+ * Ubah jadwal yang sama dengan Jadwal & akses (keputusan A3, 31 Des 2026; MVP-A4c) lewat event `ubah`.
+ */
 import { computed, ref, watch } from 'vue';
 import ModalDialog from '@/components/ui/ModalDialog.vue';
 import ErrorSummary from '@/components/ui/ErrorSummary.vue';
 import { ApiError, post } from '@/lib/api';
 import { useToast } from '@/stores/toast';
-import { angka1, gabungNama, isoHari, jam, kapan, tglPanjang, type HasilKirim, type Ringkasan } from './tipe';
+import { angka1, gabungNama, jam, tglPanjang, type Ringkasan } from './tipe';
 
 const props = defineProps<{ open: boolean; mode: 'perpanjang' | 'tutup'; rk: Ringkasan }>();
-const emit = defineEmits<{ close: []; selesai: [] }>();
+const emit = defineEmits<{ close: []; selesai: []; ubah: [] }>();
 const toast = useToast();
 
-const m = ref<'ext' | 'bawah' | 'final'>('ext');
-const tanggal = ref('');
-const beriTahu = ref(true);
+const m = ref<'bawah' | 'final'>('final');
 const pilihan = ref<'ext' | 'close' | null>(null);
 const alasan = ref('');
 const fields = ref<Record<string, string>>({});
@@ -23,23 +24,11 @@ const proses = ref(false);
 const diBawah = computed(() => props.rk.ambang.perlu > 0 || props.rk.ambang.divisiDiBawah.length > 0);
 const tutupSekarang = computed(() => props.rk.gelombang.tutup);
 const jamTutup = computed(() => jam(tutupSekarang.value)); // "17.00"
-const addHari = (day: string, n: number) => new Date(new Date(`${day}T00:00:00Z`).getTime() + n * 86400000).toISOString().slice(0, 10);
-const hariTutup = computed(() => (tutupSekarang.value ? isoHari(tutupSekarang.value) : ''));
-const minTgl = computed(() => (hariTutup.value ? addHari(hariTutup.value, 1) : ''));
-const maxTgl = computed(() => (hariTutup.value ? addHari(hariTutup.value, 30) : ''));
-const tambahHari = computed(() =>
-  tanggal.value && hariTutup.value ? Math.round((new Date(`${tanggal.value}T00:00:00Z`).getTime() - new Date(`${hariTutup.value}T00:00:00Z`).getTime()) / 86400000) : 0,
-);
-const tglValid = computed(() => !!tanggal.value && tanggal.value > hariTutup.value && tanggal.value <= maxTgl.value);
-const tutupBaruIso = computed(() => `${tanggal.value}T${jamTutup.value.replace('.', ':')}:00+07:00`);
-
 watch(
   () => props.open,
   (o) => {
     if (!o) return;
-    m.value = props.mode === 'perpanjang' ? 'ext' : diBawah.value ? 'bawah' : 'final';
-    tanggal.value = hariTutup.value ? addHari(hariTutup.value, 3) : '';
-    beriTahu.value = true;
+    m.value = diBawah.value ? 'bawah' : 'final';
     pilihan.value = null;
     alasan.value = '';
     fields.value = {};
@@ -66,47 +55,7 @@ const teksKunci = computed(() =>
     ? `Tidak ada yang bisa mengisi atau mengubah jawaban lagi, termasuk ${props.rk.angka.sebagian} orang yang baru mengisi sebagian.`
     : 'Tidak ada yang bisa mengisi atau mengubah jawaban lagi.',
 );
-const emailTerakhirTeks = computed(() => {
-  const e = props.rk.emailTerakhir;
-  return e ? `Kiriman email terakhir: ${kapan(e.waktu)} (${e.mode === 'manual' ? 'manual' : 'otomatis'}).` : '';
-});
 const analisTeks = computed(() => (props.rk.analis.length ? `Tim analis, ${gabungNama(props.rk.analis)}, diberi tahu untuk mulai analisis.` : 'Tim analis diberi tahu untuk mulai analisis.'));
-
-async function simpanPerpanjang() {
-  fields.value = {};
-  pesan.value = '';
-  if (!tglValid.value) {
-    fields.value = { tutupBaru: !tanggal.value || tanggal.value <= hariTutup.value ? `Pilih tanggal setelah ${tglPanjang(tutupSekarang.value)}.` : 'Perpanjangan paling lama 30 hari dari jadwal tutup sekarang.' };
-    pesan.value = 'Ada 1 hal yang perlu diperbaiki';
-    return;
-  }
-  proses.value = true;
-  try {
-    const r = await post<{ tutup: string; pemberitahuan: HasilKirim | null }>('/admin/pemantauan/perpanjang', { tutupBaru: tutupBaruIso.value, beriTahu: beriTahu.value });
-    const p = r.pemberitahuan;
-    toast.show(
-      `Jadwal diperpanjang sampai ${tglPanjang(r.tutup)}, ${jam(r.tutup)} WIB. ` +
-        (p
-          ? `${p.email} email terkirim.` +
-            (p.emailGagal ? ` ${p.emailGagal} email gagal terkirim; coba kirim lagi nanti dari Pemantauan.` : '') +
-            (p.emailBaruSaja ? ` ${p.emailBaruSaja} orang tidak dikirimi email lagi karena baru menerima email dalam 2 jam terakhir.` : '') +
-            ` ${p.whatsapp} orang masuk antrean WhatsApp.` +
-            (p.whatsappSudahHariIni ? ` ${p.whatsappSudahHariIni} orang sudah Anda ingatkan lewat WhatsApp hari ini.` : '') +
-            ` ${p.akun.length} pemilik akun perlu Anda temui langsung.`
-          : 'Tanpa pemberitahuan ke responden.'),
-      8000,
-    );
-    emit('selesai');
-    emit('close');
-  } catch (e) {
-    if (e instanceof ApiError) {
-      fields.value = e.fields;
-      pesan.value = Object.keys(e.fields).length ? `Ada ${Object.keys(e.fields).length} hal yang perlu diperbaiki` : e.message;
-    } else pesan.value = 'Jadwal belum tersimpan. Coba lagi.';
-  } finally {
-    proses.value = false;
-  }
-}
 
 function keKonfirmasi() {
   fields.value = {};
@@ -149,67 +98,12 @@ async function tutup() {
 <template>
   <ModalDialog
     :open="open"
-    :title="m === 'ext' ? 'Perpanjang jadwal' : m === 'bawah' ? judulTutup : 'Tutup pengumpulan sekarang?'"
+    :title="m === 'bawah' ? judulTutup : 'Tutup pengumpulan sekarang?'"
     :width="640"
     @close="emit('close')"
   >
-    <!-- ============ PERPANJANG ============ -->
-    <template v-if="m === 'ext'">
-      <p class="b2 muted tnum m-0">Sekarang tutup {{ tglPanjang(tutupSekarang) }} pukul {{ jamTutup }} WIB.</p>
-      <ErrorSummary :message="pesan" :fields="fields" :labels="{ tutupBaru: 'Tanggal tutup baru' }" />
-      <div>
-        <label class="label" for="f-tutupBaru">Tanggal tutup baru</label>
-        <div class="flex flex-wrap items-center gap-2">
-          <input
-            id="f-tutupBaru"
-            v-model="tanggal"
-            class="field tnum"
-            :class="{ 'field-error': fields.tutupBaru }"
-            type="date"
-            :min="minTgl"
-            :max="maxTgl"
-            style="max-width: 220px"
-            :aria-invalid="!!fields.tutupBaru"
-            aria-describedby="bantu-tgl"
-            @input="fields = {}; pesan = ''"
-          />
-          <button class="btn btn-secondary btn-sm" type="button" style="min-height: 44px" @click="tanggal = addHari(hariTutup, 3)">+3 hari</button>
-          <button class="btn btn-secondary btn-sm" type="button" style="min-height: 44px" @click="tanggal = addHari(hariTutup, 7)">+7 hari</button>
-        </div>
-        <p v-if="fields.tutupBaru" class="error-text" role="alert">{{ fields.tutupBaru }}</p>
-        <p id="bantu-tgl" class="help tnum">
-          {{ tglValid ? `Tutup ${tglPanjang(tutupBaruIso)} pukul ${jamTutup} WIB · tambah ${tambahHari} hari.` : `Jam tutup tetap ${jamTutup} WIB. Paling lama 30 hari.` }}
-        </p>
-      </div>
-      <div class="flex flex-col gap-3">
-        <div class="flex items-center gap-3">
-          <input id="beritahu" v-model="beriTahu" type="checkbox" class="toggle" />
-          <label for="beritahu" class="b2s tnum">Beri tahu {{ rk.angka.belumSelesai }} orang yang belum selesai</label>
-        </div>
-        <div v-if="beriTahu" class="table-scroll" role="region" aria-label="Pemberitahuan per cara masuk" tabindex="0">
-          <table class="t" style="min-width: 440px">
-            <thead>
-              <tr><th scope="col">Cara masuk</th><th scope="col" class="num">Orang</th><th scope="col">Cara sampai</th></tr>
-            </thead>
-            <tbody>
-              <tr><th scope="row" class="b2">Email</th><td class="num">{{ rk.kanalBelumSelesai.email }}</td><td>Terkirim saat disimpan, kecuali yang sudah menerima email dalam 2 jam terakhir</td></tr>
-              <tr><th scope="row" class="b2">WhatsApp</th><td class="num">{{ rk.kanalBelumSelesai.whatsapp }}</td><td>Masuk antrean WhatsApp hari ini, kecuali yang sudah Anda ingatkan hari ini</td></tr>
-              <tr><th scope="row" class="b2">Akun</th><td class="num">{{ rk.kanalBelumSelesai.akun }}</td><td>Berikan langsung ke orangnya</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p v-if="beriTahu && emailTerakhirTeks" class="b3 muted m-0 tnum">{{ emailTerakhirTeks }}</p>
-      </div>
-      <ul class="b2 m-0 p-0 flex flex-col gap-2" style="list-style: none">
-        <li class="flex items-start gap-2"><i class="ri-link-m" aria-hidden="true" style="font-size: 20px"></i>Tautan pribadi tetap sama. Jawaban yang sudah tersimpan tidak hilang.</li>
-        <li v-if="rk.otomatis.aktif" class="flex items-start gap-2">
-          <i class="ri-alarm-line" aria-hidden="true" style="font-size: 20px"></i>Email otomatis {{ rk.otomatis.jam.replace(':', '.') }} berjalan sampai tanggal tutup baru.
-        </li>
-      </ul>
-    </template>
-
     <!-- ============ TUTUP · DI BAWAH AMBANG ============ -->
-    <template v-else-if="m === 'bawah'">
+    <template v-if="m === 'bawah'">
       <p class="b2 muted tnum m-0">{{ subJadwal }}</p>
       <ErrorSummary :message="pesan" :fields="fields" :labels="{ langkah: 'Langkah', alasan: 'Alasan' }" />
       <div class="info flex items-start gap-2" role="note" style="background: var(--status-warn-bg)">
@@ -309,16 +203,11 @@ async function tutup() {
     </template>
 
     <template #actions>
-      <template v-if="m === 'ext'">
-        <span class="b3 muted mr-auto self-center">Tercatat di riwayat perubahan. Tim analis diberi tahu.</span>
-        <button class="btn btn-secondary" type="button" @click="emit('close')">Batal</button>
-        <button class="btn btn-primary" type="button" @click="simpanPerpanjang"><i class="ri-calendar-line" aria-hidden="true"></i>{{ proses ? 'Menyimpan…' : 'Simpan jadwal baru' }}</button>
-      </template>
-      <template v-else-if="m === 'bawah'">
+      <template v-if="m === 'bawah'">
         <span class="b3 muted mr-auto self-center">Langkah berikutnya: konfirmasi akhir.</span>
         <button class="btn btn-secondary" type="button" @click="emit('close')">Batal</button>
-        <button v-if="pilihan === 'ext'" class="btn btn-primary" type="button" @click="(m = 'ext'), (fields = {}), (pesan = '')">
-          <i class="ri-calendar-line" aria-hidden="true"></i>Lanjut perpanjang jadwal
+        <button v-if="pilihan === 'ext'" class="btn btn-primary" type="button" @click="emit('ubah')">
+          <i class="ri-calendar-line" aria-hidden="true"></i>Lanjut ubah jadwal
         </button>
         <button v-else class="btn btn-secondary" type="button" @click="keKonfirmasi">Lanjut ke konfirmasi<i class="ri-arrow-right-line" aria-hidden="true"></i></button>
       </template>

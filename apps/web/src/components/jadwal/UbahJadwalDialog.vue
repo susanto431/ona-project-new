@@ -1,0 +1,168 @@
+<script setup lang="ts">
+/**
+ * MVP-A4c · US-72 Ubah jadwal pengumpulan (survei terjadwal atau berjalan). Dipakai di Jadwal & akses (A4) dan
+ * Pemantauan (C4, keputusan A3: satu aturan dan satu tampilan). Aturan K3: saat berjalan hanya tanggal tutup,
+ * paling cepat besok pukul 17.00; dimajukan bisa dilarang oleh aturan ukur ulang terpisah (K5).
+ */
+import { computed, reactive, ref, watch } from 'vue';
+import ModalDialog from '@/components/ui/ModalDialog.vue';
+import ErrorSummary from '@/components/ui/ErrorSummary.vue';
+import { ApiError, post } from '@/lib/api';
+import { fmtNum } from '@/lib/format';
+import { fmtYmd, hm } from '@/pages/admin/_komponen/useLoad';
+import { jumlahHari, keInstan, teksWaktu, wibJam, wibTgl, type HasilUbah, type KondisiJadwal } from './jadwal';
+
+const props = defineProps<{ open: boolean; kondisi: KondisiJadwal | null }>();
+const emit = defineEmits<{ close: []; selesai: [r: HasilUbah] }>();
+
+const f = reactive({ startDate: '', startTime: '08:00', endDate: '', endTime: '17:00' });
+const beriTahu = ref(true);
+const dicoba = ref(false);
+const serverFields = ref<Record<string, string>>({});
+const pesan = ref('');
+const proses = ref(false);
+
+const berjalan = computed(() => props.kondisi?.status === 'running');
+watch(
+  () => props.open,
+  (o) => {
+    const k = props.kondisi;
+    if (!o || !k?.mulai || !k.tutup) return;
+    Object.assign(f, { startDate: wibTgl(k.mulai), startTime: wibJam(k.mulai), endDate: wibTgl(k.tutup), endTime: wibJam(k.tutup) });
+    beriTahu.value = k.aturan.emailBawaan;
+    dicoba.value = false;
+    serverFields.value = {};
+    pesan.value = '';
+  },
+  { immediate: true },
+);
+watch(f, () => {
+  serverFields.value = {};
+  pesan.value = '';
+});
+
+const t0 = computed(() => (berjalan.value ? Date.parse(props.kondisi!.mulai!) : keInstan(f.startDate, f.startTime)));
+const t1 = computed(() => keInstan(f.endDate, f.endTime));
+const tutupLama = computed(() => (props.kondisi?.tutup ? Date.parse(props.kondisi.tutup) : NaN));
+const maju = computed(() => berjalan.value && !isNaN(t1.value) && t1.value < tutupLama.value);
+
+const errs = computed(() => {
+  const k = props.kondisi;
+  const e: Record<string, string> = {};
+  if (!k) return e;
+  if (!berjalan.value) {
+    if (isNaN(t0.value)) e.startDate = 'Isi tanggal dibuka.';
+    else if (t0.value < Date.now() - 15 * 60000) e.startDate = `Waktu dibuka tidak boleh sebelum sekarang (${fmtYmd(k.hariIni, false)}).`;
+  }
+  if (isNaN(t1.value)) e.endDate = 'Isi tanggal ditutup.';
+  else if (!e.startDate) {
+    const pc = Date.parse(k.tutupPalingCepat);
+    if (t1.value <= t0.value) e.endDate = 'Tanggal tutup harus sesudah tanggal dibuka.';
+    else if (jumlahHari(wibTgl(new Date(t0.value)), f.endDate) > 60) e.endDate = 'Rentang pengumpulan paling lama 60 hari.';
+    else if (maju.value && !k.aturan.majukanTutup) e.endDate = 'Aturan ukur ulang ini tidak mengizinkan tanggal tutup dimajukan.';
+    else if (berjalan.value && t1.value < pc)
+      e.endDate = `Paling cepat besok, ${fmtYmd(wibTgl(k.tutupPalingCepat))} pukul ${hm(wibJam(k.tutupPalingCepat))}. Untuk menutup hari ini, pakai Tutup pengumpulan di Pemantauan.`;
+    else if (t1.value === tutupLama.value && (berjalan.value || t0.value === Date.parse(k.mulai!))) e.endDate = 'Tanggal belum berubah.';
+  }
+  return e;
+});
+const tampilErr = computed(() => ({ ...(dicoba.value ? errs.value : {}), ...serverFields.value }));
+const rentangBaru = computed(() => {
+  if (errs.value.startDate || errs.value.endDate) return null;
+  const mulai = berjalan.value ? props.kondisi!.mulai! : new Date(t0.value).toISOString();
+  return `Baru: ${teksWaktu(mulai)} – ${fmtYmd(f.endDate)}, ${hm(f.endTime)} WIB · ${jumlahHari(wibTgl(mulai), f.endDate)} hari`;
+});
+const dampak = computed(() => {
+  const a = props.kondisi?.angka;
+  if (berjalan.value) {
+    return [
+      maju.value ? 'Tanggal tutup dimajukan. Peserta yang belum selesai punya waktu lebih sedikit.' : 'Tanggal tutup dimundurkan. Pengingat otomatis berjalan sampai tanggal tutup baru.',
+      'Jawaban yang sudah masuk tidak berubah.',
+      'Kepala divisi melihat tanggal baru di beranda unit.',
+    ];
+  }
+  return [
+    'Undangan belum terkirim. Undangan terkirim otomatis pada tanggal dibuka yang baru.',
+    ...(a?.akun ? [`Akun responden (${fmtNum(a.akun)} orang) dan kata sandi awal yang sudah diunduh tetap berlaku. Sampaikan tanggal barunya.`] : []),
+    'Kepala divisi melihat tanggal baru di beranda unit.',
+  ];
+});
+
+async function simpan() {
+  dicoba.value = true;
+  pesan.value = '';
+  if (Object.keys(errs.value).length) {
+    pesan.value = `Ada ${Object.keys(errs.value).length} hal yang perlu diperbaiki`;
+    return;
+  }
+  proses.value = true;
+  try {
+    const body = berjalan.value
+      ? { endDate: f.endDate, endTime: f.endTime, beriTahu: beriTahu.value }
+      : { startDate: f.startDate, startTime: f.startTime, endDate: f.endDate, endTime: f.endTime };
+    const r = await post<HasilUbah>('/admin/jadwal/ubah', body);
+    emit('selesai', r);
+    emit('close');
+  } catch (e) {
+    if (e instanceof ApiError) {
+      serverFields.value = e.fields;
+      pesan.value = Object.keys(e.fields).length ? `Ada ${Object.keys(e.fields).length} hal yang perlu diperbaiki` : e.message;
+    } else pesan.value = 'Jadwal belum tersimpan. Coba lagi.';
+  } finally {
+    proses.value = false;
+  }
+}
+</script>
+
+<template>
+  <ModalDialog :open="open && !!kondisi" title="Ubah jadwal pengumpulan" :width="600" @close="emit('close')">
+    <template v-if="kondisi">
+      <p class="b2 muted tnum m-0">Sekarang: {{ teksWaktu(kondisi.mulai) }} – {{ teksWaktu(kondisi.tutup) }} WIB</p>
+      <ErrorSummary :message="pesan" :fields="tampilErr" :labels="{ startDate: 'Dibuka', endDate: 'Ditutup' }" />
+      <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr))">
+        <div>
+          <label class="label" :for="berjalan ? undefined : 'f-startDate'">Dibuka</label>
+          <p v-if="berjalan" id="f-startDate" class="b2 tnum m-0" style="padding: 10px 0">
+            {{ teksWaktu(kondisi.mulai) }} <span class="muted">· sudah dibuka, tidak bisa diubah</span>
+          </p>
+          <template v-else>
+            <div class="flex gap-2">
+              <input id="f-startDate" v-model="f.startDate" class="field tnum" :class="{ 'field-error': tampilErr.startDate }" type="date" :aria-invalid="!!tampilErr.startDate" />
+              <input v-model="f.startTime" class="field tnum" style="max-width: 120px" type="time" aria-label="Jam dibuka" />
+            </div>
+            <p v-if="tampilErr.startDate" class="error-text">{{ tampilErr.startDate }}</p>
+          </template>
+        </div>
+        <div>
+          <label class="label" for="f-endDate">Ditutup</label>
+          <div class="flex gap-2">
+            <input id="f-endDate" v-model="f.endDate" class="field tnum" :class="{ 'field-error': tampilErr.endDate }" type="date" :aria-invalid="!!tampilErr.endDate" />
+            <input v-model="f.endTime" class="field tnum" style="max-width: 120px" type="time" aria-label="Jam ditutup" />
+          </div>
+          <p v-if="tampilErr.endDate" class="error-text">{{ tampilErr.endDate }}</p>
+        </div>
+      </div>
+      <p class="b2s tnum m-0">{{ rentangBaru ?? 'Perbaiki tanggal' }}</p>
+      <div class="flex flex-col gap-2">
+        <span class="b3s muted">Dampaknya</span>
+        <ul class="b2 m-0 flex flex-col gap-2" style="padding-left: 20px">
+          <li v-for="d in dampak" :key="d">{{ d }}</li>
+        </ul>
+      </div>
+      <div v-if="berjalan && kondisi.angka" class="flex flex-col gap-1">
+        <label class="b2 flex items-start gap-3">
+          <input v-model="beriTahu" class="check" type="checkbox" style="margin-top: 2px; flex: none" aria-describedby="ubah-beritahu-h" />
+          <span class="tnum">Kirim email tanggal tutup baru ke {{ fmtNum(kondisi.angka.belumSelesai) }} peserta yang belum selesai</span>
+        </label>
+        <p id="ubah-beritahu-h" class="help tnum m-0" style="padding-left: 30px">
+          {{ kondisi.angka.kanalBelumSelesai.whatsapp }} orang lewat WhatsApp masuk antrean hari ini. {{ kondisi.angka.kanalBelumSelesai.akun }} pemilik akun perlu Anda beri tahu langsung.
+        </p>
+      </div>
+    </template>
+    <template #actions>
+      <span class="b3 muted mr-auto self-center">Tercatat di riwayat perubahan. Tim analis diberi tahu.</span>
+      <button class="btn btn-secondary" type="button" @click="emit('close')">Batal</button>
+      <button class="btn btn-primary" type="button" @click="simpan"><i class="ri-check-line" aria-hidden="true"></i>{{ proses ? 'Menyimpan…' : 'Simpan jadwal baru' }}</button>
+    </template>
+  </ModalDialog>
+</template>

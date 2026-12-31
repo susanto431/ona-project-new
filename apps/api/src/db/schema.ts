@@ -131,6 +131,16 @@ export const userRoles = pgTable(
   (t) => [index('user_roles_user_idx').on(t.userId), index('user_roles_company_idx').on(t.companyId)],
 );
 
+/** US-74 · aturan ubah dan hapus jadwal (true = boleh). */
+export type AturanJadwal = {
+  /** Tanggal tutup boleh dimajukan saat survei berjalan. */
+  majukanTutup: boolean;
+  /** Jadwal boleh dihapus saat berjalan bila belum ada peserta yang mulai mengisi. */
+  hapusSaatBerjalan: boolean;
+  /** Email pemberitahuan ke peserta tercentang sebagai bawaan di jendela Ubah dan Hapus. */
+  emailBawaan: boolean;
+};
+
 export const waves = pgTable(
   'waves',
   {
@@ -155,6 +165,14 @@ export const waves = pgTable(
     closedBy: uuid('closed_by'),
     closeNote: text('close_note'),
     cancelledAt: ts('cancelled_at'),
+    /** US-73: siapa yang menghapus jadwal dan alasannya (kosong = dibatalkan lewat Tinjau sebelum fitur hapus). */
+    cancelledBy: uuid('cancelled_by'),
+    cancelNote: text('cancel_note'),
+    /**
+     * US-74: aturan ubah dan hapus jadwal untuk ukur ulang yang diatur terpisah. Kosong = sama dengan survei pertama
+     * (semua boleh). Hanya bisa memperketat: aturan "selalu berlaku" tidak tersimpan di sini.
+     */
+    scheduleRules: jsonb('schedule_rules').$type<AturanJadwal>(),
     lastReminderRunAt: ts('last_reminder_run_at'),
     /** G2 · E15 ukur ulang: gelombang sebelumnya yang menjadi pembanding (kosong = gelombang pertama). */
     previousWaveId: uuid('previous_wave_id'),
@@ -324,6 +342,8 @@ export const respondents = pgTable(
     addedLateAt: ts('added_late_at'),
     /** Pengingat otomatis ditunda sampai tanggal WIB ini (termasuk). Kosong = ikut jadwal pengingat biasa. Diatur operator (platform:tunda-pengingat). */
     remindersPausedUntil: date('reminders_paused_until'),
+    /** MVP-B4f: waktu terakhir peserta mengubah jawaban setelah mengirim (termasuk mengosongkan). Kosong = tidak pernah diubah setelah kirim. */
+    answersChangedAt: ts('answers_changed_at'),
     createdAt: createdAt(),
   },
   (t) => [

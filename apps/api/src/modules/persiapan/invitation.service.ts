@@ -4,7 +4,7 @@ import * as bcrypt from 'bcryptjs';
 import ExcelJS from 'exceljs';
 import { DB, type Db } from '../../common/db.module';
 import {
-  accessTokens, dispatches, employees, questionnaires, respondentAccounts, respondents, sessions, units, waveEmployeeSnapshots, waveExclusions, waves,
+  accessTokens, dispatches, employees, questionnaires, remeasureReminders, respondentAccounts, respondents, sessions, units, waveEmployeeSnapshots, waveExclusions, waves,
 } from '../../db/schema';
 import type { UserCtx } from '../../common/auth/context';
 import { AuditService } from '../../common/audit.service';
@@ -232,41 +232,79 @@ export class InvitationService {
     const w = await this.waves.current(companyId);
     if (w.status === 'draft') throw conflict('not_scheduled', 'Pengumpulan belum dijadwalkan.');
     if (w.status !== 'scheduled') throw conflict('already_started', 'Jadwal tidak bisa dibatalkan karena survei sudah dibuka. Tutup pengumpulan dari Pemantauan bila perlu.');
+    const newWaveId = await this.kembaliKeDraf(ctx, w, { boleh: ['scheduled'], kosongkanTanggal: false, alasan: null });
+    await this.audit.log(ctx, 'batalkan_jadwal', { type: 'wave', id: w.id, old: { mulai: w.startsAt, tutup: w.endsAt }, new: { gelombangBaru: newWaveId } });
+    return { cancelled: true, waveId: newWaveId };
+  }
+
+  /**
+   * Kembalikan survei ke draf (A5 Batalkan jadwal, US-73 Hapus jadwal). Gelombang lama ditandai dibatalkan beserta
+   * catatannya (riwayat tetap utuh), token, sesi, dan akun responden dicabut, antrean WhatsApp dihapus, lalu gelombang
+   * draf baru dibuat dengan kuesioner, peserta dikeluarkan, kalimat pengantar, tautan ukur ulang, dan aturan jadwal yang sama.
+   * `kosongkanTanggal`: jadwal dihapus, jadi tanggal dibuka/ditutup dikosongkan dan pengingat ukur ulang dibatalkan.
+   * Pemeriksaan "belum ada yang mulai mengisi" dilakukan ulang di dalam transaksi berkunci.
+   */
+  async kembaliKeDraf(
+    ctx: UserCtx,
+    w: { id: string },
+    opts: { boleh: ('scheduled' | 'running')[]; kosongkanTanggal: boolean; alasan: string | null },
+  ): Promise<string> {
+    const companyId = ctx.companyId!;
     let newWaveId = '';
     await this.db.transaction(async (tx) => {
-      const [cur] = await tx.select().from(waves).where(eq(waves.id, w.id)).for('update');
-      if (!cur || effectiveStatus(cur) !== 'scheduled') throw conflict('already_started', 'Jadwal tidak bisa dibatalkan karena survei sudah dibuka.');
-      const rs = (await tx.select({ id: respondents.id }).from(respondents).where(eq(respondents.waveId, w.id))).map((r) => r.id);
-      if (rs.length) {
-        await tx.update(accessTokens).set({ isActive: false, revokedAt: new Date() }).where(and(inArray(accessTokens.respondentId, rs), eq(accessTokens.isActive, true)));
-        await tx.update(sessions).set({ revokedAt: new Date() }).where(and(inArray(sessions.respondentId, rs), isNull(sessions.revokedAt)));
-        await tx.delete(respondentAccounts).where(inArray(respondentAccounts.respondentId, rs));
+      const [cur] = await tx.select().from(waves).where(and(eq(waves.id, w.id), eq(waves.companyId, companyId))).for('update');
+      const eff = cur ? effectiveStatus(cur) : null;
+      if (!cur || !eff || !(opts.boleh as string[]).includes(eff)) {
+        throw conflict('already_started', eff === 'closed' ? 'Pengumpulan sudah ditutup.' : 'Jadwal tidak bisa dibatalkan karena survei sudah dibuka.');
       }
-      await tx.update(waves).set({ status: 'cancelled', cancelledAt: new Date() }).where(eq(waves.id, w.id));
+      const rs = (await tx.select({ id: respondents.id, status: respondents.status, steps: respondents.stepsDone }).from(respondents).where(eq(respondents.waveId, cur.id)));
+      if (rs.some((r) => r.status === 'partial' || r.status === 'complete' || r.steps > 0)) {
+        throw conflict('sudah_diisi', 'Jadwal tidak bisa dihapus karena sudah ada peserta yang mulai mengisi.');
+      }
+      const ids = rs.map((r) => r.id);
+      if (ids.length) {
+        await tx.update(accessTokens).set({ isActive: false, revokedAt: new Date() }).where(and(inArray(accessTokens.respondentId, ids), eq(accessTokens.isActive, true)));
+        await tx.update(sessions).set({ revokedAt: new Date() }).where(and(inArray(sessions.respondentId, ids), isNull(sessions.revokedAt)));
+        await tx.delete(respondentAccounts).where(inArray(respondentAccounts.respondentId, ids));
+      }
+      await tx.delete(dispatches).where(and(eq(dispatches.waveId, cur.id), eq(dispatches.companyId, companyId), eq(dispatches.status, 'queued')));
+      await tx
+        .update(waves)
+        .set({ status: 'cancelled', cancelledAt: new Date(), cancelledBy: ctx.userId, cancelNote: opts.alasan })
+        .where(eq(waves.id, cur.id));
+      const kosong = opts.kosongkanTanggal;
       const [nw] = await tx
         .insert(waves)
         .values({
-          companyId, name: w.name, status: 'draft', startsAt: w.startsAt, endsAt: w.endsAt, reminderDays: w.reminderDays, reminderTime: w.reminderTime,
-          remindersEnabled: w.remindersEnabled, thresholdTotal: w.thresholdTotal, thresholdUnit: w.thresholdUnit, networkLimit: w.networkLimit,
-          pickLimit: w.pickLimit, defaultChannel: w.defaultChannel, scheduleSavedAt: w.scheduleSavedAt,
-          inviteIntro: w.inviteIntro, reminderIntro: w.reminderIntro, surveyIntro: w.surveyIntro, signerName: w.signerName, signerTitle: w.signerTitle,
+          companyId, name: cur.name, status: 'draft',
+          startsAt: kosong ? null : cur.startsAt, endsAt: kosong ? null : cur.endsAt, scheduleSavedAt: kosong ? null : cur.scheduleSavedAt,
+          reminderDays: cur.reminderDays, reminderTime: cur.reminderTime,
+          remindersEnabled: cur.remindersEnabled, thresholdTotal: cur.thresholdTotal, thresholdUnit: cur.thresholdUnit, networkLimit: cur.networkLimit,
+          pickLimit: cur.pickLimit, defaultChannel: cur.defaultChannel,
+          inviteIntro: cur.inviteIntro, reminderIntro: cur.reminderIntro, surveyIntro: cur.surveyIntro, signerName: cur.signerName, signerTitle: cur.signerTitle,
+          // Ukur ulang tetap ukur ulang setelah jadwalnya dibatalkan atau dihapus.
+          previousWaveId: cur.previousWaveId, scheduleRules: cur.scheduleRules,
         })
         .returning({ id: waves.id });
       newWaveId = nw.id;
-      const [q] = await tx.select().from(questionnaires).where(eq(questionnaires.waveId, w.id)).limit(1);
+      // Pengingat ukur ulang yang belum terkirim: ikut pindah bila tanggal tetap, dibatalkan bila jadwal dihapus.
+      const pending = and(eq(remeasureReminders.waveId, cur.id), inArray(remeasureReminders.status, ['terjadwal', 'lewat']));
+      if (kosong) await tx.update(remeasureReminders).set({ status: 'batal' }).where(pending);
+      else await tx.update(remeasureReminders).set({ waveId: nw.id }).where(pending);
+      const [q] = await tx.select().from(questionnaires).where(eq(questionnaires.waveId, cur.id)).limit(1);
       if (q) {
         await tx.insert(questionnaires).values({
           companyId, waveId: nw.id, libraryVersion: q.libraryVersion, items: q.items, consentVersion: q.consentVersion, contentHash: q.contentHash,
           estimatedMinutes: q.estimatedMinutes, lockedAt: q.lockedAt, lockedBy: q.lockedBy,
+          corrections: q.corrections, copiedFromId: q.copiedFromId, copiedAt: q.copiedAt,
         });
       }
-      const ex = await tx.select().from(waveExclusions).where(eq(waveExclusions.waveId, w.id));
+      const ex = await tx.select().from(waveExclusions).where(eq(waveExclusions.waveId, cur.id));
       for (const x of ex) {
         await tx.insert(waveExclusions).values({ waveId: nw.id, companyId, employeeId: x.employeeId, reason: x.reason, note: x.note, createdBy: x.createdBy, createdAt: x.createdAt });
       }
     });
-    await this.audit.log(ctx, 'batalkan_jadwal', { type: 'wave', id: w.id, old: { mulai: w.startsAt, tutup: w.endsAt }, new: { gelombangBaru: newWaveId } });
-    return { cancelled: true, waveId: newWaveId };
+    return newWaveId;
   }
 
   /** Buat ulang kata sandi awal untuk SEMUA akun responden gelombang ini lalu kembalikan .xlsx. */

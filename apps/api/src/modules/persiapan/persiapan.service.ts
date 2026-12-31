@@ -671,8 +671,8 @@ export class PersiapanService {
       throw conflict(
         'wave_locked',
         w.status === 'scheduled'
-          ? 'Jadwal tidak bisa diubah karena survei sudah dijadwalkan. Batalkan jadwal dulu di Tinjau & jadwalkan.'
-          : 'Jadwal tidak bisa diubah karena survei sudah berjalan. Perpanjang dari Pemantauan.',
+          ? 'Survei sudah dijadwalkan. Ubah atau hapus jadwal lewat tombol di bagian Jadwal.'
+          : 'Survei sudah berjalan. Ubah tanggal tutup lewat tombol Ubah jadwal di bagian Jadwal.',
       );
     }
     const { fields, startsAt, endsAt } = this.validateSchedule(input, w);
