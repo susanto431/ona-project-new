@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia';
 import { ApiError, get, post } from '@/lib/api';
 
-export type Role = 'company_admin' | 'unit_head' | 'analyst' | 'hr_manager' | 'operator';
+/** `management` = Manajemen perusahaan (G2): pembaca hasil agregat tanpa nama, tanpa verifikasi dua langkah. */
+export type Role = 'company_admin' | 'unit_head' | 'analyst' | 'hr_manager' | 'operator' | 'management';
 export type Choice = { companyId: string; companyName: string; role: Role; unitName: string | null; isPartner: boolean; expiresAt: string | null; needsMfa: boolean };
 export type Me = {
   user: { id: string; name: string; email: string };

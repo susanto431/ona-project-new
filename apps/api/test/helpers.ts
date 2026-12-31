@@ -11,21 +11,27 @@ import type { INestApplication } from '@nestjs/common';
 import { createDb, runMigrations, type Db } from '../src/db/client';
 import { createApp } from '../src/app.factory';
 import { seedDemo, DEMO_PASSWORD } from '../src/db/seed';
+import { seedG2 } from '../src/db/seed-g2';
 
 export type TestApp = {
   app: INestApplication;
   db: Db;
-  ids: Awaited<ReturnType<typeof seedDemo>>;
+  /** id data contoh. Skenario g2 menambah irawanUserId, yuniUserId, yuniEmployeeId, accessRequestId, hariIni. */
+  ids: Awaited<ReturnType<typeof seedDemo>> & Partial<Awaited<ReturnType<typeof seedG2>>>;
   /** Agent supertest yang menyimpan cookie, sudah masuk sebagai email ini (tanpa 2FA). */
   login: (email: string, password?: string) => Promise<ReturnType<typeof request.agent>>;
   agent: () => ReturnType<typeof request.agent>;
   close: () => Promise<void>;
 };
 
-export async function testApp(): Promise<TestApp> {
+/**
+ * skenario 'g1' (bawaan): pengumpulan berjalan (hari ini ≙ Sel 12 Jan 2027).
+ * skenario 'g2': pengumpulan ditutup 19 Jan 2027, Yuni (HR manager) dan Irawan (manajemen); hari ini ≙ Rab 27 Jan 2027.
+ */
+export async function testApp(opts: { skenario?: 'g1' | 'g2'; hariIni?: string } = {}): Promise<TestApp> {
   const handle = await createDb({ memory: true });
   await runMigrations(handle);
-  const ids = await seedDemo(handle.db, { quiet: true });
+  const ids = opts.skenario === 'g2' ? await seedG2(handle.db, { quiet: true, hariIni: opts.hariIni }) : await seedDemo(handle.db, { quiet: true, hariIni: opts.hariIni });
   const { app } = await createApp({ handle, migrate: false, logger: false });
   await app.init();
   const server = app.getHttpServer();

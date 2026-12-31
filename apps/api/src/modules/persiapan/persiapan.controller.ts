@@ -38,6 +38,11 @@ const RowSchema = z.object({
 const ApplySchema = z.object({
   rows: z.array(RowSchema).min(1, 'Belum ada baris untuk disimpan.').max(MAX_ROWS),
   allowNewDivisions: z.array(str(120)).max(200).default([]),
+  /** G2-2: sifat kerja per divisi dari lembar "Divisi" (bisa diubah di layar). Tidak dikirim = isian tidak diubah. */
+  sifatKerja: z
+    .array(z.object({ divisi: str(120).min(1), nilai: z.enum(['mandiri', 'saling', 'melayani', 'tidak_tahu'], { errorMap: () => ({ message: 'Pilih satu sifat kerja.' }) }) }))
+    .max(200)
+    .optional(),
 });
 const nullableStr = (max: number) => z.union([str(max), z.null()]).optional();
 const PatchSchema = z.object({
@@ -128,7 +133,7 @@ const PasswordSchema = z.object({ password: z.string().min(1, 'Masukkan kata san
 const InviteSchema = z.object({
   email: z.string().trim().toLowerCase().email('Masukkan email yang valid, contoh nama@perusahaan.co.id.').max(200),
   name: str(120).min(1, 'Isi nama.'),
-  role: z.enum(['company_admin', 'analyst', 'hr_manager', 'unit_head'], { errorMap: () => ({ message: 'Pilih satu peran.' }) }),
+  role: z.enum(['company_admin', 'analyst', 'hr_manager', 'unit_head', 'management'], { errorMap: () => ({ message: 'Pilih satu peran.' }) }),
   unitId: z.string().uuid('Pilih divisi.').nullable().optional(),
   isPartner: z.boolean().optional(),
   expiresAt: z.string().regex(dateRe, 'Isi tanggal akses berakhir.').nullable().optional(),
@@ -180,7 +185,18 @@ export class PersiapanController {
   @HttpCode(200)
   @Roles('company_admin')
   terapkan(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(ApplySchema)) b: z.infer<typeof ApplySchema>) {
-    return this.pegawai.apply(ctx, b.rows, b.allowNewDivisions);
+    return this.pegawai.apply(ctx, b.rows, b.allowNewDivisions, b.sifatKerja);
+  }
+
+  /** Templat .xlsx dengan lembar "Pegawai" dan "Divisi" (sifat kerja per divisi, daftar pilihan). */
+  @Get('admin/pegawai/templat.xlsx')
+  @Roles('company_admin')
+  async templat(@Res() res: Response) {
+    const buf = await this.pegawai.templat();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="templat-data-pegawai.xlsx"');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buf);
   }
 
   @Patch('admin/pegawai/:id')

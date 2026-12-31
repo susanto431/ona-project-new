@@ -26,7 +26,15 @@ type ListRes = {
 type RowIn = { name: string; position: string; department: string; division: string; section: string; branch: string; email: string; whatsapp: string; level: string; joinedAt: string };
 type Issue = { field: keyof RowIn | '_'; message: string; level: 'error' | 'warning' };
 type Row = RowIn & { row: number; issues: Issue[] };
-type Preview = { fileName: string; total: number; ready: number; errorRows: number; divisions: string[]; rows: Row[] };
+type Preview = { fileName: string; total: number; ready: number; errorRows: number; divisions: string[]; rows: Row[]; sifatKerja?: { divisi: string; nilai: SifatNilai }[] | null };
+/** G2-2: sifat kerja per divisi dari lembar "Divisi" (pilihan dan arti sama dengan MVP-E3). */
+type SifatNilai = 'mandiri' | 'saling' | 'melayani' | 'tidak_tahu';
+const SIFAT_OPSI: [SifatNilai, string, string][] = [
+  ['mandiri', 'Sebagian besar kerja mandiri di dalam divisi', 'Pekerjaan utama selesai di dalam divisi; hubungan ke divisi lain hanya sesekali.'],
+  ['saling', 'Saling bergantung dengan divisi lain', 'Divisi ini rutin membutuhkan hasil kerja divisi lain, atau hasil kerjanya rutin dibutuhkan divisi lain.'],
+  ['melayani', 'Melayani banyak divisi', 'Divisi pendukung yang menerima permintaan dari banyak divisi, misalnya layanan teknologi atau SDM.'],
+  ['tidak_tahu', 'Tidak tahu', 'Pilih bila Anda tidak yakin. Kepala divisi yang mengisinya saat konfirmasi.'],
+];
 
 const toast = useToast();
 const { data, loading, error, load } = useLoad(() => get<ListRes>('/admin/pegawai'));
@@ -83,6 +91,12 @@ function setPreview(p: Preview) {
   for (const k of Object.keys(fixed)) delete fixed[Number(k)];
   for (const k of Object.keys(fixErr)) delete fixErr[Number(k)];
   for (const k of Object.keys(origDiv)) delete origDiv[Number(k)];
+  for (const k of Object.keys(sifat)) delete sifat[k];
+  for (const k of Object.keys(sifatBerkas)) delete sifatBerkas[k];
+  for (const x of p.sifatKerja ?? []) {
+    const nama = p.divisions.find((d) => d.toLowerCase() === x.divisi.toLowerCase()) ?? x.divisi;
+    sifatBerkas[nama] = x.nilai;
+  }
   for (const r of p.rows) origDiv[r.row] = r.division;
   tried.value = false;
   saveErr.value = '';
@@ -122,6 +136,25 @@ const FIELD_LABEL: Record<string, string> = { section: 'Section', name: 'Nama', 
 
 /** Divisi asli dari berkas per baris (opsi "tetap sebagai divisi baru" hanya untuk nama ini). */
 const origDiv = reactive<Record<number, string>>({});
+
+/** Sifat kerja per divisi (lembar "Divisi"): nilai dari berkas dan nilai di layar. */
+const sifatBerkas = reactive<Record<string, SifatNilai>>({});
+const sifat = reactive<Record<string, SifatNilai>>({});
+const sifatRows = computed(() => {
+  const p = preview.value;
+  if (!p) return [];
+  const n = new Map<string, number>();
+  for (const r of p.rows) if (r.division) n.set(r.division, (n.get(r.division) ?? 0) + 1);
+  return [...n.entries()].map(([nama, jumlah]) => {
+    const v = sifat[nama] ?? sifatBerkas[nama] ?? 'tidak_tahu';
+    const ket = v === 'tidak_tahu' ? 'Ditanyakan ke kepala divisi selama pengumpulan.' : v !== (sifatBerkas[nama] ?? 'tidak_tahu') ? 'Diubah di layar.' : 'Dari berkas.';
+    return { nama, jumlah, ket };
+  });
+});
+// Divisi baru dari perbaikan baris ikut mendapat nilai awal (dari berkas, atau "Tidak tahu").
+watch(sifatRows, (rs) => {
+  for (const d of rs) if (!(d.nama in sifat)) sifat[d.nama] = sifatBerkas[d.nama] ?? 'tidak_tahu';
+}, { immediate: true });
 
 function applyFix(r: Row) {
   const e = edits[r.row] ?? {};
@@ -164,7 +197,8 @@ async function save() {
   saving.value = true;
   try {
     const rows = preview.value!.rows.map(({ issues: _i, ...rest }) => rest);
-    const r = await post<{ saved: number; divisions: number; autoHeads: string[] }>('/admin/pegawai/terapkan', { rows, allowNewDivisions: allowNew.value });
+    const sifatKerja = sifatRows.value.map((d) => ({ divisi: d.nama, nilai: sifat[d.nama] ?? 'tidak_tahu' }));
+    const r = await post<{ saved: number; divisions: number; autoHeads: string[] }>('/admin/pegawai/terapkan', { rows, allowNewDivisions: allowNew.value, sifatKerja });
     preview.value = null;
     allowNew.value = [];
     savedNotice.value = `${fmtNum(r.saved)} pegawai tersimpan di ${r.divisions} divisi.${r.autoHeads.length ? ` Pimpinan ditetapkan otomatis dari posisi: ${r.autoHeads.join('; ')}.` : ''}`;
@@ -357,7 +391,8 @@ const heroStatus = computed(() => {
               </p>
             </div>
             <div class="flex flex-wrap gap-2">
-              <button class="btn btn-ghost btn-sm" type="button" @click="download('templat-data-pegawai.csv', TEMPLATE)"><i class="ri-download-2-line" aria-hidden="true"></i>Unduh templat</button>
+              <a class="btn btn-ghost btn-sm" href="/api/admin/pegawai/templat.xlsx" download="templat-data-pegawai.xlsx"><i class="ri-download-2-line" aria-hidden="true"></i>Unduh templat .xlsx</a>
+              <button class="btn btn-ghost btn-sm" type="button" @click="download('templat-data-pegawai.csv', TEMPLATE)"><i class="ri-file-text-line" aria-hidden="true"></i>Templat .csv</button>
               <button class="btn btn-ghost btn-sm" type="button" @click="download('contoh-data-pegawai.csv', contohCsv)"><i class="ri-file-list-3-line" aria-hidden="true"></i>Unduh contoh data</button>
             </div>
           </div>
@@ -368,7 +403,7 @@ const heroStatus = computed(() => {
           </div>
           <div v-else-if="preview" class="section flex flex-wrap items-center gap-3">
             <i class="ri-file-excel-2-line" style="font-size: 24px; color: var(--status-good-text)" aria-hidden="true"></i>
-            <div style="flex: 1; min-width: 0">
+            <div style="flex: 1 1 180px; min-width: 0">
               <div class="b2s">{{ preview.fileName }}</div>
               <div class="b3 muted tnum">{{ fmtNum(preview.total) }} baris · belum disimpan</div>
             </div>
@@ -459,6 +494,46 @@ const heroStatus = computed(() => {
             </table>
           </div>
           <p class="help m-0"><i class="ri-information-line" aria-hidden="true"></i> Terapkan hanya mengubah data di Capture Network. Berkas Anda tidak berubah.</p>
+        </section>
+
+        <!-- Sifat kerja per divisi (lembar "Divisi"; G2-2) -->
+        <section v-if="preview && sifatRows.length" id="a2-sifat" class="card flex flex-col gap-4" aria-labelledby="a2-h-sifat">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id="a2-h-sifat" class="h2">Sifat kerja per divisi</h2>
+            <span class="b3 muted">{{ preview.sifatKerja ? 'Dari lembar "Divisi" di berkas Anda. Bisa diubah di sini.' : 'Lembar "Divisi" tidak ada di berkas: semua "Tidak tahu". Bisa diisi di sini.' }}</span>
+          </div>
+          <p class="b2 m-0">Kenapa ditanyakan: label "berpotensi silo" di hasil survei hanya dipakai bila sifat kerja divisi memang saling bergantung dengan divisi lain.</p>
+          <div class="table-scroll relative">
+            <table class="t" style="min-width: 760px">
+              <thead>
+                <tr>
+                  <th scope="col" style="width: 22%">Divisi</th>
+                  <th scope="col" class="num" style="width: 10%">Pegawai</th>
+                  <th scope="col" style="width: 44%">Sifat kerja</th>
+                  <th scope="col" style="width: 24%">Keterangan</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(d, i) in sifatRows" :key="d.nama">
+                  <th scope="row" class="b2s">{{ d.nama }}</th>
+                  <td class="num">{{ fmtNum(d.jumlah) }}</td>
+                  <td>
+                    <label class="sr-only" :for="`a2-sk-${i}`">Sifat kerja Divisi {{ d.nama }}</label>
+                    <select :id="`a2-sk-${i}`" v-model="sifat[d.nama]" class="field">
+                      <option v-for="o in SIFAT_OPSI" :key="o[0]" :value="o[0]">{{ o[1] }}</option>
+                    </select>
+                  </td>
+                  <td class="b3">{{ d.ket }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="grid gap-3" style="grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr))">
+            <div v-for="o in SIFAT_OPSI" :key="o[0]" class="section flex flex-col gap-1"><span class="b2s">{{ o[1] }}</span><span class="b3">{{ o[2] }}</span></div>
+          </div>
+          <p class="help m-0">
+            Pilih "Tidak tahu" bila Anda tidak yakin. Sel kosong di berkas dibaca sebagai "Tidak tahu". Selama pengumpulan, setiap kepala divisi mengonfirmasi atau mengoreksi sifat kerja divisinya sekali, biasanya di langkah terakhir survei mereka.
+          </p>
         </section>
 
         <div v-if="preview" class="card flex flex-wrap items-center justify-between gap-3">

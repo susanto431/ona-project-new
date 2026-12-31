@@ -2,8 +2,8 @@ import { Body, Controller, Get, HttpCode, Post, Req, Res } from '@nestjs/common'
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { AuthService } from './auth.service';
-import { AnyUser, CurrentCtx, OptionalUser, Public } from '../../common/auth/decorators';
-import type { Role, UserCtx } from '../../common/auth/context';
+import { AnyUser, CurrentCtx, OptionalUser, PerluVerifikasiBaru, Public, Roles } from '../../common/auth/decorators';
+import { ROLES, type Role, type UserCtx } from '../../common/auth/context';
 import { DEVICE_COOKIE, SessionService, USER_COOKIE } from '../../common/auth/session.service';
 import { ZodPipe } from '../../common/zod.pipe';
 import { AuditService } from '../../common/audit.service';
@@ -20,11 +20,12 @@ const CodeDto = z.object({
 const SelectDto = z.union([
   z.object({
     companyId: z.string().uuid(),
-    role: z.enum(['company_admin', 'unit_head', 'analyst', 'hr_manager', 'operator']),
+    role: z.enum(ROLES),
   }),
   /** Mode admin platform (MVP-D1/D2). */
   z.object({ platform: z.literal(true) }),
 ]);
+const KodeUlangDto = z.object({ code: z.string().trim().min(6, 'Isi 6 angka dari email.').max(20) });
 const TermsDto = z.object({
   terms: z.literal(true, { errorMap: () => ({ message: 'Centang persetujuan syarat dan ketentuan serta kebijakan privasi.' }) }),
   dataProcessing: z.literal(true, { errorMap: () => ({ message: 'Centang persetujuan pemrosesan data.' }) }),
@@ -108,6 +109,50 @@ export class AuthController {
     if (dto.ingat) await this.sessions.trustDevice(res, req, ctx.userId);
     await this.auth.autoSelect(ctx);
     return this.auth.state(ctx);
+  }
+
+  // ---------- G2 · US-69: verifikasi ulang sebelum membuka data dengan identitas peserta (60 menit) ----------
+
+  /** Status izin di sesi ini: { berlaku, sampai, menit }. */
+  @Roles('analyst', 'hr_manager')
+  @Get('verifikasi-ulang')
+  verifikasiUlangStatus(@CurrentCtx() ctx: UserCtx) {
+    return this.auth.identitasStatus(ctx);
+  }
+
+  /** Kirim kode 6 angka ke email (jeda 60 detik, maks. 5 kiriman per 15 menit). */
+  @Roles('analyst', 'hr_manager')
+  @Post('verifikasi-ulang/kirim')
+  @HttpCode(200)
+  verifikasiUlangKirim(@CurrentCtx() ctx: UserCtx) {
+    return this.auth.mfaSend(ctx, 'identitas');
+  }
+
+  /** Cocokkan kode; benar → data dengan identitas terbuka sampai 60 menit tidak dipakai. 5 salah → kunci 15 menit. */
+  @Roles('analyst', 'hr_manager')
+  @Post('verifikasi-ulang/cek')
+  @HttpCode(200)
+  verifikasiUlangCek(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(KodeUlangDto)) dto: z.infer<typeof KodeUlangDto>) {
+    return this.auth.identitasVerify(ctx, dto.code);
+  }
+
+  /**
+   * Periksa izin sebelum membuka layar data dengan identitas (dan geser jendela 60 menit). 403 perlu_verifikasi_ulang bila habis.
+   * Endpoint data yang sebenarnya tetap wajib memakai @PerluVerifikasiBaru sendiri.
+   */
+  @Roles('analyst', 'hr_manager')
+  @PerluVerifikasiBaru()
+  @Get('verifikasi-ulang/akses')
+  verifikasiUlangAkses(@CurrentCtx() ctx: UserCtx) {
+    return this.auth.identitasStatus(ctx);
+  }
+
+  /** "Akhiri" (E10): tutup izin sebelum 60 menit habis. */
+  @Roles('analyst', 'hr_manager')
+  @Post('verifikasi-ulang/akhiri')
+  @HttpCode(200)
+  verifikasiUlangAkhiri(@CurrentCtx() ctx: UserCtx) {
+    return this.auth.identitasAkhiri(ctx);
   }
 
   @AnyUser()

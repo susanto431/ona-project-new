@@ -31,6 +31,25 @@ export class WaveService {
     return this.refresh(w);
   }
 
+  /**
+   * Gelombang yang dianalisis (G2): gelombang tertutup terbaru. Setelah ukur ulang dijadwalkan (E15), `current()`
+   * menunjuk gelombang draf baru, padahal layar analisis dan hasil harus tetap membaca gelombang yang sudah ditutup.
+   * Bila belum ada yang tertutup, sama dengan `current()` (layar menampilkan "belum ditutup").
+   */
+  async untukAnalisis(companyId: string): Promise<Wave> {
+    const rows = await this.db
+      .select()
+      .from(waves)
+      .where(and(eq(waves.companyId, companyId), ne(waves.status, 'cancelled')))
+      .orderBy(desc(waves.createdAt));
+    if (!rows.length) throw notFound('Belum ada gelombang survei untuk perusahaan ini.');
+    for (const r of rows) {
+      const w = await this.refresh(r);
+      if (w.status === 'closed') return w;
+    }
+    return this.refresh(rows[0]);
+  }
+
   async byId(companyId: string, waveId: string): Promise<Wave> {
     const [w] = await this.db.select().from(waves).where(and(eq(waves.id, waveId), eq(waves.companyId, companyId))).limit(1);
     if (!w) throw notFound();

@@ -26,6 +26,7 @@ export const ROLE_LABEL: Record<string, string> = {
   analyst: 'Tim analis',
   hr_manager: 'HR manager',
   operator: 'Operator platform',
+  management: 'Manajemen perusahaan',
 };
 export const STATUS_LABEL: Record<string, string> = {
   not_started: 'Belum mulai',
@@ -42,3 +43,10 @@ export const fmtTglPendek = (d: string | Date | null | undefined) =>
 export const fmtTglJam = (d: string | Date | null | undefined) => (d ? `${fmtDateShort(d)}, ${fmtTime(d)}` : '—');
 /** "30 Des, 23.40" (WIB) */
 export const fmtTglJamPendek = (d: string | Date | null | undefined) => (d ? `${fmtTglPendek(d)}, ${fmtTime(d)}` : '—');
+/** "Rabu, 27 Jan 2027 pukul 09.59 WIB" */
+export const fmtWaktuLengkap = (d: string | Date | null | undefined) =>
+  d
+    ? `${new Intl.DateTimeFormat('id-ID', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d))} pukul ${fmtTime(d)} WIB`
+    : '—';
+/** "27 Jan 09.59" */
+export const fmtTglJamRingkas = (d: string | Date | null | undefined) => (d ? `${fmtTglPendek(d)} ${fmtTime(d)}` : '—');
