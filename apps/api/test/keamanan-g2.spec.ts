@@ -480,6 +480,30 @@ describe('Keamanan G2 · skenario g2', () => {
     const target = pesertaProduksi.find((p) => ps.some((x) => x.id === p.id))!;
     const rinci = (await ag.yuni.get(`/api/hr/data-identitas/peserta/${target.id}`).expect(200)).body;
     for (const j of rinci.dipilihOleh as Record<string, unknown>[]) expect(Object.keys(j).sort()).toEqual(['asal', 'jaringan', 'jumlah']);
+    // Keputusan PO 31 Des: asal divisi pemilih yang anggotanya (yang mengisi) di bawah ukuran kelompok minimal (10 di versi ini)
+    // digabung menjadi "Divisi lain (digabung)", jadi SDM (9 orang) tidak pernah disebut sebagai asal pemilih.
+    const selesai = await t.db
+      .select({ divisi: employees.divisionId, n: sql<number>`count(*)::int` })
+      .from(respondents)
+      .innerJoin(employees, eq(employees.id, respondents.employeeId))
+      .where(and(eq(respondents.companyId, t.ids.sinarId), eq(respondents.waveId, t.ids.waveId), eq(respondents.status, 'complete')))
+      .groupBy(employees.divisionId);
+    const namaDiv = new Map(Object.entries(div).map(([n, id]) => [id, n]));
+    const besar = new Set(selesai.filter((x) => x.divisi && x.n >= 10).map((x) => namaDiv.get(x.divisi!)));
+    expect(besar.has('SDM')).toBe(false);
+    let adaDigabung = false;
+    for (const o of ps) {
+      const x = (await ag.yuni.get(`/api/hr/data-identitas/peserta/${o.id}`).expect(200)).body;
+      for (const j of x.dipilihOleh as { asal: string }[]) {
+        if (j.asal === '—') continue;
+        for (const bagian of j.asal.split(' · ')) {
+          const nama = bagian.replace(/ \d+$/, '');
+          if (nama === 'Divisi lain (digabung)') adaDigabung = true;
+          else expect(besar.has(nama), `${nama} di "${j.asal}"`).toBe(true);
+        }
+      }
+    }
+    expect(adaDigabung).toBe(true);
 
     // Catatan individu: hanya untuk peserta yang menyetujui; terenkripsi.
     const tolak = await ag.yuni.post('/api/hr/tindak-lanjut').send({ employeeId: tidakSetuju[0], jenis: 'mentoring', rencana: RAHASIA_RENCANA, penanggungJawab: 'HR manager', tenggat: '2027-06-30' });
@@ -635,7 +659,9 @@ describe('Keamanan G2 · skenario g2', () => {
   it('I. riwayat akses: append-only di database, semua pembukaan tercatat, admin tanpa isi data, CSV aman dari formula', async () => {
     const ev = await t.db.select().from(identityAccessEvents).where(eq(identityAccessEvents.companyId, t.ids.sinarId));
     const jenis = new Set(ev.map((e) => e.kind));
-    for (const k of ['buka', 'buka_berkas', 'buka_catatan', 'simpan_catatan', 'ekspor']) expect(jenis, k).toContain(k);
+    for (const k of ['buka', 'buka_berkas', 'buka_catatan', 'buka_tindak_lanjut', 'simpan_catatan', 'ekspor']) expect(jenis, k).toContain(k);
+    // Keputusan PO 31 Des: kepala divisi membuka tindak lanjut anggota tim berkali-kali → paling banyak satu baris per hari.
+    expect(ev.filter((e) => e.kind === 'buka_tindak_lanjut' && e.userId === uid.siti)).toHaveLength(1);
     for (const e of ev.filter((x) => x.kind !== 'sistem')) {
       expect(e.userId).toBeTruthy();
       expect(e.role === 'analyst' || e.role === 'hr_manager' || e.role === 'unit_head' || e.role === 'management').toBe(true);

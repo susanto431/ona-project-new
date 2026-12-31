@@ -66,8 +66,9 @@ const gagal = computed(() =>
   q.isError.value ? `${q.error.value instanceof ApiError ? q.error.value.message : 'Periksa koneksi, lalu coba lagi.'} Data hasil survei Anda aman.` : null,
 );
 
-const nL = computed(() => d.value?.gelombangLama?.nomor ?? 1);
-const nB = computed(() => d.value?.gelombangBaru?.nomor ?? nL.value + 1);
+// Keputusan PO 31 Des: gelombang disebut dengan bulan dan tahun ("Survei Jan 2027"), tanpa nomor.
+const sL = computed(() => d.value?.gelombangLama?.sebutan ?? 'survei sebelumnya');
+const sB = computed(() => d.value?.gelombangBaru?.sebutan ?? 'survei ukur ulang');
 const bulanL = computed(() => d.value?.gelombangLama?.bulan ?? '');
 const bulanB = computed(() => d.value?.gelombangBaru?.bulan ?? '');
 const siap = computed(() => d.value?.keadaan === 'siap');
@@ -77,20 +78,20 @@ const chip = computed(() => {
   const x = d.value;
   if (!x) return null;
   if (x.keadaan === 'siap' && x.gelombangBaru)
-    return { cls: 'pill-brand', ikon: 'ri-git-commit-line', teks: `Gelombang ${nB.value} · versi ${x.gelombangBaru.versi} · terbit ${x.gelombangBaru.terbitTeks}` };
+    return { cls: 'pill-brand', ikon: 'ri-git-commit-line', teks: `${sB.value} · versi ${x.gelombangBaru.versi} · terbit ${x.gelombangBaru.terbitTeks}` };
   if (x.keadaan === 'belum_ada') return { cls: 'pill-neutral', ikon: 'ri-time-line', teks: 'Ukur ulang belum dijadwalkan' };
-  return { cls: 'pill-neutral', ikon: 'ri-time-line', teks: `Gelombang ${nB.value} belum terbit` };
+  return { cls: 'pill-neutral', ikon: 'ri-time-line', teks: `${sB.value} belum terbit` };
 });
 const subjudul = computed(() => {
   const x = d.value;
   if (!x) return '';
   const keadaan = `keadaan ${waktuLengkap(x.sekarang)}`;
   if (x.keadaan === 'siap' && x.gelombangLama)
-    return `Dibandingkan dengan gelombang ${nL.value} versi ${x.gelombangLama.versi} (terbit ${x.gelombangLama.terbitTeks}) · ${keadaan}`;
+    return `Dibandingkan dengan ${sL.value} versi ${x.gelombangLama.versi} (terbit ${x.gelombangLama.terbitTeks}) · ${keadaan}`;
   return `Keadaan ${waktuLengkap(x.sekarang)}`;
 });
 const judul = computed(() =>
-  kepala.value && d.value?.divisiAnda ? `Perbandingan Divisi ${d.value.divisiAnda}: gelombang ${nL.value} dan gelombang ${nB.value}` : `Perbandingan gelombang ${nL.value} dan gelombang ${nB.value}`,
+  kepala.value && d.value?.divisiAnda ? `Perbandingan Divisi ${d.value.divisiAnda}: ${sL.value} dan ${sB.value}` : `Perbandingan ${sL.value} dan ${sB.value}`,
 );
 
 // ---- Ringkasan
@@ -99,7 +100,7 @@ const dibandingkanTemuan = computed(() => temuan.value.filter((t) => t.bisaDiban
 const ringkasJudul = computed(() => {
   const n = temuan.value.length;
   if (!n) return kepala.value ? 'Tidak ada temuan gelombang sebelumnya untuk divisi Anda.' : 'Tidak ada temuan gelombang sebelumnya yang terbit.';
-  return `${dibandingkanTemuan.value.length} dari ${n} temuan bisa dibandingkan sejak ${bulanL.value || `gelombang ${nL.value}`}.`;
+  return `${dibandingkanTemuan.value.length} dari ${n} temuan bisa dibandingkan sejak ${bulanL.value || sL.value}.`;
 });
 const ringkasIsi = computed(() => {
   const naik = dibandingkanTemuan.value.filter((t) => t.selisih?.arah === 'naik').length;
@@ -194,11 +195,11 @@ async function bukaPerOrang() {
               <p class="b2 tnum m-0">{{ d.kalimat }}</p>
             </div>
             <RouterLink v-if="d.gelombangLama?.versi" :to="d.tautan.hasil" class="btn btn-secondary" style="min-height: 44px">
-              <i class="ri-pie-chart-line" aria-hidden="true"></i>Lihat hasil gelombang {{ nL }}
+              <i class="ri-pie-chart-line" aria-hidden="true"></i>Lihat hasil {{ sL }}
             </RouterLink>
           </section>
           <section v-if="d.tahap.length" class="card flex flex-col gap-4" aria-labelledby="pb-tahap">
-            <h2 id="pb-tahap" class="h3">Tahap gelombang {{ nB }}</h2>
+            <h2 id="pb-tahap" class="h3">Tahap {{ sB }}</h2>
             <ol class="flex flex-col gap-3 m-0 p-0" style="list-style: none">
               <li v-for="s in d.tahap" :key="s.label" class="flex items-start gap-3">
                 <span :class="['titik', `titik-${s.status}`]" aria-hidden="true">
@@ -259,7 +260,7 @@ async function bukaPerOrang() {
                   </span>
                 </div>
                 <p class="b2 tnum m-0">
-                  Gelombang {{ nB }}: {{ d.respons.baru.selesai }} dari {{ d.respons.baru.diundang }} {{ kepala ? 'anggota' : 'pegawai' }}. Gelombang {{ nL }}: {{ d.respons.lama.teks }}
+                  {{ sB }}: {{ d.respons.baru.selesai }} dari {{ d.respons.baru.diundang }} {{ kepala ? 'anggota' : 'pegawai' }}. {{ sL }}: {{ d.respons.lama.teks }}
                   ({{ d.respons.lama.selesai }} dari {{ d.respons.lama.diundang }}).
                 </p>
                 <CaraMembaca judul="Tingkat respons dua gelombang" :isi="CARA_RESPONS" />
@@ -272,7 +273,7 @@ async function bukaPerOrang() {
               <div v-if="d.peserta" class="kpi flex flex-col gap-2" style="min-width: 0">
                 <span class="b2s">Pegawai berganti</span>
                 <span class="h1 tnum">{{ d.peserta.pegawaiBaru }} baru · {{ d.peserta.keluar }} keluar</span>
-                <p class="b2 tnum m-0">{{ d.peserta.pegawaiBaruMengisi }} pegawai baru mengisi gelombang {{ nB }}.</p>
+                <p class="b2 tnum m-0">{{ d.peserta.pegawaiBaruMengisi }} pegawai baru mengisi {{ sB }}.</p>
               </div>
             </div>
           </section>
@@ -282,9 +283,10 @@ async function bukaPerOrang() {
             <div class="flex flex-col gap-1">
               <h2 id="pb-temuan-h" class="h2">Perubahan per temuan</h2>
               <p class="b2 muted m-0">
-                Temuan gelombang {{ nL }} yang terbit{{ kepala ? ' untuk divisi Anda' : '' }}. Setiap temuan memakai ukuran, jaringan, dan pertanyaan yang sama dengan
-                {{ bulanL || `gelombang ${nL}` }}.
+                Temuan {{ sL }} yang terbit{{ kepala ? ' untuk divisi Anda' : '' }}. Setiap temuan memakai ukuran, jaringan, dan pertanyaan yang sama dengan
+                {{ sL }}.
               </p>
+              <p class="b2 m-0">Belum bisa disimpulkan: selisih kecil bisa terjadi karena kebetulan.</p>
             </div>
             <CaraMembaca judul="Perubahan" :isi="CARA_PERUBAHAN" />
             <p v-if="!temuan.length" class="section b2 m-0">Tidak ada temuan untuk dibandingkan.</p>
@@ -298,12 +300,12 @@ async function bukaPerOrang() {
                       <span class="b3 muted">{{ t.labelJaringan }} · {{ t.ukuran }}</span>
                     </div>
                     <span class="pill pill-neutral">
-                      <i :class="t.bisaDibandingkan ? 'ri-subtract-line' : 'ri-forbid-line'" aria-hidden="true"></i>{{ t.bisaDibandingkan ? 'Belum diuji' : 'Tidak bisa dibandingkan' }}
+                      <i :class="t.bisaDibandingkan ? 'ri-subtract-line' : 'ri-forbid-line'" aria-hidden="true"></i>{{ t.bisaDibandingkan ? 'Belum bisa disimpulkan' : 'Tidak bisa dibandingkan' }}
                     </span>
                   </div>
                   <div class="banding">
                     <div class="flex flex-col gap-1">
-                      <span class="b3 muted">Gelombang {{ nL }}{{ bulanL ? ` · ${bulanL}` : '' }}</span>
+                      <span class="b3 muted">{{ sL }}</span>
                       <span class="h2 tnum">{{ t.lama.teks }}</span>
                       <span class="flex flex-wrap gap-1">
                         <span v-if="t.lama.labelKategori" class="pill" :class="pillKat(t.lama.kategori)">{{ t.lama.labelKategori }}</span>
@@ -313,7 +315,7 @@ async function bukaPerOrang() {
                     </div>
                     <i class="ri-arrow-right-line muted" style="font-size: 24px; justify-self: center" aria-hidden="true"></i>
                     <div class="flex flex-col gap-1">
-                      <span class="b3 muted">Gelombang {{ nB }}{{ bulanB ? ` · ${bulanB}` : '' }}</span>
+                      <span class="b3 muted">{{ sB }}</span>
                       <span class="h2 tnum">{{ t.baru ? t.baru.teks : '–' }}</span>
                       <span class="flex flex-wrap gap-1">
                         <template v-if="t.baru?.terbitLagi">
@@ -374,16 +376,16 @@ async function bukaPerOrang() {
               </button>
             </div>
             <template v-if="jaringanAktif">
-              <p v-if="!jaringanAktif.bisaDibandingkan" class="info b2 m-0">Pertanyaan jaringan {{ jaringanAktif.label }} tidak sama dengan gelombang {{ nL }}, jadi tampil tanpa perbandingan.</p>
+              <p v-if="!jaringanAktif.bisaDibandingkan" class="info b2 m-0">Pertanyaan jaringan {{ jaringanAktif.label }} tidak sama dengan {{ sL }}, jadi tampil tanpa perbandingan.</p>
               <div class="table-scroll">
                 <table class="t">
-                  <caption class="sr-only">Perubahan hubungan ke luar per anggota per divisi, jaringan {{ jaringanAktif.label }}, gelombang {{ nL }} dan gelombang {{ nB }}</caption>
+                  <caption class="sr-only">Perubahan hubungan ke luar per anggota per divisi, jaringan {{ jaringanAktif.label }}, {{ sL }} dan {{ sB }}</caption>
                   <thead>
                     <tr>
                       <th scope="col">Divisi</th>
-                      <th scope="col" class="num">Tingkat respons G{{ nL }} → G{{ nB }}</th>
-                      <th scope="col" class="num">Gelombang {{ nL }}</th>
-                      <th scope="col" class="num">Gelombang {{ nB }}</th>
+                      <th scope="col" class="num">Tingkat respons {{ bulanL || sL }} → {{ bulanB || sB }}</th>
+                      <th scope="col" class="num">{{ sL }}</th>
+                      <th scope="col" class="num">{{ sB }}</th>
                       <th scope="col">Perubahan</th>
                     </tr>
                   </thead>
@@ -407,7 +409,7 @@ async function bukaPerOrang() {
                   </tbody>
                 </table>
               </div>
-              <p class="b3 muted m-0">G{{ nL }} = gelombang {{ nL }}{{ bulanL ? ` (${bulanL})` : '' }}, G{{ nB }} = gelombang {{ nB }}{{ bulanB ? ` (${bulanB})` : '' }}. Selisih belum diuji, jadi selisih kecil bisa muncul karena kebetulan.</p>
+              <p class="b3 muted m-0">Belum bisa disimpulkan: selisih kecil bisa terjadi karena kebetulan.</p>
             </template>
           </section>
 
@@ -467,7 +469,7 @@ async function bukaPerOrang() {
               <li>Kepala divisi hanya melihat perbandingan divisinya sendiri. Admin perusahaan tidak melihat hasil.</li>
             </ul>
           </section>
-          <p class="b3 muted m-0">Hasil gelombang {{ nL }} terbit {{ tglLengkap(d.gelombangLama?.terbitPada ?? null) }}; hasil gelombang {{ nB }} terbit {{ tglLengkap(d.gelombangBaru?.terbitPada ?? null) }}.</p>
+          <p class="b3 muted m-0">Hasil {{ sL }} terbit {{ tglLengkap(d.gelombangLama?.terbitPada ?? null) }}; hasil {{ sB }} terbit {{ tglLengkap(d.gelombangBaru?.terbitPada ?? null) }}.</p>
         </template>
       </template>
     </LoadState>

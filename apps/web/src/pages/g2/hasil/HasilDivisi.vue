@@ -255,7 +255,11 @@ const unduhTeks = computed(() => {
               <li class="inline-flex items-center gap-1"><i class="ri-check-line" aria-hidden="true"></i>Pola adalah dugaan awal untuk didiskusikan</li>
             </ul>
           </div>
-          <a class="btn btn-primary" style="min-height: 44px" href="#e8-diskusi"><i class="ri-discuss-line" aria-hidden="true"></i>Siapkan diskusi tim</a>
+          <div class="flex flex-wrap items-center gap-3">
+            <a class="btn btn-primary" style="min-height: 44px" href="#e8-diskusi"><i class="ri-discuss-line" aria-hidden="true"></i>Siapkan diskusi tim</a>
+            <!-- Keputusan PO 31 Des: jalan dari temuan ke program divisi (tautan sekunder). -->
+            <RouterLink to="/unit/program" class="link b2 inline-flex items-center gap-1" style="min-height: 44px"><i class="ri-flag-line" aria-hidden="true"></i>Program divisi</RouterLink>
+          </div>
         </section>
 
         <!-- Tiga kartu -->

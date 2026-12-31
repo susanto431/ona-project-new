@@ -6,6 +6,8 @@
  *   Atasan melihat jenis, rencana, penanggung jawab, tenggat, status, dan ikut memperbarui kemajuan; tanpa data jaringan.
  * - Tidak untuk manajemen, tim analis, admin, atau peserta. Tidak bisa diunduh.
  * - Setiap pembukaan dan penyimpanan tercatat di riwayat akses (E12): buka_catatan / simpan_catatan.
+ *   Keputusan PO 31 Des: kepala divisi yang membuka tindak lanjut anggota tim dicatat sebagai jenis tersendiri
+ *   'buka_tindak_lanjut' ("Membuka tindak lanjut individu"), paling banyak sekali sehari per orang.
  */
 import { Inject, Injectable } from '@nestjs/common';
 import { and, asc, eq, inArray } from 'drizzle-orm';
@@ -249,8 +251,8 @@ export class IndividuService {
     const { w, rows, emp } = await this.milikAtasan(ctx);
     const kem = await this.riwayatKemajuan(companyId, rows.map((r) => r.id));
     if (rows.length) {
-      await this.riwayat.catat(ctx, {
-        jenis: 'buka_catatan',
+      await this.riwayat.catatSekaliSehari(ctx, {
+        jenis: 'buka_tindak_lanjut',
         waveId: w.id,
         objek: 'catatan:anggota_tim',
         kejadian: 'Membuka tindak lanjut anggota tim (atasan langsung)',

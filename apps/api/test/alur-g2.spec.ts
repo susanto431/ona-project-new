@@ -137,11 +137,47 @@ describe('Alur G2 lintas peran (QA persona)', () => {
     expect(JSON.stringify((await irawan.get('/api/program').expect(200)).body)).not.toContain(RENCANA);
   });
 
+  // Keputusan PO 31 Des (temuan QA 8): kepala divisi yang membuka tindak lanjut anggota tim tercatat dengan jenis tersendiri,
+  // paling banyak sekali sehari per orang; menyimpan catatan juga jenis tersendiri. Keduanya tidak dihitung sebagai pembukaan.
+  it('E12: kepala divisi membuka tindak lanjut anggota tim berkali-kali → satu baris "Membuka tindak lanjut individu" hari ini', async () => {
+    type Baris = { siapa: string; peran: string; kategori: string; kategoriLabel: string; kejadian: string };
+    const sebelum = (await rina.get('/api/admin/riwayat-akses').expect(200)).body;
+    for (let i = 0; i < 3; i++) await siti.get('/api/unit/tindak-lanjut-anggota').expect(200);
+    const sesudah = (await rina.get('/api/admin/riwayat-akses').expect(200)).body;
+    const sitiRows = (sesudah.items as Baris[]).filter((b) => b.siapa === 'Siti Rahmawati');
+    const tl = sitiRows.filter((b) => b.kategori === 'tindak_lanjut');
+    expect(tl).toHaveLength(1);
+    expect(tl[0]).toMatchObject({ peran: 'Kepala divisi', kategoriLabel: 'Membuka tindak lanjut individu' });
+    expect(sitiRows.some((b) => b.kategori === 'buka')).toBe(false);
+    // Tidak ikut menambah hitungan "pembukaan data dengan identitas peserta".
+    expect(sesudah.ringkasan.bukaGelombang.jumlah).toBe(sebelum.ringkasan.bukaGelombang.jumlah);
+
+    // Menyimpan catatan: jenis "Menyimpan catatan", baik HR manager maupun atasan langsung.
+    const catatan = (await siti.get('/api/unit/tindak-lanjut-anggota').expect(200)).body.catatan as { id: string }[];
+    await siti.patch(`/api/unit/tindak-lanjut-anggota/${catatan[0].id}`).send({ status: 'berjalan', kemajuan: 'Sudah mulai.' }).expect(200);
+    const simpan = (await rina.get('/api/admin/riwayat-akses?jenis=simpan_catatan').expect(200)).body.items as Baris[];
+    expect(simpan.length).toBeGreaterThanOrEqual(2);
+    expect(simpan.every((b) => b.kategori === 'simpan_catatan' && b.kategoriLabel === 'Menyimpan catatan')).toBe(true);
+    expect(simpan.map((b) => b.siapa)).toEqual(expect.arrayContaining(['Siti Rahmawati', 'Yuni Astuti']));
+
+    // Filter Jenis memuat kedua jenis baru.
+    const jenis = (sesudah.jenisPilihan as { value: string; label: string }[]).map((j) => j.label);
+    expect(jenis).toEqual(expect.arrayContaining(['Membuka data dengan identitas peserta', 'Membuka tindak lanjut individu', 'Menyimpan catatan']));
+    const hanyaTl = (await rina.get('/api/admin/riwayat-akses?jenis=tindak_lanjut').expect(200)).body.items as Baris[];
+    expect(hanyaTl.map((b) => b.siapa)).toEqual(['Siti Rahmawati']);
+  });
+
   it('admin perusahaan menjadwalkan ukur ulang; pembaca tetap melihat Versi 1.0, program, dan tindak lanjut', async () => {
+    // Keputusan PO 31 Des: menu Perbandingan antargelombang baru tampil setelah ukur ulang dijadwalkan.
+    for (const a of [irawan, yuni, siti]) expect((await a.get('/api/auth/me').expect(200)).body.ukurUlangTerjadwal).toBe(false);
     await rina.post('/api/admin/ukur-ulang/salin-kuesioner').expect(200);
+    // Kuesioner disalin, jadwal belum disimpan: menu masih tersembunyi.
+    expect((await irawan.get('/api/auth/me').expect(200)).body.ukurUlangTerjadwal).toBe(false);
     const buka = addDays(wibDate(new Date()), 160);
     const r = await rina.post('/api/admin/ukur-ulang').send({ startDate: buka, startTime: '08:00', endDate: addDays(buka, 14), endTime: '17:00' }).expect(200);
     expect(r.body.status).toBe('terjadwal');
+    for (const a of [irawan, yuni, siti]) expect((await a.get('/api/auth/me').expect(200)).body.ukurUlangTerjadwal).toBe(true);
+    expect((await rina.get('/api/auth/me').expect(200)).body.ukurUlangTerjadwal).toBe(false);
     const baru = await t.db.select().from(waves).where(eq(waves.previousWaveId, t.ids.waveId));
     expect(baru).toHaveLength(1);
     // Temuan 5: beranda admin membaca gelombang ukur ulang (draf) dengan tanggal tersimpan dan hasil gelombang sebelumnya.

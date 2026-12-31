@@ -27,12 +27,12 @@ type Data = {
   perusahaan: string;
   status: 'belum_bisa' | 'belum' | 'draf' | 'terjadwal';
   lama: {
-    id: string; nomor: number; nama: string; bulan: string | null; status: string; dibuka: string | null; ditutup: string | null; terbitPada: string | null;
+    id: string; nomor: number; nama: string; sebutan: string; bulan: string | null; status: string; dibuka: string | null; ditutup: string | null; terbitPada: string | null;
     versi: string | null; jaringan: number; pertanyaan: number; batasPilihan: number; saranAntara: { dari: string; sampai: string };
   };
   usulan: Jadwal | null;
   baru: {
-    id: string; nomor: number; nama: string; status: string; jadwal: Jadwal | null; dijadwalkanPada: string | null; dijadwalkanOleh: string | null;
+    id: string; nomor: number; nama: string; sebutan: string | null; status: string; jadwal: Jadwal | null; dijadwalkanPada: string | null; dijadwalkanOleh: string | null;
     disalinPada: string | null; disalinOleh: string | null; kuesionerDikunci: boolean; bisaUbahJadwal: boolean;
   } | null;
   kuesioner: {
@@ -117,8 +117,15 @@ watch(f, () => {
   baruSaja.value = false;
 });
 
-const n1 = computed(() => data.value?.lama.nomor ?? 1);
-const n2 = computed(() => data.value?.baru?.nomor ?? n1.value + 1);
+// Keputusan PO 31 Des: gelombang disebut dengan bulan dan tahun ("Survei Jan 2027"), tanpa nomor.
+const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const sebutanDari = (v: string) => {
+  const [y, m] = (v || '').split('-').map(Number);
+  return y && m ? `Survei ${BULAN[m - 1]} ${y}` : null;
+};
+const n1 = computed(() => data.value?.lama.sebutan ?? 'survei sebelumnya');
+/** Ukur ulang: ikut tanggal dibuka di formulir (pratinjau), lalu jadwal tersimpan. */
+const n2 = computed(() => sebutanDari(f.startDate) ?? data.value?.baru?.sebutan ?? 'survei ukur ulang');
 const disalin = computed(() => !!data.value?.kuesioner);
 const terjadwal = computed(() => data.value?.status === 'terjadwal');
 const tampilForm = computed(() => !!data.value && (data.value.status === 'draf' || data.value.status === 'terjadwal' || (data.value.status === 'belum' && mulai.value)));
@@ -142,7 +149,7 @@ const daftarSalah = computed(() => {
   const out: { href: string; text: string }[] = [];
   if (salah.value.startDate) out.push({ href: '#e15-jadwal', text: `Jadwal: ${salah.value.startDate}` });
   if (salah.value.endDate) out.push({ href: '#e15-jadwal', text: `Jadwal: ${salah.value.endDate.charAt(0).toLowerCase()}${salah.value.endDate.slice(1)}` });
-  if (!disalin.value) out.push({ href: '#e15-kuesioner', text: `Kuesioner: salin kuesioner gelombang ${n1.value} dulu.` });
+  if (!disalin.value) out.push({ href: '#e15-kuesioner', text: `Kuesioner: salin kuesioner ${n1.value} dulu.` });
   return out;
 });
 
@@ -166,21 +173,21 @@ const durasi = computed(() => {
   const b = parse(j.endDate);
   let kerja = 0;
   for (let t = a; t <= b; t += DAY) if (![0, 6].includes(new Date(t).getUTCDay())) kerja++;
-  const bulan = bulanSetelah.value === null ? '' : ` · ${bulanSetelah.value} bulan setelah gelombang ${n1.value} dibuka`;
+  const bulan = bulanSetelah.value === null ? '' : ` · ${bulanSetelah.value} bulan setelah ${n1.value} dibuka`;
   return `${Math.round((b - a) / DAY) + 1} hari · ${kerja} hari kerja${bulan}`;
 });
 const jarak = computed(() => {
   const m = bulanSetelah.value;
   if (m === null || (m >= 6 && m <= 12)) return '';
   return m < 6
-    ? `Kurang dari 6 bulan setelah gelombang ${n1.value}. Program tindak lanjut mungkin belum sempat berdampak, sehingga perubahan sulit terlihat.`
-    : `Lebih dari 12 bulan setelah gelombang ${n1.value}. Banyak pegawai mungkin sudah berganti, sehingga perbandingan lebih sulit dibaca.`;
+    ? `Kurang dari 6 bulan setelah ${n1.value}. Program tindak lanjut mungkin belum sempat berdampak, sehingga perubahan sulit terlihat.`
+    : `Lebih dari 12 bulan setelah ${n1.value}. Banyak pegawai mungkin sudah berganti, sehingga perbandingan lebih sulit dibaca.`;
 });
 const usulanTeks = computed(() => {
   const u = data.value?.usulan;
-  if (!u) return `Zona waktu WIB, sama dengan gelombang ${n1.value}.`;
+  if (!u) return `Zona waktu WIB, sama dengan ${n1.value}.`;
   const hari = Math.round((parse(u.endDate) - parse(u.startDate)) / DAY) + 1;
-  return `Usulan sistem: 6 bulan setelah gelombang ${n1.value}, dengan lama dan jam yang sama (${hari} hari, ${hm(u.startTime)}–${hm(u.endTime)} WIB). Zona waktu WIB, sama dengan gelombang ${n1.value}.`;
+  return `Usulan sistem: 6 bulan setelah ${n1.value}, dengan lama dan jam yang sama (${hari} hari, ${hm(u.startTime)}–${hm(u.endTime)} WIB). Zona waktu WIB, sama dengan ${n1.value}.`;
 });
 
 // ------------------------------------------------------------------ pengingat (tanggal + status)
@@ -337,27 +344,27 @@ const pembuka = computed(() => {
   if (terjadwal.value && gagal.value.length && !terkirimUlang.value) return 'Satu pengingat tidak sampai. Periksa alamat email penerima, lalu kirim ulang.';
   if (terjadwal.value && (d.kuesioner?.tidakBisa ?? 0) > 0) return `Ada pertanyaan yang diubah tim analis. Periksa bagian 2: pertanyaan yang diubah atau ditambah tidak bisa dibandingkan.`;
   if (terjadwal.value) return 'Jadwal, kuesioner, dan pengingat sudah tersimpan. Sistem mengirim pengingat otomatis sesuai tanggal di bagian 4.';
-  return `Ukur ulang memakai pertanyaan yang sama dengan gelombang ${n1.value}, agar hasilnya bisa dibandingkan. Periksa empat bagian di bawah, lalu tekan Jadwalkan ukur ulang.`;
+  return `Ukur ulang memakai pertanyaan yang sama dengan ${n1.value}, agar hasilnya bisa dibandingkan. Periksa empat bagian di bawah, lalu tekan Jadwalkan ukur ulang.`;
 });
 const eyebrow = computed(() => {
   const d = data.value;
   if (!d) return '';
   const t = wib(d.lama.terbitPada);
-  return t ? `${fmtYmd(d.hariIni)} · hasil gelombang ${n1.value} terbit ${fmtYmd(t.tgl)}` : fmtYmd(d.hariIni);
+  return t ? `${fmtYmd(d.hariIni)} · hasil ${n1.value} terbit ${fmtYmd(t.tgl)}` : fmtYmd(d.hariIni);
 });
 const teksBelum = computed(() => {
   const d = data.value;
   if (!d) return '';
   const t = wib(d.lama.terbitPada);
-  const awal = t ? `Hasil gelombang ${n1.value} terbit ${fmtYmd(t.tgl)}.` : `Pengumpulan gelombang ${n1.value} sudah ditutup.`;
-  return `${awal} Agar bisa melihat apakah program tindak lanjut berdampak, ukur ulang disarankan 6 sampai 12 bulan setelah gelombang ${n1.value}: antara ${d.lama.saranAntara.dari} dan ${d.lama.saranAntara.sampai}.`;
+  const awal = t ? `Hasil ${n1.value} terbit ${fmtYmd(t.tgl)}.` : `Pengumpulan ${n1.value} sudah ditutup.`;
+  return `${awal} Agar bisa melihat apakah program tindak lanjut berdampak, ukur ulang disarankan 6 sampai 12 bulan setelah ${n1.value}: antara ${d.lama.saranAntara.dari} dan ${d.lama.saranAntara.sampai}.`;
 });
 const ringkasKuesioner = computed(() => {
   const k = data.value?.kuesioner;
   if (!k) return 'Belum disalin';
   return k.tidakBisa
     ? `${k.jaringan} jaringan · ${k.pertanyaan} pertanyaan · ${k.sama} bisa dibandingkan, ${k.tidakBisa} tidak`
-    : `Disalin dari gelombang ${n1.value} · ${k.jaringan} jaringan · ${k.pertanyaan} pertanyaan · semua bisa dibandingkan`;
+    : `Disalin dari ${n1.value} · ${k.jaringan} jaringan · ${k.pertanyaan} pertanyaan · semua bisa dibandingkan`;
 });
 const catatanUbah = computed(() => {
   const k = data.value?.kuesioner;
@@ -367,13 +374,13 @@ const catatanUbah = computed(() => {
   const apa = [diubah.length ? `${diubah.join(', ')} diubah` : '', baru.length ? `${baru.join(', ')} ditambahkan` : ''].filter(Boolean).join(' dan ');
   const oleh = k.diubahOleh ? ` oleh ${k.diubahOleh}` : '';
   const pada = k.diubahPada ? ` pada ${padaWib(k.diubahPada)}` : '';
-  return { judul: `${k.tidakBisa} pertanyaan tidak bisa dibandingkan dengan gelombang ${n1.value}.`, rinci: `${apa}${oleh}${pada}.` };
+  return { judul: `${k.tidakBisa} pertanyaan tidak bisa dibandingkan dengan ${n1.value}.`, rinci: `${apa}${oleh}${pada}.` };
 });
 const catatanSalin = computed(() => {
   const k = data.value?.kuesioner;
   if (!k) return '';
   const ubah = k.diubahPada ? ` · diubah tim analis ${padaWib(k.diubahPada)}` : '';
-  return `Disalin ${padaWib(k.disalinPada)} dari kuesioner gelombang ${n1.value} versi terkunci${ubah}.`;
+  return `Disalin ${padaWib(k.disalinPada)} dari kuesioner ${n1.value} versi terkunci${ubah}.`;
 });
 const STATUS_TANYA = {
   sama: { t: 'Sama · bisa dibandingkan', cls: 'pill-good', icon: 'ri-checkbox-circle-line' },
@@ -386,15 +393,15 @@ const pegawai = computed(() => {
   const p = d.pegawai;
   const h14 = waktu.value.find((w) => w.jenis === 'h_min_2_minggu')?.kirim;
   return {
-    sub: `${p.diunggahPada ? `Diunggah ${padaWib(p.diunggahPada)}${p.diunggahOleh ? ` oleh ${p.diunggahOleh}` : ''}` : 'Belum ada unggahan baru'} · gelombang ${n1.value}: ${fmtNum(p.gelombangLama)} pegawai`,
+    sub: `${p.diunggahPada ? `Diunggah ${padaWib(p.diunggahPada)}${p.diunggahOleh ? ` oleh ${p.diunggahOleh}` : ''}` : 'Belum ada unggahan baru'} · ${n1.value}: ${fmtNum(p.gelombangLama)} pegawai`,
     ubin: [
       { n: p.terbaru, l: 'pegawai di data terbaru' },
-      { n: p.baru, l: `pegawai baru sejak gelombang ${n1.value}` },
+      { n: p.baru, l: `pegawai baru sejak ${n1.value}` },
       { n: p.keluar, l: 'pegawai keluar' },
       { n: p.pindah, l: 'pindah divisi' },
     ],
     teks: p.diperbaruiUntukBaru
-      ? `Data sudah diperbarui untuk gelombang ${n2.value}. ${fmtNum(p.akanDiundang)} pegawai akan diundang; ${fmtNum(p.dikeluarkan)} dikeluarkan.`
+      ? `Data sudah diperbarui untuk ${n2.value}. ${fmtNum(p.akanDiundang)} pegawai akan diundang; ${fmtNum(p.dikeluarkan)} dikeluarkan.`
       : `Unggah data pegawai terbaru paling lambat ${h14 ? fmtYmd(h14) : 'dua minggu sebelum dibuka'}. Pengingat H-2 minggu akan meminta Anda melakukannya.`,
   };
 });
@@ -411,7 +418,7 @@ const ringkasan = computed(() => {
   const adaGagal = gagal.value.length > 0 && !terkirimUlang.value;
   return [
     j
-      ? { icon: 'ri-checkbox-circle-line', color: ok, t: `Gelombang ${n2.value}: ${fmtYmd(j.startDate)} – ${fmtYmd(j.endDate)}` }
+      ? { icon: 'ri-checkbox-circle-line', color: ok, t: `${n2.value}: ${fmtYmd(j.startDate)} – ${fmtYmd(j.endDate)}` }
       : { icon: 'ri-error-warning-line', color: err, t: 'Jadwal perlu diperbaiki' },
     !k
       ? { icon: 'ri-error-warning-line', color: err, t: 'Kuesioner belum disalin' }
@@ -450,7 +457,7 @@ const teksTersimpan = computed(() => {
           <i class="ri-calendar-line" aria-hidden="true" style="font-size: 24px"></i>
           <div class="flex flex-col gap-2">
             <h2 id="e15-belum-h" class="h2">Ukur ulang belum bisa dijadwalkan</h2>
-            <p class="b2 m-0">Gelombang {{ n1 }} masih {{ data.lama.status === 'running' ? 'berjalan' : 'disiapkan' }}. Ukur ulang dijadwalkan setelah pengumpulan gelombang {{ n1 }} ditutup.</p>
+            <p class="b2 m-0">{{ n1 }} masih {{ data.lama.status === 'running' ? 'berjalan' : 'disiapkan' }}. Ukur ulang dijadwalkan setelah pengumpulan {{ n1 }} ditutup.</p>
           </div>
         </section>
         <section v-else-if="data.status === 'belum' && !mulai" class="card flex flex-col items-start gap-4" aria-labelledby="e15-belum-h">
@@ -459,7 +466,7 @@ const teksTersimpan = computed(() => {
             <div class="flex flex-col gap-2">
               <h2 id="e15-belum-h" class="h2">Ukur ulang belum dijadwalkan</h2>
               <p class="b2 m-0">{{ teksBelum }}</p>
-              <p class="b3 muted m-0">Pertanyaan gelombang {{ n1 }} bisa disalin, jadi Anda tidak perlu menyusun kuesioner dari awal.</p>
+              <p class="b3 muted m-0">Pertanyaan {{ n1 }} bisa disalin, jadi Anda tidak perlu menyusun kuesioner dari awal.</p>
             </div>
           </div>
           <button class="btn btn-primary" style="min-height: 44px" type="button" @click="mulai = true"><i class="ri-calendar-check-line" aria-hidden="true"></i>Mulai jadwalkan ukur ulang</button>
@@ -533,7 +540,7 @@ const teksTersimpan = computed(() => {
                   <div class="flex items-start gap-3">
                     <span class="no b3s">1</span>
                     <div>
-                      <h2 id="e15-h1" class="h2">Jadwal gelombang {{ n2 }}</h2>
+                      <h2 id="e15-h1" class="h2">Jadwal {{ n2 }}</h2>
                       <p class="b2s tnum m-0">{{ rentang }}</p>
                       <p class="b3 muted tnum m-0">{{ durasi }}</p>
                     </div>
@@ -567,7 +574,7 @@ const teksTersimpan = computed(() => {
                     <button class="btn btn-ghost btn-sm" style="min-height: 44px" type="button" @click="batalUbah">Batalkan ubahan</button>
                   </div>
                 </div>
-                <p v-else-if="terjadwal && !bisaUbah" class="b3 muted m-0">Gelombang {{ n2 }} sudah dijadwalkan di Tinjau &amp; jadwalkan. Ubah jadwal dari Jadwal &amp; akses; tanggal pengingat ikut menyesuaikan.</p>
+                <p v-else-if="terjadwal && !bisaUbah" class="b3 muted m-0">{{ n2 }} sudah dijadwalkan di Tinjau &amp; jadwalkan. Ubah jadwal dari Jadwal &amp; akses; tanggal pengingat ikut menyesuaikan.</p>
                 <div v-if="jarak" class="section flex items-start gap-2" role="note" style="background: var(--status-warn-bg); border-color: var(--status-warn-line)">
                   <i class="ri-error-warning-line" aria-hidden="true" style="font-size: 20px; color: var(--status-warn-text)"></i>
                   <span class="b2">{{ jarak }}</span>
@@ -582,25 +589,25 @@ const teksTersimpan = computed(() => {
                     <div>
                       <h2 id="e15-h2" class="h2">Kuesioner</h2>
                       <p class="b2s tnum m-0">{{ ringkasKuesioner }}</p>
-                      <p class="b3 muted m-0">Perbandingan hanya untuk jaringan dan pertanyaan yang sama persis dengan gelombang {{ n1 }}.</p>
+                      <p class="b3 muted m-0">Perbandingan hanya untuk jaringan dan pertanyaan yang sama persis dengan {{ n1 }}.</p>
                     </div>
                   </div>
                   <RouterLink v-if="disalin" class="btn btn-secondary btn-sm" style="min-height: 44px" to="/admin/kuesioner"><i class="ri-survey-line" aria-hidden="true"></i>Lihat di Kuesioner</RouterLink>
                 </div>
                 <div v-if="!disalin" class="section flex flex-wrap items-center justify-between gap-3">
                   <div class="flex flex-col gap-1">
-                    <span class="b2s tnum">Gelombang {{ n1 }} memakai {{ data.lama.jaringan }} jaringan dan {{ data.lama.pertanyaan }} pertanyaan.</span>
+                    <span class="b2s tnum">{{ n1 }} memakai {{ data.lama.jaringan }} jaringan dan {{ data.lama.pertanyaan }} pertanyaan.</span>
                     <span class="b2">Salin semuanya agar hasil kedua gelombang bisa dibandingkan.</span>
-                    <span v-if="dicoba" class="error-text">Salin kuesioner gelombang {{ n1 }} dulu.</span>
+                    <span v-if="dicoba" class="error-text">Salin kuesioner {{ n1 }} dulu.</span>
                   </div>
                   <button class="btn btn-secondary" style="min-height: 44px" type="button" :disabled="menyalin" @click="salin">
-                    <i class="ri-file-copy-line" aria-hidden="true"></i>{{ menyalin ? 'Menyalin…' : `Salin kuesioner gelombang ${n1}` }}
+                    <i class="ri-file-copy-line" aria-hidden="true"></i>{{ menyalin ? 'Menyalin…' : `Salin kuesioner ${n1}` }}
                   </button>
                 </div>
                 <template v-else-if="data.kuesioner">
                   <div class="table-scroll relative">
                     <table class="t">
-                      <caption class="sr-only">Pertanyaan gelombang {{ n2 }} dan apakah bisa dibandingkan dengan gelombang {{ n1 }}</caption>
+                      <caption class="sr-only">Pertanyaan {{ n2 }} dan apakah bisa dibandingkan dengan {{ n1 }}</caption>
                       <thead>
                         <tr><th scope="col">Jaringan</th><th scope="col">Kode</th><th scope="col">Pertanyaan</th><th scope="col">Dibandingkan?</th></tr>
                       </thead>
@@ -610,7 +617,7 @@ const teksTersimpan = computed(() => {
                           <td class="b2s">{{ q.kode }}</td>
                           <td class="b2">
                             {{ q.teks }}
-                            <div v-if="q.teksLama" class="b3 muted">Teks gelombang {{ n1 }}: "{{ q.teksLama }}"</div>
+                            <div v-if="q.teksLama" class="b3 muted">Teks {{ n1 }}: "{{ q.teksLama }}"</div>
                           </td>
                           <td>
                             <span class="pill" :class="STATUS_TANYA[q.status].cls"><i :class="STATUS_TANYA[q.status].icon" aria-hidden="true"></i>{{ STATUS_TANYA[q.status].t }}</span>
@@ -624,7 +631,7 @@ const teksTersimpan = computed(() => {
                     <div class="flex flex-col gap-1">
                       <span class="b2s">{{ catatanUbah.judul }}</span>
                       <span class="b2">{{ catatanUbah.rinci }}</span>
-                      <span class="b2">Akibatnya: pertanyaan yang diubah atau ditambah tampil tanpa perbandingan, dan angka gelombang {{ n1 }} dihitung ulang dengan pertanyaan yang sama.</span>
+                      <span class="b2">Akibatnya: pertanyaan yang diubah atau ditambah tampil tanpa perbandingan, dan angka {{ n1 }} dihitung ulang dengan pertanyaan yang sama.</span>
                       <span class="b3 muted">Bila ingin tetap dibandingkan penuh, minta tim analis memakai lagi teks asli pertanyaan.</span>
                     </div>
                   </div>

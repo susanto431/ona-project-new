@@ -15,6 +15,8 @@ export type Me = {
   platform: { available: boolean; active: boolean };
   next: 'mfa' | 'terms' | 'change_password' | 'pick' | 'home';
   home: string | null;
+  /** Keputusan PO 31 Des: menu "Perbandingan antargelombang" tampil setelah ukur ulang dijadwalkan. */
+  ukurUlangTerjadwal?: boolean;
 };
 
 /** Rute untuk setiap langkah masuk yang belum selesai. */

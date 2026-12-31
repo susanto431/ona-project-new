@@ -21,8 +21,8 @@ type Item = {
 };
 type Res = {
   companyName: string; unitHeadTitle: string; items: Item[]; hr: { used: number; max: number }; divisions: { id: string; name: string }[];
-  /** G2: Manajemen perusahaan, maks. 5 orang per perusahaan. */
-  management: { used: number; max: number };
+  /** G2: Manajemen perusahaan, tanpa batas jumlah (keputusan PO 31 Des). */
+  management: { used: number };
   headsWithoutAccount: { unitId: string; unit: string; employeeId: string; name: string; email: string | null; position: string }[];
   /** US-64: survei sudah dibuka dan belum ada HR manager → peserta perlu dimintai persetujuan. */
   hrPerluPersetujuan: boolean;
@@ -103,9 +103,9 @@ async function confirmDeact() {
 const ROLES: { key: Role; label: string; desc: string }[] = [
   { key: 'analyst', label: 'Tim analis', desc: 'Menyusun kuesioner dan membaca jawaban dengan identitas peserta.' },
   { key: 'hr_manager', label: 'HR manager', desc: 'Membaca jawaban dengan identitas peserta dan hasil analisis. Maks. 2 orang.' },
-  { key: 'management', label: 'Manajemen perusahaan', desc: 'Membaca hasil survei, laporan, dan program tindak lanjut seluruh perusahaan, tanpa nama peserta. Maks. 5 orang.' },
+  { key: 'management', label: 'Manajemen perusahaan', desc: 'Membaca hasil survei, laporan, dan program tindak lanjut seluruh perusahaan, tanpa nama peserta.' },
   { key: 'company_admin', label: 'Admin perusahaan', desc: 'Mengelola data pegawai, jadwal, dan pemantauan. Tidak melihat jawaban.' },
-  { key: 'unit_head', label: 'Kepala unit', desc: 'Melihat persentase pengisian unitnya, tanpa nama.' },
+  { key: 'unit_head', label: 'Kepala divisi', desc: 'Melihat persentase pengisian divisinya, tanpa nama.' },
 ];
 const inv = reactive({ open: false, email: '', name: '', role: '' as Role | '', partner: true, end: '', unitId: '', ack: false, alasan: '' });
 /** US-64: HR manager pertama sesudah survei dibuka → wajib alasan, peserta dimintai persetujuan. */
@@ -220,7 +220,7 @@ const today = new Date().toISOString().slice(0, 10);
               <tbody>
                 <tr v-for="i in data.items" :key="i.roleId">
                   <td><div class="b2s">{{ i.name }}</div><div class="b3 muted">{{ i.email }}</div></td>
-                  <td><div class="b2">{{ i.role === 'unit_head' ? `Kepala unit` : i.roleLabel }}</div><div class="b3 muted">{{ roleSub(i) }}</div></td>
+                  <td><div class="b2">{{ i.role === 'unit_head' ? `Kepala divisi` : i.roleLabel }}</div><div class="b3 muted">{{ roleSub(i) }}</div></td>
                   <td class="b2">{{ i.unit ?? 'Semua divisi' }}</td>
                   <td class="b2">{{ i.mfa }}</td>
                   <td>
@@ -250,7 +250,7 @@ const today = new Date().toISOString().slice(0, 10);
                 </tr>
                 <tr v-for="h in data.headsWithoutAccount" :key="h.unitId">
                   <td><div class="b2s">{{ h.name }}</div><div class="b3 muted">{{ h.email ?? 'Belum ada email' }}</div></td>
-                  <td><div class="b2">Kepala unit</div><div class="b3 muted">Dari Data pegawai</div></td>
+                  <td><div class="b2">Kepala divisi</div><div class="b3 muted">Dari Data pegawai</div></td>
                   <td class="b2">{{ h.unit }}</td>
                   <td class="b2">Tidak wajib</td>
                   <td><span class="pill pill-warn">Belum diundang</span></td>
@@ -270,7 +270,7 @@ const today = new Date().toISOString().slice(0, 10);
           <div class="section flex flex-wrap items-center gap-3">
             <i class="ri-information-line" style="font-size: 20px" aria-hidden="true"></i>
             <span class="b2" style="flex: 1 1 320px">
-              Kepala unit ditambahkan otomatis dari pimpinan unit di Data pegawai (sebutan di perusahaan ini: {{ data.unitHeadTitle }}). Untuk mengganti orangnya, ubah di sana; akses yang lama langsung dicabut.
+              Kepala divisi ditambahkan otomatis dari pimpinan divisi di Data pegawai (sebutan di perusahaan ini: {{ data.unitHeadTitle }}). Untuk mengganti orangnya, ubah di sana; akses yang lama langsung dicabut.
             </span>
             <RouterLink class="btn btn-ghost btn-sm" to="/admin/pegawai">Buka Data pegawai</RouterLink>
           </div>
@@ -285,10 +285,10 @@ const today = new Date().toISOString().slice(0, 10);
               </thead>
               <tbody>
                 <tr><td class="b2s">Admin perusahaan</td><td class="b2">Data pegawai, jadwal, dan siapa yang sudah selesai. Tidak melihat jawaban.</td><td class="b2">Tidak wajib</td><td class="b2">Tanpa batas</td></tr>
-                <tr><td class="b2s">Kepala unit</td><td class="b2">Persentase pengisian unitnya, tanpa nama. Diperbarui setiap hari pukul 18.00.</td><td class="b2">Tidak wajib</td><td class="b2">1 per unit</td></tr>
+                <tr><td class="b2s">Kepala divisi</td><td class="b2">Persentase pengisian divisinya, tanpa nama. Diperbarui setiap hari pukul 18.00.</td><td class="b2">Tidak wajib</td><td class="b2">1 per divisi</td></tr>
                 <tr><td class="b2s">Tim analis</td><td class="b2">Jawaban dengan identitas peserta untuk analisis. Mitra memakai tanggal akses berakhir.</td><td class="b2">Wajib, kode lewat email</td><td class="b2">Tanpa batas</td></tr>
                 <tr><td class="b2s">HR manager</td><td class="b2">Jawaban dengan identitas peserta dan hasil analisis. Bila ditambahkan sesudah survei dibuka, hanya melihat peserta yang menyetujui lewat email atau Data saya.</td><td class="b2">Wajib, kode lewat email</td><td class="b2 tnum">Maks. 2 orang</td></tr>
-                <tr><td class="b2s">Manajemen perusahaan</td><td class="b2">Hasil survei, laporan, dan program tindak lanjut seluruh perusahaan setelah hasil terbit. Tanpa nama peserta.</td><td class="b2">Tidak wajib</td><td class="b2 tnum">Maks. {{ data.management.max }} orang</td></tr>
+                <tr><td class="b2s">Manajemen perusahaan</td><td class="b2">Hasil survei, laporan, dan program tindak lanjut seluruh perusahaan setelah hasil terbit. Tanpa nama peserta.</td><td class="b2">Tidak wajib</td><td class="b2">Tanpa batas</td></tr>
               </tbody>
             </table>
           </div>
@@ -342,7 +342,7 @@ const today = new Date().toISOString().slice(0, 10);
           <option v-for="d in data?.divisions ?? []" :key="d.id" :value="d.id">{{ d.name }}</option>
         </select>
         <div v-if="errs.unitId" class="error-text">{{ errs.unitId }}</div>
-        <div v-else class="help">Biasanya tidak perlu: kepala unit masuk otomatis dari Data pegawai. Email harus sama dengan di Data pegawai.</div>
+        <div v-else class="help">Biasanya tidak perlu: kepala divisi masuk otomatis dari Data pegawai. Email harus sama dengan di Data pegawai.</div>
       </div>
       <div v-if="perluAlasan" class="section flex flex-col gap-3" style="background: var(--status-warn-bg); border-color: var(--status-warn-line)">
         <div class="flex items-start gap-2">
@@ -366,7 +366,7 @@ const today = new Date().toISOString().slice(0, 10);
         <div class="flex items-start gap-2">
           <i class="ri-alert-line" style="font-size: 20px; color: var(--status-warn-text)" aria-hidden="true"></i>
           <span class="b2">
-            <span class="b2s">Kepala unit ini akan bisa melihat jawaban dengan identitas peserta. Lanjutkan?</span><br />
+            <span class="b2s">Kepala divisi ini akan bisa melihat jawaban dengan identitas peserta. Lanjutkan?</span><br />
             {{ dual.name }} adalah {{ data?.unitHeadTitle }}{{ dual.unit ? ` ${dual.unit}` : '' }}. Sebagai HR manager, ia bisa membaca jawaban dengan identitas peserta, termasuk dari anggota unitnya sendiri.
           </span>
         </div>

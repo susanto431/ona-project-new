@@ -5,7 +5,7 @@ import { outbox } from '../src/db/schema';
 const RINA = 'rina@sinarcontoh.example';
 const SITI = 'siti@sinarcontoh.example'; // kepala divisi
 
-/** A6 · G2: admin perusahaan mengundang peran Manajemen perusahaan (kanon §12.13: maks. 5 orang per perusahaan). */
+/** A6 · G2: admin perusahaan mengundang peran Manajemen perusahaan (kanon §12.13, keputusan PO 31 Des: tanpa batas jumlah). */
 describe('A6 · undang Manajemen perusahaan', () => {
   let t: TestApp;
   beforeAll(async () => {
@@ -16,7 +16,7 @@ describe('A6 · undang Manajemen perusahaan', () => {
   const undang = (a: Awaited<ReturnType<TestApp['login']>>, i: number) =>
     a.post('/api/admin/pengguna/undang').send({ email: `direksi${i}@sinarcontoh.example`, name: `Direksi ${i}`, role: 'management' });
 
-  it('alur undangan sama dengan peran lain: email undangan, tercatat, tampil di daftar dengan batas 5', async () => {
+  it('alur undangan sama dengan peran lain: email undangan, tercatat, tampil di daftar tanpa batas', async () => {
     const rina = await t.login(RINA);
     const r = await rina.post('/api/admin/pengguna/undang').send({ email: 'Irawan@SinarContoh.example', name: 'Irawan Setiadi', role: 'management' }).expect(200);
     expect(r.body.roleId).toBeTruthy();
@@ -31,7 +31,7 @@ describe('A6 · undang Manajemen perusahaan', () => {
     const list = (await rina.get('/api/admin/pengguna').expect(200)).body;
     const irawan = list.items.find((i: { email: string }) => i.email === 'irawan@sinarcontoh.example');
     expect(irawan).toMatchObject({ role: 'management', roleLabel: 'Manajemen perusahaan', status: 'invited', mfa: 'Tidak wajib' });
-    expect(list.management).toEqual({ used: 1, max: 5 });
+    expect(list.management).toEqual({ used: 1 });
 
     // Peran yang sama dua kali ditolak.
     const dup = await rina.post('/api/admin/pengguna/undang').send({ email: 'irawan@sinarcontoh.example', name: 'Irawan Setiadi', role: 'management' }).expect(409);
@@ -41,19 +41,12 @@ describe('A6 · undang Manajemen perusahaan', () => {
     expect(riwayat.some((x: { action: string; detail: string | null }) => x.action === 'undang_pengguna' && /Manajemen perusahaan/.test(x.detail ?? ''))).toBe(true);
   });
 
-  it('orang ke-6 ditolak; setelah satu dinonaktifkan, slot terbuka lagi', async () => {
+  it('tanpa batas jumlah: orang ke-6 dan ke-7 tetap bisa diundang', async () => {
     const rina = await t.login(RINA);
-    for (let i = 1; i <= 4; i++) await undang(rina, i).expect(200);
-    const ke6 = await undang(rina, 6).expect(409);
-    expect(ke6.body.code).toBe('management_limit');
-    expect(ke6.body.message).toBe('Manajemen perusahaan sudah 5 orang (maksimal). Nonaktifkan salah satu dulu.');
-    expect(ke6.body.fields.role).toMatch(/maksimal 5 orang/);
-
+    for (let i = 1; i <= 6; i++) await undang(rina, i).expect(200);
     const list = (await rina.get('/api/admin/pengguna').expect(200)).body;
-    expect(list.management).toEqual({ used: 5, max: 5 });
-    const satu = list.items.find((i: { email: string }) => i.email === 'direksi1@sinarcontoh.example');
-    await rina.post(`/api/admin/pengguna/${satu.roleId}/nonaktifkan`).expect(200);
-    await undang(rina, 6).expect(200);
+    expect(list.management).toEqual({ used: 7 });
+    expect(list.items.filter((i: { role: string }) => i.role === 'management')).toHaveLength(7);
   });
 
   it('hanya admin perusahaan yang bisa mengundang; nilai peran tetap divalidasi', async () => {

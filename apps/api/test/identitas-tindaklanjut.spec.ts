@@ -18,8 +18,36 @@ import {
   users,
 } from '../src/db/schema';
 import { dekripsiCatatan } from '../src/modules/tindak-lanjut/enkripsi';
+import { asalPemilih } from '../src/modules/data-identitas/data-identitas.service';
 
 type Agent = Awaited<ReturnType<TestApp['login']>>;
+
+/** Keputusan PO 31 Des: E10 "siapa memilih dia", asal divisi kecil digabung agar pemilih tidak bisa ditebak. */
+describe('E10 · asal divisi pemilih (fungsi murni)', () => {
+  const unit = new Map([['P', 'Produksi'], ['K', 'Keuangan'], ['S', 'SDM'], ['L', 'Legal']]);
+  const orang = [
+    ...Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, divisiId: 'P', status: 'complete' })),
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `k${i}`, divisiId: 'K', status: 'complete' })),
+    // SDM: 4 yang mengisi + 3 belum selesai → 4 < 5, digabung (dasar ukuran = yang menyelesaikan survei).
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `s${i}`, divisiId: 'S', status: 'complete' })),
+    ...Array.from({ length: 3 }, (_, i) => ({ id: `s-b${i}`, divisiId: 'S', status: 'partial' })),
+    { id: 'l0', divisiId: 'L', status: 'complete' },
+    { id: 'x0', divisiId: null, status: 'complete' },
+  ];
+  it('divisi di bawah ukuran kelompok minimal digabung menjadi "Divisi lain (digabung)"; divisi kecil tidak pernah disebut', () => {
+    const teks = asalPemilih(['p0', 'p1', 'k0', 's0', 's1', 'l0', 'x0'], orang, unit, 5);
+    expect(teks).toBe('Produksi 2 · Keuangan 1 · Divisi lain (digabung) 4');
+    expect(teks).not.toMatch(/SDM|Legal|Tanpa divisi/);
+  });
+  it('hanya divisi besar → tanpa baris gabungan; tanpa pemilih → "—"', () => {
+    expect(asalPemilih(['p0', 'k1'], orang, unit, 5)).toBe('Keuangan 1 · Produksi 1');
+    expect(asalPemilih([], orang, unit, 5)).toBe('—');
+  });
+  it('ukuran kelompok minimal mengikuti parameter (sama dengan penggabungan kelompok kecil)', () => {
+    expect(asalPemilih(['s0', 'k0'], orang, unit, 4)).toBe('Keuangan 1 · SDM 1');
+    expect(asalPemilih(['p0', 'k0'], orang, unit, 6)).toBe('Produksi 1 · Divisi lain (digabung) 1');
+  });
+});
 
 /** Masuk + pilih peran; verifikasi dua langkah dan syarat dianggap sudah. */
 async function masuk(t: TestApp, email: string, role: string): Promise<{ a: Agent; userId: string }> {
@@ -226,8 +254,11 @@ describe('E10 · data dengan identitas peserta, E14 · program tindak lanjut', (
     expect(c.nama).toBeTruthy();
     expect(JSON.stringify(s.body)).not.toMatch(/peran|dipilihOleh|penghubung/i);
     expect(JSON.stringify(s.body)).not.toContain(RENCANA_KEU);
-    const ev = await t.db.select().from(identityAccessEvents).where(and(eq(identityAccessEvents.userId, sitiId), eq(identityAccessEvents.kind, 'buka_catatan')));
+    // Keputusan PO 31 Des: jenis tersendiri, paling banyak sekali sehari per orang (dibuka lagi tidak menambah baris).
+    await siti.get('/api/unit/tindak-lanjut-anggota').expect(200);
+    const ev = await t.db.select().from(identityAccessEvents).where(and(eq(identityAccessEvents.userId, sitiId), eq(identityAccessEvents.kind, 'buka_tindak_lanjut')));
     expect(ev).toHaveLength(1);
+    expect(await t.db.select().from(identityAccessEvents).where(and(eq(identityAccessEvents.userId, sitiId), eq(identityAccessEvents.kind, 'buka_catatan')))).toHaveLength(0);
 
     const b = await budi.get('/api/unit/tindak-lanjut-anggota').expect(200);
     expect(b.body.catatan.find((x: { id: string }) => x.id === catatanId)).toBeUndefined();

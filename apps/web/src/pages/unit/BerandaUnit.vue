@@ -277,8 +277,8 @@ const grafikAria = computed(() => {
           </button>
         </div>
         <p v-if="priv" id="privasi-lengkap" class="b2 m-0">
-          Siapa yang bisa membuka nama dan pilihan responden mengikuti pengaturan akses {{ u.perusahaan }} untuk survei ini. Atasan, kepala unit, dan admin tidak melihat jawaban.
-          Admin hanya melihat siapa yang sudah selesai mengisi. Kepala unit hanya melihat persentase pengisian unitnya, tanpa nama.
+          Siapa yang bisa membuka nama dan pilihan responden mengikuti pengaturan akses {{ u.perusahaan }} untuk survei ini. Atasan, kepala divisi, dan admin tidak melihat jawaban.
+          Admin hanya melihat siapa yang sudah selesai mengisi. Kepala divisi hanya melihat persentase pengisian divisinya, tanpa nama.
         </p>
       </div>
     </template>

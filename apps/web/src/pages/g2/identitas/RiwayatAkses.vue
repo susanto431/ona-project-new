@@ -10,7 +10,7 @@ import { ApiError, get } from '@/lib/api';
 import { fmtTglJamRingkas, fmtTglPendek, fmtTime, fmtWaktuLengkap } from '@/lib/format';
 import { useToast } from '@/stores/toast';
 
-type Kategori = 'buka' | 'unduh' | 'ekspor' | 'perubahan_akses' | 'sistem';
+type Kategori = 'buka' | 'tindak_lanjut' | 'simpan_catatan' | 'unduh' | 'ekspor' | 'perubahan_akses' | 'sistem';
 type Item = {
   id: string; waktu: string; waktuMulai: string | null; siapa: string; orang: string; peran: string; kategori: Kategori; kategoriLabel: string;
   kejadian: string; lingkup: string; alasan: string; rincian: { k: string; v: string }[];
@@ -114,6 +114,8 @@ const pct = (n: number, dari: number) => (dari ? Math.round((n / dari) * 100) : 
 
 const KIND: Record<Kategori, [string, string]> = {
   buka: ['pill-brand', 'ri-eye-line'],
+  tindak_lanjut: ['pill-neutral', 'ri-user-heart-line'],
+  simpan_catatan: ['pill-neutral', 'ri-save-line'],
   unduh: ['pill-info', 'ri-download-2-line'],
   ekspor: ['pill-info', 'ri-file-excel-2-line'],
   perubahan_akses: ['pill-brand', 'ri-user-shared-line'],
@@ -153,7 +155,7 @@ const INFO = computed<Record<InfoKey, [string, [string, string][]]>>(() => {
   const unduh = r?.unduhGelombang;
   return {
     buka: ['Pembukaan data dengan identitas peserta', [
-      ['Apa yang diukur', 'Berapa kali tim analis atau HR manager membuka data dengan identitas peserta (peta jaringan dengan identitas peserta atau daftar per orang) dalam 7 hari terakhir.'],
+      ['Apa yang diukur', 'Berapa kali tim analis atau HR manager membuka data dengan identitas peserta (peta jaringan dengan identitas peserta atau daftar per orang) dalam 7 hari terakhir. Kepala divisi yang membuka tindak lanjut anggota tim dan penyimpanan catatan dicatat dengan jenis sendiri, tidak ikut dihitung di sini.'],
       ['Kapan wajar atau perlu perhatian', 'Tidak ada batas baku, jadi tanpa warna. Yang penting: setiap pembukaan punya alasan yang sesuai keperluan.'],
       ['Pembanding', `Gelombang ini${sejak.value ? ` sejak ${fmtTglPendek(sejak.value).replace(/ \d{4}$/, '')}` : ''}: ${r?.bukaGelombang.jumlah ?? 0} pembukaan${r?.bukaGelombang.orang.length ? ` (${perOrangTeks(r.bukaGelombang.orang)})` : ''}.`],
       ['Bukan ukuran kinerja', 'Bukan ukuran kerja tim analis atau HR manager.'],

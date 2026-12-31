@@ -206,7 +206,7 @@ export class JadwalService {
 
   async ringkasanUnit(ctx: UserCtx) {
     const companyId = ctx.companyId!;
-    if (!ctx.unitId) throw forbidden('Peran kepala unit Anda belum terhubung ke unit.');
+    if (!ctx.unitId) throw forbidden('Peran kepala divisi Anda belum terhubung ke divisi.');
     const [unit] = await this.db.select().from(units).where(and(eq(units.id, ctx.unitId), eq(units.companyId, companyId))).limit(1);
     if (!unit) throw notFound('Unit tidak ditemukan.');
     const w = await this.waves.current(companyId);
@@ -270,7 +270,7 @@ export class JadwalService {
 
   async mintaPengingat(ctx: UserCtx) {
     const companyId = ctx.companyId!;
-    if (!ctx.unitId) throw forbidden('Peran kepala unit Anda belum terhubung ke unit.');
+    if (!ctx.unitId) throw forbidden('Peran kepala divisi Anda belum terhubung ke divisi.');
     const [unit] = await this.db.select().from(units).where(and(eq(units.id, ctx.unitId), eq(units.companyId, companyId))).limit(1);
     if (!unit) throw notFound('Unit tidak ditemukan.');
     const since = wibAt(wibDate(new Date()), '00:00');
@@ -282,7 +282,7 @@ export class JadwalService {
       .limit(1);
     if (prev) throw tooMany('Anda sudah meminta pengingat hari ini. Permintaan berikutnya bisa dikirim besok.');
     const company = await this.waves.company(companyId);
-    const title = company.unitHeadTitle || 'Kepala unit';
+    const title = company.unitHeadTitle || 'Kepala divisi';
     const admins = await this.db
       .select({ name: users.name, email: users.email })
       .from(userRoles)

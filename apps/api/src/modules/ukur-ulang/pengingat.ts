@@ -4,7 +4,7 @@
  * - Hari H = tanggal dibuka (tidak digeser). Semua pukul 09.00 WIB, email saja.
  * - Isi berbeda per waktu dan per peran; tanpa isi hasil. Admin perusahaan tidak mendapat tautan program.
  */
-import { addDays } from '../../common/time';
+import { addDays, wibDate } from '../../common/time';
 import type { Role } from '../../common/auth/context';
 
 export type JenisPengingat = 'h_min_1_bulan' | 'h_min_2_minggu' | 'hari_h';
@@ -58,6 +58,15 @@ export function fmtBulan(ymd: string): string {
   const [y, m] = ymd.split('-').map(Number);
   return `${BULAN[m - 1]} ${y}`;
 }
+/**
+ * Sebutan gelombang untuk pengguna (keputusan PO 31 Des): "Survei Jan 2027", dari bulan tanggal buka
+ * (atau tanggal tutup bila tanggal buka belum ada). Null bila gelombang belum punya tanggal.
+ * Nomor urut gelombang ("gelombang 1/2") tidak pernah ditampilkan.
+ */
+export function sebutanSurvei(w: { startsAt: Date | null; endsAt?: Date | null }): string | null {
+  const d = w.startsAt ?? w.endsAt ?? null;
+  return d ? `Survei ${fmtBulan(wibDate(d))}` : null;
+}
 const jam = (hhmm: string) => hhmm.replace(':', '.');
 
 /** Kode peran di papan: ad admin, mp manajemen, kd kepala divisi, hr HR manager, ta tim analis. */
@@ -76,7 +85,7 @@ export type IsiEmail = { subjek: string; paragraf: string[]; tautan: { label: st
 
 export type DasarTeks = {
   perusahaan: string;
-  /** "gelombang 1 (Jan 2027)" */
+  /** "Survei Jan 2027" */
   gelombangLama: string;
   dibuka: string;
   jamDibuka: string;

@@ -29,11 +29,11 @@ const daftarKata = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice
 
 /** Kalimat privasi baku (kanon §5), menyesuaikan pengaturan akses perusahaan. */
 export function privacySentence(viewers: string[]) {
-  return `Nama dan pilihan Anda hanya dibuka oleh ${daftarKata(viewers.map((v) => (v === 'Tim analis' ? 'tim analis' : v)))} untuk keperluan analisis. Atasan, kepala unit, dan admin tidak melihat jawaban Anda. Admin hanya melihat apakah Anda sudah selesai mengisi. Kepala unit hanya melihat persentase pengisian unitnya, tanpa nama.`;
+  return `Nama dan pilihan Anda hanya dibuka oleh ${daftarKata(viewers.map((v) => (v === 'Tim analis' ? 'tim analis' : v)))} untuk keperluan analisis. Atasan, kepala divisi, dan admin tidak melihat jawaban Anda. Admin hanya melihat apakah Anda sudah selesai mengisi. Kepala divisi hanya melihat persentase pengisian divisinya, tanpa nama.`;
 }
 
 /** Kalimat ringkas untuk undangan dan pengingat (tidak menyebut peran, karena bergantung pengaturan perusahaan). */
-export const INVITE_PRIVACY_LINE = 'Ini bukan penilaian kinerja. Atasan, kepala unit, dan admin tidak melihat jawaban Anda.';
+export const INVITE_PRIVACY_LINE = 'Ini bukan penilaian kinerja. Atasan, kepala divisi, dan admin tidak melihat jawaban Anda.';
 
 /**
  * Teks pemberitahuan peserta (satu sumber untuk A3 pratinjau dan B2). Hash-nya dicatat di tabel consents.

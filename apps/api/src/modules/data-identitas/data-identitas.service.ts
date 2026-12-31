@@ -59,6 +59,41 @@ export type BarisPeserta = {
   tindakLanjut: number;
 };
 
+/** Sama dengan bawaan parameter analisis (kanon: kelompok kurang dari 5 orang digabung). Dipakai bila salinan lama tanpa parameter. */
+const KELOMPOK_MINIMAL_BAWAAN = 5;
+export const DIVISI_LAIN_DIGABUNG = 'Divisi lain (digabung)';
+
+/**
+ * E10 · asal divisi pemilih, contoh "Produksi 4 · Keuangan 2 · Divisi lain (digabung) 3".
+ * Ukuran divisi = anggota yang menyelesaikan survei (sama dengan dasar penggabungan kelompok kecil di hasil terbit).
+ * Divisi (atau "Tanpa divisi") dengan ukuran di bawah `kelompokMinimal` digabung menjadi "Divisi lain (digabung)",
+ * sehingga pemilih dari divisi kecil tidak bisa ditebak. Keputusan PO 31 Des.
+ */
+export function asalPemilih(
+  pemilih: Iterable<string>,
+  orang: { id: string; divisiId: string | null; status: string }[],
+  unit: Map<string, string>,
+  kelompokMinimal: number,
+): string {
+  const divOrang = new Map(orang.map((x) => [x.id, x.divisiId ?? '']));
+  const ukuran = new Map<string, number>();
+  for (const o of orang) if (o.status === 'complete') ukuran.set(o.divisiId ?? '', (ukuran.get(o.divisiId ?? '') ?? 0) + 1);
+  const asal = new Map<string, number>();
+  let digabung = 0;
+  for (const id of pemilih) {
+    const d = divOrang.get(id) ?? '';
+    if ((ukuran.get(d) ?? 0) < kelompokMinimal) {
+      digabung++;
+      continue;
+    }
+    const n = d ? (unit.get(d) ?? 'Tanpa divisi') : 'Tanpa divisi';
+    asal.set(n, (asal.get(n) ?? 0) + 1);
+  }
+  const bagian = [...asal.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'id-ID')).map(([n, k]) => `${n} ${k}`);
+  if (digabung) bagian.push(`${DIVISI_LAIN_DIGABUNG} ${digabung}`);
+  return bagian.join(' · ') || '—';
+}
+
 @Injectable()
 export class DataIdentitasService {
   constructor(
@@ -331,25 +366,20 @@ export class DataIdentitasService {
     if (!o) throw notFound('Peserta tidak ada di lingkup sesi ini atau belum menyetujui akses HR manager.');
 
     // Siapa memilih dia: hanya jumlah per jaringan + asal divisi pemilih.
+    // Keputusan PO 31 Des: divisi asal dengan anggota yang mengisi di bawah ukuran kelompok minimal (parameter yang sama dengan
+    // penggabungan kelompok kecil di hasil terbit) digabung menjadi "Divisi lain (digabung)", agar pemilih tidak bisa ditebak.
+    const snap = v.snapshot as SalinanTerbit | null;
     const data = await muatDataGelombang(this.db, companyId, w.id, w.pickLimit);
     const unitRows = await this.db.select({ id: units.id, nama: units.name }).from(units).where(eq(units.companyId, companyId));
     const unit = new Map(unitRows.map((u) => [u.id, u.nama]));
-    const divOrang = new Map(data.orang.map((x) => [x.id, x.divisiId]));
     const netButir = new Map(data.butir.map((b) => [b.code, b.network]));
+    const kelompokMinimal = snap?.parameter?.kelompokMinimal ?? KELOMPOK_MINIMAL_BAWAAN;
     const dipilihOleh = r.jaringan.map((j) => {
       const pemilih = new Set(data.pilihan.filter((p) => p.rekanId === employeeId && netButir.get(p.itemCode) === j.kunci && p.pemilihId !== employeeId).map((p) => p.pemilihId));
-      const asal = new Map<string, number>();
-      for (const id of pemilih) {
-        const d = divOrang.get(id);
-        const n = d ? (unit.get(d) ?? 'Tanpa divisi') : 'Tanpa divisi';
-        asal.set(n, (asal.get(n) ?? 0) + 1);
-      }
-      const asalTeks = [...asal.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'id-ID')).map(([n, k]) => `${n} ${k}`).join(' · ');
-      return { jaringan: j.label, jumlah: pemilih.size, asal: asalTeks || '—' };
+      return { jaringan: j.label, jumlah: pemilih.size, asal: asalPemilih(pemilih, data.orang, unit, kelompokMinimal) };
     });
 
     // Temuan terkait: temuan terbit untuk HR manager yang menyebut divisi/departemen/cabang orang ini.
-    const snap = v.snapshot as SalinanTerbit | null;
     const temuan: TemuanTerbit[] = snap?.pembaca?.hr_manager?.temuan ?? [];
     const kunciTempat = [o.divisi, o.departemen, o.cabang].filter((x) => x && x !== '—');
     const terkait = temuan

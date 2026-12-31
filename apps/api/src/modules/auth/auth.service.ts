@@ -16,6 +16,8 @@ import { config } from '../../config';
 import { cabutPeranAdmin } from '../platform/undangan';
 import { BATAS_KODE_SALAH, izinIdentitasSampai, KUNCI_KODE_MENIT, VERIFIKASI_BARU_MENIT } from '../../common/auth/verifikasi-baru';
 
+const PEMBACA_BANDING: Role[] = ['management', 'hr_manager', 'unit_head'];
+
 let DUMMY_HASH: string | undefined;
 
 export const TERMS_VERSION = 'v1.1 · 27 Des 2026';
@@ -136,7 +138,19 @@ export class AuthService {
       platform: { available: platform, active: platformActive },
       next,
       home: platformActive ? PLATFORM_HOME : active ? await this.beranda(active.role, active.companyId) : null,
+      /** Keputusan PO 31 Des: menu "Perbandingan antargelombang" (manajemen, HR manager, kepala divisi) tampil setelah ukur ulang dijadwalkan. */
+      ukurUlangTerjadwal: !platformActive && active && PEMBACA_BANDING.includes(active.role) ? await this.adaUkurUlangTerjadwal(active.companyId) : false,
     };
+  }
+
+  /** Ada gelombang ukur ulang (punya gelombang sebelumnya) yang tidak dibatalkan dan sudah punya tanggal dibuka. Satu query ringan. */
+  private async adaUkurUlangTerjadwal(companyId: string): Promise<boolean> {
+    const [w] = await this.db
+      .select({ id: waves.id })
+      .from(waves)
+      .where(and(eq(waves.companyId, companyId), isNotNull(waves.previousWaveId), isNotNull(waves.startsAt), ne(waves.status, 'cancelled')))
+      .limit(1);
+    return !!w;
   }
 
   /** Bila hanya ada satu pilihan yang boleh dipakai, langsung pilih. */
