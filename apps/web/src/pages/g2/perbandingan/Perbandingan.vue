@@ -3,8 +3,9 @@
  * MVP-E15 Layar 2 · Perbandingan antargelombang (manajemen, HR manager, kepala divisi untuk divisinya).
  * GET /hasil/perbandingan: angka dari salinan versi terbit kedua gelombang (server sudah menyaring per peran).
  * State: memuat, gagal memuat, belum ada ukur ulang, ukur ulang dijadwalkan/berjalan, ditutup belum terbit, siap, unit terlalu kecil.
- * Perubahan netral (tanpa kode warna) karena uji perubahan belum ada di hasil terbit. Warna hanya untuk tingkat respons dan
- * kategori temuan yang terbit (batasnya punya dasar), selalu dengan label teks.
+ * Uji perubahan: salinan /2 gelombang ukur ulang memuat hasil uji permutasi (dihitung saat terbit) → "Berubah nyata",
+ * "Belum berubah nyata", "Belum bisa disimpulkan". Tanpa uji (salinan /1): selisih netral seperti sebelumnya. Warna hanya untuk
+ * tingkat respons, kategori temuan yang terbit, dan perubahan yang lolos uji (batasnya punya dasar), selalu dengan label teks.
  * HR manager: perubahan posisi per orang lewat kode email + sesi data dengan identitas peserta (E10), tercatat di riwayat akses.
  */
 import { computed, ref } from 'vue';
@@ -24,6 +25,10 @@ type Tahap = { label: string; keterangan: string; status: 'selesai' | 'berjalan'
 type Respons = { persen: number | null; teks: string; selesai: number; diundang: number; kategori: Kategori; labelKategori: string | null };
 type Selisih = { nilai: number | null; arah: 'naik' | 'turun' | 'tetap' | null; teks: string };
 type Program = { nama: string; penanggungJawab: string; target: string | null; status: string; statusLabel: string };
+type Uji = { status: string; label: string; nada: 'baik' | 'perhatian' | 'info' | 'netral'; ikon: string; kalimat: string };
+type UjiRingkas =
+  | { tersedia: false; kalimat: string }
+  | { tersedia: true; kalimat: string; judul: string; berubahNyata: number; total: number; putaran: number; kartu: { judul: string; isi: string } };
 type Temuan = {
   kode: string; judul: string; jaringan: string; labelJaringan: string; ukuran: string; bisaDibandingkan: boolean; catatan: string | null;
   lama: { teks: string; kategori: Kategori; labelKategori: string | null; dugaan: boolean };
@@ -31,9 +36,13 @@ type Temuan = {
   selisih: Selisih | null;
   pembanding: { label: string; lama: string; baru: string } | null;
   program: Program[];
+  uji?: Uji | null;
 };
-type BarisDivisi = { nama: string; digabung: boolean; respons: { lama: string; baru: string }; lamaTeks: string; baruTeks: string; selisih: Selisih };
-type DivisiJaringan = { kunci: string; label: string; bisaDibandingkan: boolean; baris: BarisDivisi[]; median: { lama: string; baru: string; selisih: string } };
+type BarisDivisi = { nama: string; digabung: boolean; respons: { lama: string; baru: string }; lamaTeks: string; baruTeks: string; selisih: Selisih; uji?: Uji | null };
+type DivisiJaringan = {
+  kunci: string; label: string; bisaDibandingkan: boolean; baris: BarisDivisi[]; median: { lama: string; baru: string; selisih: string };
+  dihitungUlang?: { butirSama: string[] } | null; kalimatUji?: string | null;
+};
 type Res = {
   sekarang: string;
   peran: 'management' | 'hr_manager' | 'unit_head';
@@ -52,7 +61,7 @@ type Res = {
   peserta?: { keduaGelombang: number; pegawaiBaru: number; pegawaiBaruMengisi: number; keluar: number } | null;
   temuan?: Temuan[];
   divisi?: DivisiJaringan[];
-  ujiPerubahan?: { tersedia: boolean; kalimat: string };
+  ujiPerubahan?: UjiRingkas;
   perOrang?: { tersedia: boolean };
 };
 type PerOrang = {
@@ -110,6 +119,8 @@ const ringkasIsi = computed(() => {
   return `${bagian ? `Angkanya: ${bagian}. ` : ''}${d.value?.ujiPerubahan?.kalimat ?? ''}`;
 });
 const jumlahProgram = computed(() => temuan.value.reduce((a, t) => a + t.program.length, 0));
+const uji = computed(() => (d.value?.ujiPerubahan?.tersedia ? d.value.ujiPerubahan : null));
+const PILL_NADA: Record<Uji['nada'], string> = { baik: 'pill-good', perhatian: 'pill-warn', info: 'pill-info', netral: 'pill-neutral' };
 
 // ---- Cara membaca
 const CARA_RESPONS: [string, string][] = [
@@ -126,6 +137,21 @@ const CARA_PERUBAHAN: [string, string][] = [
   ],
   ['Kode warna', 'Selisih tampil tanpa kode warna sampai uji perubahan tersedia. Kategori temuan (Alert, Perlu perhatian) mengikuti hasil terbit tiap gelombang. Status program selalu abu-abu, karena target ditetapkan manajemen.'],
   ['Bukan ukuran kinerja', 'Angka yang belum bergerak tidak berarti program gagal. Enam bulan bisa terlalu singkat. Angka jaringan bukan nilai kinerja orang atau divisi.'],
+];
+const CARA_PERUBAHAN_UJI: [string, string][] = [
+  ['Apa yang diukur', 'Selisih angka gelombang baru dan gelombang sebelumnya untuk ukuran yang sama, di jaringan dan pertanyaan yang sama.'],
+  [
+    'Kapan disebut berubah nyata',
+    'Bila selisihnya lebih besar daripada yang bisa muncul karena kebetulan. Sistem mengacak ulang data 1.000 kali (uji permutasi) pada orang yang mengisi di kedua gelombang. Berubah nyata bila selisih sebesar itu jarang muncul saat diacak. Batasnya dikoreksi karena banyak angka diuji sekaligus.',
+  ],
+  ['Kode warna', 'Hijau "Berubah nyata · sesuai arah program": lolos uji dan searah perbaikan temuan yang punya program. Kuning "Berubah nyata · berlawanan arah". Abu-abu "Belum berubah nyata" dan "Belum bisa disimpulkan" (terlalu sedikit orang yang mengisi di kedua gelombang). Status program selalu abu-abu, karena target ditetapkan manajemen.'],
+  ['Bukan ukuran kinerja', '"Belum berubah nyata" tidak berarti program gagal. Enam bulan bisa terlalu singkat. Angka jaringan bukan nilai kinerja orang atau divisi.'],
+];
+const CARA_DIVISI_UJI: [string, string][] = [
+  ['Apa yang diukur', 'Rata-rata hubungan setiap anggota dengan rekan di divisi lain, di gelombang sebelumnya dan gelombang baru.'],
+  ['Kapan disebut berubah nyata', 'Sama dengan temuan: uji permutasi 1.000 putaran pada orang yang mengisi di kedua gelombang, dikoreksi karena semua divisi diuji sekaligus.'],
+  ['Pembanding', 'Median (nilai tengah) semua divisi di tiap gelombang. Bukan angka ideal.'],
+  ['Bukan ukuran kinerja', 'Angka naik tidak otomatis lebih baik. Divisi yang melayani banyak divisi, seperti Teknologi Informasi, wajar tinggi.'],
 ];
 const CARA_DIVISI: [string, string][] = [
   ['Apa yang diukur', 'Rata-rata hubungan setiap anggota dengan rekan di divisi lain, di gelombang sebelumnya dan gelombang baru.'],
@@ -225,7 +251,7 @@ async function bukaPerOrang() {
           <section class="card flex flex-col gap-5" style="padding: 24px" aria-labelledby="pb-ringkas">
             <div class="flex flex-wrap items-center justify-between gap-4">
               <div class="flex flex-col gap-1" style="flex: 1 1 520px; min-width: 0">
-                <h2 id="pb-ringkas" class="h2">{{ ringkasJudul }}</h2>
+                <h2 id="pb-ringkas" class="h2">{{ uji ? uji.judul : ringkasJudul }}</h2>
                 <p class="b2 m-0">{{ ringkasIsi }}</p>
               </div>
               <a v-if="temuan.length" class="btn btn-primary" href="#pb-temuan" style="min-height: 44px"><i class="ri-arrow-down-line" aria-hidden="true"></i>Lihat perubahan per temuan</a>
@@ -236,7 +262,12 @@ async function bukaPerOrang() {
                 <span class="b2s tnum">{{ d.dibandingkan?.jaringanSama }} jaringan dan {{ d.dibandingkan?.pertanyaanSama }} pertanyaan yang sama</span>
                 <span class="b2">{{ d.dibandingkan?.kalimat }}</span>
               </div>
-              <div class="section flex flex-col gap-2">
+              <div v-if="uji" class="section flex flex-col gap-2">
+                <span class="b3s muted">2 · Berubah nyata</span>
+                <span class="b2s">{{ uji.kartu.judul }}</span>
+                <span class="b2">{{ uji.kartu.isi }}</span>
+              </div>
+              <div v-else class="section flex flex-col gap-2">
                 <span class="b3s muted">2 · Uji perubahan</span>
                 <span class="b2s">Belum tersedia</span>
                 <span class="b2">Selisih tampil tanpa kode warna dan belum disebut berubah nyata.</span>
@@ -268,7 +299,7 @@ async function bukaPerOrang() {
               <div v-if="d.peserta" class="kpi flex flex-col gap-2" style="min-width: 0">
                 <span class="b2s">Mengisi di kedua gelombang</span>
                 <span class="h1 tnum">{{ d.peserta.keduaGelombang }} orang</span>
-                <p class="b2 m-0">Angka di halaman ini memakai semua yang mengisi di tiap gelombang, sama dengan yang terbit.</p>
+                <p class="b2 m-0">Angka di halaman ini memakai semua yang mengisi di tiap gelombang, sama dengan yang terbit.{{ uji ? ' Uji perubahan memakai orang-orang ini saja, agar tidak tercampur pegawai baru atau yang keluar.' : '' }}</p>
               </div>
               <div v-if="d.peserta" class="kpi flex flex-col gap-2" style="min-width: 0">
                 <span class="b2s">Pegawai berganti</span>
@@ -288,7 +319,7 @@ async function bukaPerOrang() {
               </p>
               <p class="b2 m-0">Belum bisa disimpulkan: selisih kecil bisa terjadi karena kebetulan.</p>
             </div>
-            <CaraMembaca judul="Perubahan" :isi="CARA_PERUBAHAN" />
+            <CaraMembaca judul="Perubahan" :isi="uji ? CARA_PERUBAHAN_UJI : CARA_PERUBAHAN" />
             <p v-if="!temuan.length" class="section b2 m-0">Tidak ada temuan untuk dibandingkan.</p>
             <article v-for="t in temuan" :key="t.kode" class="section flex flex-col gap-3" :aria-labelledby="`pb-${t.kode}`" style="padding: 16px 20px">
               <div class="flex items-start gap-4">
@@ -299,7 +330,8 @@ async function bukaPerOrang() {
                       <h3 :id="`pb-${t.kode}`" class="h3"><span class="sr-only">Temuan {{ t.kode }}: </span>{{ t.judul }}</h3>
                       <span class="b3 muted">{{ t.labelJaringan }} · {{ t.ukuran }}</span>
                     </div>
-                    <span class="pill pill-neutral">
+                    <span v-if="t.uji" class="pill" :class="PILL_NADA[t.uji.nada]"><i :class="t.uji.ikon" aria-hidden="true"></i>{{ t.uji.label }}</span>
+                    <span v-else class="pill pill-neutral">
                       <i :class="t.bisaDibandingkan ? 'ri-subtract-line' : 'ri-forbid-line'" aria-hidden="true"></i>{{ t.bisaDibandingkan ? 'Belum bisa disimpulkan' : 'Tidak bisa dibandingkan' }}
                     </span>
                   </div>
@@ -334,6 +366,7 @@ async function bukaPerOrang() {
                       <span v-if="t.pembanding" class="b3 muted tnum">{{ t.pembanding.label }}: {{ t.pembanding.lama }} → {{ t.pembanding.baru }}</span>
                     </div>
                   </div>
+                  <p v-if="t.uji" class="b2 tnum m-0"><span class="b2s">Hasil uji:</span> {{ t.uji.kalimat }}</p>
                   <p v-if="t.catatan" class="b2 m-0"><span class="b2s">Catatan:</span> {{ t.catatan }}</p>
                   <div v-for="p in t.program" :key="p.nama" class="card flex flex-wrap items-center justify-between gap-3" style="padding: 12px 16px">
                     <div class="flex items-start gap-2" style="flex: 1 1 380px; min-width: 0">
@@ -359,7 +392,7 @@ async function bukaPerOrang() {
               <h2 id="pb-divisi-h" class="h2">{{ kepala ? 'Perubahan divisi Anda' : 'Perubahan per divisi' }}</h2>
               <p class="b2 muted m-0">Hubungan ke luar per anggota: rata-rata hubungan setiap anggota dengan rekan di divisi lain.</p>
             </div>
-            <CaraMembaca judul="Perubahan per divisi" :isi="CARA_DIVISI" />
+            <CaraMembaca judul="Perubahan per divisi" :isi="uji ? CARA_DIVISI_UJI : CARA_DIVISI" />
             <div class="flex flex-wrap gap-2" role="tablist" aria-label="Pilih jaringan">
               <button
                 v-for="j in divisi"
@@ -376,6 +409,9 @@ async function bukaPerOrang() {
               </button>
             </div>
             <template v-if="jaringanAktif">
+              <p v-if="jaringanAktif.dihitungUlang" class="info b2 m-0">
+                Sebagian pertanyaan jaringan {{ jaringanAktif.label }} diubah. Angka kedua gelombang dihitung ulang hanya dengan pertanyaan yang sama ({{ jaringanAktif.dihitungUlang.butirSama.join(', ') }}).
+              </p>
               <p v-if="!jaringanAktif.bisaDibandingkan" class="info b2 m-0">Pertanyaan jaringan {{ jaringanAktif.label }} tidak sama dengan {{ sL }}, jadi tampil tanpa perbandingan.</p>
               <div class="table-scroll">
                 <table class="t">
@@ -387,6 +423,7 @@ async function bukaPerOrang() {
                       <th scope="col" class="num">{{ sL }}</th>
                       <th scope="col" class="num">{{ sB }}</th>
                       <th scope="col">Perubahan</th>
+                      <th v-if="uji" scope="col">Hasil uji</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -398,6 +435,9 @@ async function bukaPerOrang() {
                       <td class="tnum">
                         <span class="flex items-center gap-1"><i v-if="r.selisih.arah" :class="IKON_ARAH[r.selisih.arah]" aria-hidden="true"></i>{{ r.selisih.teks }}</span>
                       </td>
+                      <td v-if="uji">
+                        <span v-if="r.uji" class="pill" :class="PILL_NADA[r.uji.nada]" :title="r.uji.kalimat"><i :class="r.uji.ikon" aria-hidden="true"></i>{{ r.uji.label }}</span>
+                      </td>
                     </tr>
                     <tr>
                       <th scope="row" class="b2">Median {{ kepala ? 'semua divisi' : `${jaringanAktif.baris.length} divisi` }}</th>
@@ -405,11 +445,13 @@ async function bukaPerOrang() {
                       <td class="num">{{ jaringanAktif.median.lama }}</td>
                       <td class="num">{{ jaringanAktif.median.baru }}</td>
                       <td class="tnum">{{ jaringanAktif.median.selisih }}</td>
+                      <td v-if="uji"></td>
                     </tr>
                   </tbody>
                 </table>
               </div>
-              <p class="b3 muted m-0">Belum bisa disimpulkan: selisih kecil bisa terjadi karena kebetulan.</p>
+              <p v-if="uji && jaringanAktif.kalimatUji" class="b2 m-0">{{ jaringanAktif.kalimatUji }}</p>
+              <p v-if="!uji" class="b3 muted m-0">Belum bisa disimpulkan: selisih kecil bisa terjadi karena kebetulan.</p>
             </template>
           </section>
 

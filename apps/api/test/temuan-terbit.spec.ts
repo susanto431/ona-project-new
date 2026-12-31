@@ -184,7 +184,10 @@ describe('E4–E6 · peta pola, validasi temuan, terbitkan', () => {
     const v = rows.find((x) => x.version === '1.0')!;
     expect(v).toMatchObject({ status: 'terbit', publishedBy: fajarId, note: 'Versi pertama setelah validasi.' });
     const salinan = v.snapshot as SalinanTerbit;
-    expect(salinan.format).toBe('salinan-terbit/1');
+    expect(salinan.format).toBe('salinan-terbit/2');
+    // Gelombang pertama (bukan ukur ulang): tanpa uji perubahan.
+    expect(salinan.perubahan).toBeNull();
+    expect(salinan.pembaca.management.perubahan).toBeNull();
     const disetujui = (await t.db.select().from(findings).where(eq(findings.waveId, t.ids.waveId))).filter((f) => f.status === 'disetujui').map((f) => f.code);
     const ditolak = (await t.db.select().from(findings).where(eq(findings.waveId, t.ids.waveId))).filter((f) => f.status === 'ditolak').map((f) => f.code);
     expect(salinan.temuanTerbit.map((x) => x.kode).sort()).toEqual([...disetujui].sort());

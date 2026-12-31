@@ -18,3 +18,4 @@ export * from './kualitas';
 export * from './privasi';
 export * from './mesin';
 export * from './tampilan';
+export * from './perubahan';
