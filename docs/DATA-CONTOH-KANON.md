@@ -395,11 +395,12 @@ Dasar kode warna per angka (ringkas):
 - Selisih kecil angka hasil mesin terhadap 12.4 dan 12.6 boleh; arah pola, label, dan kategori warna tidak boleh berbeda.
 - Program, tindak lanjut individu, dan jadwal ukur ulang (12.9, 12.10) boleh di-seed sebagai keadaan contoh; angka hasil ukur ulang tidak.
 
-### 12.13 Keputusan Mandor untuk hal yang tidak ditetapkan desain (29 Des 2026, menunggu tinjauan PO)
-- **Atasan langsung (E14)** = kepala divisi pegawai itu (peran `unit_head` di divisinya). Bila divisi tidak punya kepala divisi berakun, catatan tidak dibagikan ke siapa pun selain HR manager, dan HR melihat keterangan itu.
-- **Peran `management`** diberikan admin perusahaan di layar Pengguna & peran (A6), maksimal 5 orang per perusahaan, dengan alur undangan yang sama seperti peran lain.
+### 12.13 Keputusan Mandor untuk hal yang tidak ditetapkan desain (29 Des 2026; butir bertanda "Keputusan PO 31 Des" sudah diputuskan PO, sisanya menunggu tinjauan PO)
+- **Atasan langsung (E14)** = kepala divisi pegawai itu (peran `unit_head` di divisinya). Keputusan PO 31 Des. Bila divisi tidak punya kepala divisi berakun, catatan tidak dibagikan ke siapa pun selain HR manager, dan HR melihat keterangan itu.
+- **Peran `management`** diberikan admin perusahaan di layar Pengguna & peran (A6), tanpa batas jumlah, dengan alur undangan yang sama seperti peran lain. Keputusan PO 31 Des (sebelumnya maksimal 5 orang).
 - **Email baru G2** (hasil terbit, versi ditarik, konfirmasi sifat kerja, program dibagikan, pengingat ukur ulang): teks ditulis pembangun mengikuti gaya email G1 (singkat, tanpa isi hasil, tautan ke aplikasi), lalu diperiksa Pemeriksa desain.
 - **Membaca layar hasil** (E7/E8) tidak dicatat per pembukaan. Yang dicatat: membuka data dengan identitas (E10), unduhan PDF/data (E9), dan semua aksi tim analis.
+- **Kepala divisi membuka tindak lanjut anggota tim (E14 → E12)**: dicatat dengan jenis tersendiri "Membuka tindak lanjut individu", paling banyak sekali sehari per orang, bukan "Membuka data dengan identitas". Menyimpan catatan dicatat dengan jenis "Menyimpan catatan". Keputusan PO 31 Des.
 - **Berkas triangulasi**: tim analis bisa menghapus sebelum Terbitkan; masa simpan mengikuti masa simpan jawaban di perjanjian kerja sama.
 - **Versi ditarik (E9)**: PDF versi itu tidak bisa diunduh lagi; pengunduh sebelumnya menerima email bahwa laporannya tidak berlaku (sesuai E6).
 - **Warna tingkat respons di G1 (C1/C5, saat pengumpulan)**: kode G1 masih memakai aturan "kurang hingga 10 poin dari ambang". Disamakan ke Baik ≥ 80%, Perlu perhatian 60–79%, Alert < 60% bersama rilis G2, setelah PO mengonfirmasi (contoh §1 69,3% akan menjadi Perlu perhatian).

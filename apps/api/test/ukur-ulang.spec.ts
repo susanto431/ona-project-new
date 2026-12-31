@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { testApp, type TestApp } from './helpers';
 import { auditLogs, noticeDeliveries, outbox, questionnaires, remeasureReminders, sessions, users, waves } from '../src/db/schema';
 import { CONSENT_VERSION } from '../src/common/content';
-import { tanggalPengingat } from '../src/modules/ukur-ulang/pengingat';
+import { hariKerja, sebutanSurvei, tanggalPengingat } from '../src/modules/ukur-ulang/pengingat';
 import { addDays, wibAt, wibDate } from '../src/common/time';
 import { MailService } from '../src/common/mail.service';
 
@@ -25,6 +25,34 @@ describe('E15 · tanggal pengingat (kanon: dibuka Sel 6 Jul 2027)', () => {
       { jenis: 'h_min_2_minggu', jatuh: '2027-06-22', kirim: '2027-06-22', digeser: false },
       { jenis: 'hari_h', jatuh: '2027-07-06', kirim: '2027-07-06', digeser: false },
     ]);
+  });
+
+  // Keputusan PO 31 Des (keputusan 5): pengingat yang jatuh di akhir pekan digeser ke Senin berikutnya.
+  it('akhir pekan → Senin: Sabtu dan Minggu digeser, hari kerja tetap', () => {
+    expect(hariKerja('2027-06-05')).toBe('2027-06-07'); // Sabtu → Senin
+    expect(hariKerja('2027-06-06')).toBe('2027-06-07'); // Minggu → Senin
+    expect(hariKerja('2027-06-07')).toBe('2027-06-07'); // Senin tetap
+    expect(hariKerja('2027-06-11')).toBe('2027-06-11'); // Jumat tetap
+    expect(new Date('2027-06-07T00:00:00Z').getUTCDay()).toBe(1);
+  });
+  it('H-1 bulan dan H-2 minggu jatuh Sabtu → keduanya dikirim Senin; hari H tidak digeser', () => {
+    // Dibuka Sabtu 3 Jul 2027: H-1 bulan Kamis 3 Jun (tetap), H-2 minggu Sabtu 19 Jun → Senin 21 Jun, hari H tetap Sabtu.
+    expect(tanggalPengingat('2027-07-03')).toEqual([
+      { jenis: 'h_min_1_bulan', jatuh: '2027-06-03', kirim: '2027-06-03', digeser: false },
+      { jenis: 'h_min_2_minggu', jatuh: '2027-06-19', kirim: '2027-06-21', digeser: true },
+      { jenis: 'hari_h', jatuh: '2027-07-03', kirim: '2027-07-03', digeser: false },
+    ]);
+    // Dibuka Senin 5 Jul 2027: H-1 bulan Sabtu 5 Jun → Senin 7 Jun.
+    expect(tanggalPengingat('2027-07-05')[0]).toEqual({ jenis: 'h_min_1_bulan', jatuh: '2027-06-05', kirim: '2027-06-07', digeser: true });
+  });
+});
+
+describe('Sebutan gelombang (keputusan PO 31 Des)', () => {
+  it('"Survei Bln Tahun" dari tanggal buka (WIB), atau tanggal tutup bila belum ada; tanpa nomor gelombang', () => {
+    expect(sebutanSurvei({ startsAt: new Date('2027-01-04T01:00:00Z'), endsAt: new Date('2027-01-19T10:00:00Z') })).toBe('Survei Jan 2027');
+    expect(sebutanSurvei({ startsAt: new Date('2027-06-30T18:00:00Z'), endsAt: null })).toBe('Survei Jul 2027'); // 1 Jul 01.00 WIB
+    expect(sebutanSurvei({ startsAt: null, endsAt: new Date('2027-07-20T10:00:00Z') })).toBe('Survei Jul 2027');
+    expect(sebutanSurvei({ startsAt: null, endsAt: null })).toBeNull();
   });
 });
 
@@ -62,7 +90,7 @@ describe('E15 · ukur ulang (penjadwalan)', () => {
     expect(r.body.baru).toBeNull();
     expect(r.body.usulan.startDate > hariIni).toBe(true);
     const e = await rina.post('/api/admin/ukur-ulang').send(jadwal).expect(400);
-    expect(e.body.fields.kuesioner).toMatch(/^Salin kuesioner gelombang 1 dulu\.$/);
+    expect(e.body.fields.kuesioner).toMatch(/^Salin kuesioner Survei [A-Z][a-z]{2} \d{4} dulu\.$/);
   });
 
   it('salin kuesioner: gelombang draf baru dari gelombang tertutup, kuesioner dengan copied_from_id dan pemberitahuan terbaru; aman diulang', async () => {

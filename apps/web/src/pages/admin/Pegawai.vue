@@ -678,7 +678,7 @@ const heroStatus = computed(() => {
               </tbody>
             </table>
           </div>
-          <p class="help m-0">Saat Anda mengganti pimpinan unit, akses kepala unit yang lama langsung dicabut dan yang baru bisa diundang dari Pengguna &amp; peran.</p>
+          <p class="help m-0">Saat Anda mengganti pimpinan unit, akses kepala divisi yang lama langsung dicabut dan yang baru bisa diundang dari Pengguna &amp; peran.</p>
         </section>
 
         <section v-if="data.employees.length" id="a2-keluar" class="card" aria-label="Dikeluarkan dari survei">
@@ -739,7 +739,7 @@ const heroStatus = computed(() => {
         </select>
         <div v-if="headErr" class="error-text">{{ headErr }}</div>
       </div>
-      <p v-if="headFor?.head" class="b2 m-0">Akses kepala unit {{ headFor.head.name }} langsung dicabut saat Anda menyimpan.</p>
+      <p v-if="headFor?.head" class="b2 m-0">Akses kepala divisi {{ headFor.head.name }} langsung dicabut saat Anda menyimpan.</p>
       <template #actions>
         <button class="btn btn-secondary" type="button" @click="headFor = null">Batal</button>
         <button class="btn btn-primary" type="button" @click="saveHead">{{ headSaving ? 'Menyimpan…' : 'Simpan' }}</button>

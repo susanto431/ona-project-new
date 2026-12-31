@@ -22,7 +22,7 @@ export const initials = (name: string) =>
 
 export const ROLE_LABEL: Record<string, string> = {
   company_admin: 'Admin perusahaan',
-  unit_head: 'Kepala unit',
+  unit_head: 'Kepala divisi',
   analyst: 'Tim analis',
   hr_manager: 'HR manager',
   operator: 'Operator platform',

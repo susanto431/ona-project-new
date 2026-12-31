@@ -1,7 +1,7 @@
 /**
  * Salinan beku per pembaca untuk versi terbit (E6 → E7, E8, E9). Disimpan di result_versions.snapshot.
  *
- * Bentuk (format 'salinan-terbit/1'):
+ * Bentuk (format 'salinan-terbit/2'; /1 = sama tanpa `perubahan`, dibaca sebagai "tanpa uji perubahan"):
  * {
  *   format, kunciDraf, dibuat, runId, versiMesin, versiAturan,
  *   gelombang: { id, nama, ditutupPada },
@@ -9,18 +9,36 @@
  *                temuan, dugaan },
  *   keterbatasan, parameter, parameterDiubah: [{ kunci, nilai, alasan }],
  *   temuanTerbit: [{ kode, kunciHipotesis }],
+ *   perubahan: DasarPerubahan | null,     // /2: uji perubahan antargelombang (E15), null bila bukan ukur ulang
  *   pembaca: {
  *     management: PembacaPerusahaan,      // E7, E9 manajemen
  *     hr_manager: PembacaPerusahaan,      // E7, E9 HR manager (isi agregat sama)
  *     unit_head: { [divisiId]: PembacaDivisi }  // E8, E9 kepala divisi, disaring per divisi di server
- *   }
+ *   }                                     // /2: setiap pembaca punya `perubahan` (PerubahanPembaca | null)
  * }
+ * - `perubahan` per pembaca mengikuti aturan yang sama: manajemen dan HR manager agregat; kepala divisi hanya divisinya dan
+ *   temuan lama yang dulu terbit untuknya; tanpa id/kode/nama orang; divisi yang digabung (di bawah ukuran kelompok minimal)
+ *   di salah satu gelombang tidak diberi angka maupun hasil uji.
  * - Tampilan agregat dibuat lewat `untukManajemen` / `untukKepalaDivisi` (mesin): unit < ukuran kelompok minimal digabung.
  * - Hanya temuan berstatus Disetujui yang ikut; teks = teks yang disetujui di E5, tanpa nama orang.
  *   Temuan "bertumpu pada sedikit orang" ditulis "sedikit orang" (tanpa jumlah); departemen pasangan < minimal → nama divisinya.
  * - Seluruh salinan diperiksa `pastikanTanpaIdentitas` (id, kode, dan nama lengkap pegawai) sebelum disimpan.
  */
-import { untukKepalaDivisi, untukManajemen, labelKategori, pastikanTanpaIdentitas, type DataGelombang, type HasilAnalisis, type KategoriWarna, type TampilanKepalaDivisi, type TampilanManajemen } from '../../analisis';
+import {
+  untukKepalaDivisi,
+  untukManajemen,
+  labelKategori,
+  pastikanTanpaIdentitas,
+  type ArahPerbaikan,
+  type DataGelombang,
+  type HasilAnalisis,
+  type HasilBanding,
+  type HasilUjiPerubahan,
+  type KategoriWarna,
+  type StatusJaringanUji,
+  type TampilanKepalaDivisi,
+  type TampilanManajemen,
+} from '../../analisis';
 import { conflict } from '../../common/errors';
 import type { findings, Keyakinan } from '../../db/schema';
 import type { UjiTersimpan } from './analisis.service';
@@ -31,7 +49,8 @@ import { LABEL_KEYAKINAN, bankSaran, batangTemuan, bukti, teksBukti, warnaTemuan
 
 type Temuan = typeof findings.$inferSelect;
 
-export const FORMAT_SALINAN = 'salinan-terbit/1';
+export const FORMAT_SALINAN = 'salinan-terbit/2';
+export type FormatSalinan = 'salinan-terbit/1' | typeof FORMAT_SALINAN;
 
 export type TemuanTerbit = {
   kode: string;
@@ -63,11 +82,33 @@ export type TemuanTerbit = {
   saran: Saran[];
 };
 
-export type PembacaPerusahaan = { tampilan: TampilanManajemen; temuan: TemuanTerbit[] };
-export type PembacaDivisi = { divisiId: string; divisi: string; tampilan: TampilanKepalaDivisi; temuan: TemuanTerbit[] };
+/** Hasil uji perubahan untuk satu pembaca (tanpa id unit maupun orang; divisi ditulis dengan namanya). */
+export type PerubahanPembaca = {
+  /** Orang yang mengisi di kedua gelombang (kepala divisi: di divisinya; null bila di bawah ukuran kelompok minimal). */
+  orangKeduaGelombang: number | null;
+  jaringan: { kunci: string; status: StatusJaringanUji; butirSama: string[] }[];
+  temuan: ({ kode: string; jenis: string; jaringan: string; arahPerbaikan: ArahPerbaikan } & HasilBanding)[];
+  divisi: { jaringan: string; baris: ({ nama: string } & HasilBanding)[] }[];
+};
+
+/** Dasar uji perubahan di salinan gelombang ukur ulang. */
+export type DasarPerubahan = {
+  versi: string;
+  metode: HasilUjiPerubahan['metode'];
+  putaran: number;
+  seed: number;
+  alfa: number;
+  kelompokMinimal: number;
+  /** Versi terbit gelombang sebelumnya yang menjadi dasar (temuan lama dan angka pembanding). */
+  gelombangLama: { id: string; versi: string; kunciDraf: string };
+  waktuHitungMs: number;
+};
+
+export type PembacaPerusahaan = { tampilan: TampilanManajemen; temuan: TemuanTerbit[]; perubahan?: PerubahanPembaca | null };
+export type PembacaDivisi = { divisiId: string; divisi: string; tampilan: TampilanKepalaDivisi; temuan: TemuanTerbit[]; perubahan?: PerubahanPembaca | null };
 
 export type SalinanTerbit = {
-  format: typeof FORMAT_SALINAN;
+  format: FormatSalinan;
   kunciDraf: string;
   dibuat: string;
   runId: string;
@@ -84,8 +125,13 @@ export type SalinanTerbit = {
   parameter: HasilAnalisis['parameter'];
   parameterDiubah: { kunci: string; nilai: unknown; alasan: string | null }[];
   temuanTerbit: { kode: string; kunciHipotesis: string }[];
+  /** Hanya format /2. Salinan /1 tidak punya bagian ini (= tanpa uji perubahan). */
+  perubahan?: DasarPerubahan | null;
   pembaca: { management: PembacaPerusahaan; hr_manager: PembacaPerusahaan; unit_head: Record<string, PembacaDivisi> };
 };
+
+/** Bahan uji perubahan: hasil mesin + versi terbit gelombang sebelumnya. */
+export type BahanPerubahan = { hasil: HasilUjiPerubahan; lama: { id: string; versi: string; salinan: SalinanTerbit }; waktuHitungMs: number };
 
 export type BahanSalinan = {
   kunciDraf: string;
@@ -101,6 +147,8 @@ export type BahanSalinan = {
   run: { id: string; engineVersion: string; rulesVersion: string | null; qualityTests: unknown; limitationText: string | null };
   gelombang: { id: string; nama: string; ditutupPada: Date | null };
   parameterDiubah: { kunci: string; nilai: unknown; alasan: string | null }[];
+  /** Ada bila gelombang ini ukur ulang dan gelombang sebelumnya punya versi terbit. */
+  ujiPerubahan?: BahanPerubahan | null;
 };
 
 export function susunSalinan(b: BahanSalinan): SalinanTerbit {
@@ -161,6 +209,19 @@ export function susunSalinan(b: BahanSalinan): SalinanTerbit {
     temuan: untuk('management').map((f) => temuanTerbit(f, aggPer.get(bukti(f).kunciHipotesis))),
   };
   const hr: PembacaPerusahaan = { tampilan: man, temuan: untuk('hr_manager').map((f) => temuanTerbit(f, aggPer.get(bukti(f).kunciHipotesis))) };
+  const up = b.ujiPerubahan ?? null;
+  const sLama = up?.lama.salinan ?? null;
+  // Divisi yang tampil sendiri (tidak digabung) di kedua gelombang: hanya ini yang diberi angka dan hasil uji.
+  const tidakDigabung = (r: TampilanManajemen['respons']) => new Set(r.perKelompok.filter((k) => !k.digabung).map((k) => k.nama));
+  const tampilKedua = sLama ? new Set([...tidakDigabung(man.respons)].filter((n) => tidakDigabung(sLama.pembaca.management.tampilan.respons).has(n))) : new Set<string>();
+  const namaDivisi = new Map(b.divisi.map((d) => [d.id, d.nama]));
+  if (up && sLama) {
+    perusahaan.perubahan = perubahanPembaca(up.hasil, kodeTemuan(sLama.pembaca.management.temuan), tampilKedua, namaDivisi, up.hasil.orangKeduaGelombang);
+    hr.perubahan = perubahanPembaca(up.hasil, kodeTemuan(sLama.pembaca.hr_manager.temuan), tampilKedua, namaDivisi, up.hasil.orangKeduaGelombang);
+  } else {
+    perusahaan.perubahan = null;
+    hr.perubahan = null;
+  }
 
   const kepalaDivisi: Record<string, PembacaDivisi> = {};
   for (const d of b.divisi) {
@@ -172,7 +233,14 @@ export function susunSalinan(b: BahanSalinan): SalinanTerbit {
     }
     const agg = new Map(tampilan.temuan.map((t) => [t.kunci, t]));
     const milik = tampilan.terlaluKecil ? [] : untuk(`unit_head:${d.id}`);
-    kepalaDivisi[d.id] = { divisiId: d.id, divisi: d.nama, tampilan, temuan: milik.map((f) => temuanTerbit(f, agg.get(bukti(f).kunciHipotesis))) };
+    let perubahan: PerubahanPembaca | null = null;
+    const lamaDiv = sLama?.pembaca.unit_head[d.id];
+    if (up && lamaDiv && !tampilan.terlaluKecil && !lamaDiv.tampilan.terlaluKecil) {
+      const orang = up.hasil.orangKeduaGelombangPerDivisi[d.id] ?? 0;
+      const boleh = new Set([d.nama].filter((n) => tampilKedua.has(n)));
+      perubahan = perubahanPembaca(up.hasil, kodeTemuan(lamaDiv.temuan), boleh, new Map([[d.id, d.nama]]), orang >= minimal ? orang : null);
+    }
+    kepalaDivisi[d.id] = { divisiId: d.id, divisi: d.nama, tampilan, temuan: milik.map((f) => temuanTerbit(f, agg.get(bukti(f).kunciHipotesis))), perubahan };
   }
 
   const uji = (b.run.qualityTests ?? []) as UjiTersimpan[];
@@ -195,6 +263,19 @@ export function susunSalinan(b: BahanSalinan): SalinanTerbit {
     parameter: b.hasil.parameter,
     parameterDiubah: b.parameterDiubah,
     temuanTerbit: disetujui.map((f) => ({ kode: f.code, kunciHipotesis: bukti(f).kunciHipotesis })),
+    perubahan:
+      up && sLama
+        ? {
+            versi: up.hasil.versi,
+            metode: up.hasil.metode,
+            putaran: up.hasil.putaran,
+            seed: up.hasil.seed,
+            alfa: up.hasil.alfa,
+            kelompokMinimal: up.hasil.kelompokMinimal,
+            gelombangLama: { id: up.lama.id, versi: up.lama.versi, kunciDraf: sLama.kunciDraf },
+            waktuHitungMs: Math.round(up.waktuHitungMs),
+          }
+        : null,
     pembaca: { management: perusahaan, hr_manager: hr, unit_head: kepalaDivisi },
   };
 
@@ -214,6 +295,64 @@ export function susunSalinan(b: BahanSalinan): SalinanTerbit {
     throw conflict('nama_di_teks', kena ? `Teks temuan ${kena.code} menyebut nama atau kode orang. Ubah teksnya di Validasi temuan sebelum terbit.` : 'Salinan hasil memuat identitas orang. Periksa teks temuan sebelum terbit.');
   }
   return salinan;
+}
+
+const kodeTemuan = (t: { kode: string }[]) => new Set(t.map((x) => x.kode));
+
+/** Temuan tunggal-divisi yang angkanya hanya boleh tampil bila divisinya tidak digabung di kedua gelombang. */
+const JENIS_SATU_DIVISI = new Set(['silo', 'penyaring_ke_luar', 'pusat_informasi', 'keterasingan']);
+
+/**
+ * Bagian `perubahan` untuk satu pembaca:
+ * - temuan: hanya kode temuan lama yang dulu terbit untuk pembaca ini;
+ * - divisi: hanya divisi di `boleh` (nama; tidak digabung di kedua gelombang), tanpa id;
+ * - temuan satu divisi yang divisinya digabung di salah satu gelombang: tanpa angka dan "belum bisa disimpulkan".
+ */
+function perubahanPembaca(h: HasilUjiPerubahan, kode: Set<string>, boleh: Set<string>, nama: Map<string, string>, orang: number | null): PerubahanPembaca {
+  const tanpaAngka = (x: HasilBanding): HasilBanding => ({
+    ...x,
+    status: x.status === 'tidak_dapat_dibandingkan' ? x.status : 'belum_bisa_disimpulkan',
+    alasan: x.status === 'tidak_dapat_dibandingkan' ? null : 'orang_sedikit',
+    lama: null,
+    baru: null,
+    pembandingLama: null,
+    pembandingBaru: null,
+    selisihUji: null,
+    lebihEkstrem: null,
+    p: null,
+    q: null,
+  });
+  const ambil = (x: HasilBanding): HasilBanding => ({
+    status: x.status,
+    alasan: x.alasan,
+    lama: x.lama,
+    baru: x.baru,
+    pembandingLama: x.pembandingLama,
+    pembandingBaru: x.pembandingBaru,
+    selisihUji: x.selisihUji,
+    lebihEkstrem: x.lebihEkstrem,
+    p: x.p,
+    q: x.q,
+  });
+  return {
+    orangKeduaGelombang: orang,
+    jaringan: h.jaringan.map((j) => ({ kunci: j.kunci, status: j.status, butirSama: [...j.butirSama] })),
+    temuan: h.temuan
+      .filter((t) => kode.has(t.kode))
+      .map((t) => {
+        const div = JENIS_SATU_DIVISI.has(t.jenis) ? (nama.get(t.kelompok[0]) ?? null) : null;
+        const sembunyi = JENIS_SATU_DIVISI.has(t.jenis) && (!div || !boleh.has(div));
+        return { kode: t.kode, jenis: t.jenis, jaringan: t.jaringan, arahPerbaikan: t.arahPerbaikan, ...(sembunyi ? tanpaAngka(t) : ambil(t)) };
+      }),
+    divisi: h.divisi.map((j) => ({
+      jaringan: j.jaringan,
+      baris: j.baris
+        .map((r) => ({ nama: nama.get(r.divisiId) ?? '', r }))
+        .filter((x) => x.nama && boleh.has(x.nama))
+        .sort((a, b) => a.nama.localeCompare(b.nama, 'id'))
+        .map((x) => ({ nama: x.nama, ...ambil(x.r) })),
+    })),
+  };
 }
 
 const escRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

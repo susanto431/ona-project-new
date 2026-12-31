@@ -48,6 +48,7 @@ import {
   isiPemberitahuanJadwal,
   isiPengingat,
   isiPengingatGagal,
+  sebutanSurvei,
   susunEmail,
   tanggalPengingat,
   type DasarTeks,
@@ -104,15 +105,16 @@ export class UkurUlangService {
     return n;
   }
 
-  private teksGelombangLama(nomor: number, lama: Wave) {
-    return lama.startsAt ? `gelombang ${nomor} (${fmtBulan(wibDate(lama.startsAt))})` : `gelombang ${nomor}`;
+  /** "Survei Jan 2027" (keputusan PO 31 Des: gelombang disebut dengan bulan dan tahun, tanpa nomor). */
+  private teksGelombangLama(lama: Wave) {
+    return sebutanSurvei(lama) ?? 'survei sebelumnya';
   }
 
   private async dasarTeks(companyId: string, lama: Wave, j: JadwalInput): Promise<DasarTeks> {
     const c = await this.waves.company(companyId);
     return {
       perusahaan: c.name,
-      gelombangLama: this.teksGelombangLama(await this.nomor(companyId, lama), lama),
+      gelombangLama: this.teksGelombangLama(lama),
       dibuka: j.startDate,
       jamDibuka: j.startTime,
       ditutup: j.endDate,
@@ -257,6 +259,7 @@ export class UkurUlangService {
         id: lama.id,
         nomor: nomorLama,
         nama: lama.name,
+        sebutan: this.teksGelombangLama(lama),
         bulan: jl ? fmtBulan(jl.startDate) : null,
         status: lama.status,
         dibuka: lama.startsAt,
@@ -285,6 +288,7 @@ export class UkurUlangService {
       id: w.id,
       nomor,
       nama: w.name,
+      sebutan: sebutanSurvei(w),
       status: w.status,
       jadwal,
       dijadwalkanPada: dijadwalkan?.pada ?? null,
@@ -433,7 +437,6 @@ export class UkurUlangService {
     if (lama.status !== 'closed') throw conflict('gelombang_belum_ditutup', 'Ukur ulang bisa dijadwalkan setelah pengumpulan gelombang sebelumnya ditutup.');
     const qLama = await this.waves.questionnaire(lama.id);
     if (!qLama) throw conflict('kuesioner_tidak_ada', 'Kuesioner gelombang sebelumnya tidak ditemukan.');
-    const nomor = await this.nomor(companyId, lama);
     const now = new Date();
     const items = (qLama.items as QuestionItem[]).map((i) => {
       const { opsional: _o, ...rest } = i;
@@ -490,7 +493,7 @@ export class UkurUlangService {
         type: 'questionnaire',
         id: q.id,
         new: {
-          dari: `gelombang ${nomor}`,
+          dari: this.teksGelombangLama(lama),
           dariKuesioner: qLama.id,
           gelombangBaru: w.id,
           jaringan: new Set(items.filter((i) => !i.kind || i.kind === 'rekan').map((i) => i.network)).size,
@@ -510,7 +513,6 @@ export class UkurUlangService {
     const { lama, baru } = await this.pasangan(companyId);
     const now = new Date();
     const hariIni = wibDate(now);
-    const nomorLama = await this.nomor(companyId, lama);
     const fields: Record<string, string> = {};
     const startsAt = wibAt(input.startDate, input.startTime);
     const endsAt = wibAt(input.endDate, input.endTime);
@@ -521,7 +523,7 @@ export class UkurUlangService {
     else if (!fields.startDate && daysBetween(input.startDate, input.endDate) + 1 > 60) fields.endDate = 'Rentang pengumpulan paling lama 60 hari.';
     if (!baru) {
       if (lama.status !== 'closed') throw conflict('gelombang_belum_ditutup', 'Ukur ulang bisa dijadwalkan setelah pengumpulan gelombang sebelumnya ditutup.');
-      fields.kuesioner = `Salin kuesioner gelombang ${nomorLama} dulu.`;
+      fields.kuesioner = `Salin kuesioner ${this.teksGelombangLama(lama)} dulu.`;
     }
     if (Object.keys(fields).length) throw badRequest('validation', 'Periksa isian yang ditandai.', { fields });
     const w = baru!;

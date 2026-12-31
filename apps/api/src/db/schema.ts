@@ -1055,7 +1055,7 @@ export const identityAccessEvents = pgTable(
     actorLabel: text('actor_label'),
     role: roleEnum('role'),
     accessSessionId: uuid('access_session_id').references(() => identityAccessSessions.id),
-    /** 'buka' | 'unduh' | 'ekspor' | 'buka_berkas' | 'buka_catatan' | 'simpan_catatan' | 'sistem' */
+    /** 'buka' | 'unduh' | 'ekspor' | 'buka_berkas' | 'buka_catatan' | 'buka_tindak_lanjut' | 'simpan_catatan' | 'sistem' */
     kind: text('kind').notNull(),
     /** Yang dibuka, mis. 'peta', 'daftar_hr', 'berkas:<id>', 'catatan:<id>'. */
     object: text('object'),

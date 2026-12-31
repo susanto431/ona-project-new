@@ -117,7 +117,7 @@ const cls = (on: boolean) => ['r-cek', on ? 'r-cek-on' : coba.value ? 'r-cek-err
           <ul class="r-daftar b2">
             <li v-for="v in props.saya.viewers" :key="v">{{ v }}</li>
           </ul>
-          <p class="b2">Atasan, kepala unit, dan admin tidak melihat jawaban Anda. Admin hanya melihat apakah Anda sudah selesai mengisi. Kepala unit hanya melihat persentase pengisian unitnya, tanpa nama.</p>
+          <p class="b2">Atasan, kepala divisi, dan admin tidak melihat jawaban Anda. Admin hanya melihat apakah Anda sudah selesai mengisi. Kepala divisi hanya melihat persentase pengisian divisinya, tanpa nama.</p>
         </div>
       </div>
     </div>

@@ -301,6 +301,10 @@ const unduhTeks = computed(() => {
             <div class="section flex flex-col gap-2">
               <span class="b3s muted">3 · Bahas berikutnya</span>
               <span class="b2">{{ h.ringkasan.bahas }}</span>
+              <!-- Keputusan PO 31 Des: jalan dari temuan ke program (manajemen saja; HR manager tanpa tautan ini). -->
+              <RouterLink v-if="d.peran === 'management'" to="/program" class="link b2 inline-flex items-center gap-1 self-start" style="min-height: 44px; margin-top: auto">
+                <i class="ri-flag-line" aria-hidden="true"></i>Program tindak lanjut
+              </RouterLink>
             </div>
           </div>
         </section>

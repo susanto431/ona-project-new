@@ -13,10 +13,13 @@ import { WIB_OFFSET_MS, wibDate, wibAt } from '../../common/time';
 /** Sebutan peran di E12 mengikuti istilah G2: "Kepala divisi", bukan "Kepala unit". */
 const ROLE_LABEL: Record<Role, string> = { ...ROLE_LABEL_UMUM, unit_head: 'Kepala divisi' };
 
-export const KATEGORI = ['buka', 'unduh', 'ekspor', 'perubahan_akses', 'sistem'] as const;
+export const KATEGORI = ['buka', 'tindak_lanjut', 'simpan_catatan', 'unduh', 'ekspor', 'perubahan_akses', 'sistem'] as const;
 export type Kategori = (typeof KATEGORI)[number];
 export const KATEGORI_LABEL: Record<Kategori, string> = {
   buka: 'Membuka data dengan identitas peserta',
+  // Keputusan PO 31 Des: kepala divisi membuka tindak lanjut anggota tim (sekali sehari per orang) dan menyimpan catatan punya jenis sendiri.
+  tindak_lanjut: 'Membuka tindak lanjut individu',
+  simpan_catatan: 'Menyimpan catatan',
   unduh: 'Mengunduh',
   ekspor: 'Mengekspor',
   perubahan_akses: 'Perubahan akses',
@@ -47,7 +50,7 @@ const TUJUAN: Record<string, string> = {
   pemeriksaan_uji: 'Pemeriksaan uji', wawancara: 'Wawancara', lainnya: 'Lainnya',
 };
 const KIND_KE_KATEGORI: Record<string, Kategori> = {
-  buka: 'buka', buka_berkas: 'buka', buka_catatan: 'buka', simpan_catatan: 'buka', unduh: 'unduh', ekspor: 'ekspor', sistem: 'sistem',
+  buka: 'buka', buka_berkas: 'buka', buka_catatan: 'buka', buka_tindak_lanjut: 'tindak_lanjut', simpan_catatan: 'simpan_catatan', unduh: 'unduh', ekspor: 'ekspor', sistem: 'sistem',
 };
 const LEMBAR: Record<string, string> = { responden: 'Responden', ikatan: 'Ikatan per jaringan', alasan: 'Alasan tidak ikut (tanpa nama)', panduan: 'Panduan kolom' };
 const PEMICU: Record<string, string> = {
