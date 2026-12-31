@@ -35,6 +35,7 @@ import { hitungMesin } from './hasil-mesin';
 import { cariNama, muatNamaPegawai, muatUnit } from './konteks';
 import { sifatBerlaku } from './muat-data';
 import { susunSalinan, type SalinanTerbit } from './salinan-terbit';
+import { hitungUjiPerubahan } from './uji-perubahan';
 import { waktuWib } from './rincian-temuan';
 
 type Versi = typeof resultVersions.$inferSelect;
@@ -187,7 +188,7 @@ export class TerbitService {
     const setuju = l.temuanRows.filter((f) => f.status === 'disetujui');
     const tolak = l.temuanRows.filter((f) => f.status === 'ditolak');
     const [draf] = await this.db.select().from(resultVersions).where(and(eq(resultVersions.companyId, companyId), eq(resultVersions.waveId, w.id), eq(resultVersions.status, 'draf'))).limit(1);
-    const kunciSekarang = await this.kunciDraf(companyId, w.id, run.id);
+    const kunciSekarang = await this.kunciDraf(companyId, w, run.id);
     const adaPerubahan = !berlaku || (berlaku.snapshot as SalinanTerbit | null)?.kunciDraf !== kunciSekarang;
 
     const namaUser = await this.namaPengguna(versi.flatMap((v) => [v.publishedBy, v.withdrawnBy]).filter((x): x is string => !!x));
@@ -284,12 +285,17 @@ export class TerbitService {
 
   // ======================================================================= salinan (draf / terbit)
 
-  /** Kunci isi: run terakhir + keadaan semua temuan (status, teks, keyakinan). Sama → salinan sama. */
-  private async kunciDraf(companyId: string, waveId: string, runId: string) {
-    const rows = await this.temuan.semua(companyId, waveId);
+  /**
+   * Kunci isi: run terakhir + keadaan semua temuan (status, teks, keyakinan). Sama → salinan sama.
+   * Gelombang ukur ulang: ditambah versi terbit gelombang sebelumnya (dasar uji perubahan E15), sehingga terbit ulang
+   * gelombang lama membuat salinan gelombang baru bisa diterbitkan ulang dengan uji yang diperbarui.
+   */
+  private async kunciDraf(companyId: string, w: Wave, runId: string) {
+    const rows = await this.temuan.semua(companyId, w.id);
     const kyk = await this.temuan.keyakinanBerlaku(companyId, rows);
     const isi = rows.map((f) => [f.code, f.status, f.isTentative, f.colorCategory, kyk.get(f.id)?.tingkat, f.content, f.editedFields, f.audience]);
-    return sha256(JSON.stringify([runId, isi]));
+    const lama = w.previousWaveId ? await versiBerlaku(this.db, companyId, w.previousWaveId) : null;
+    return sha256(JSON.stringify(lama ? [runId, isi, lama.id] : [runId, isi]));
   }
 
   /** Susun salinan baru dari mesin (dipakai pratinjau bila draf usang, dan selalu saat terbit). */
@@ -307,9 +313,12 @@ export class TerbitService {
         .innerJoin(employees, eq(employees.id, unitWorkNatures.headEmployeeId))
         .where(and(eq(unitWorkNatures.companyId, companyId), eq(unitWorkNatures.waveId, w.id))),
       this.db.select().from(analysisParameters).where(and(eq(analysisParameters.companyId, companyId), eq(analysisParameters.waveId, w.id))),
-      this.kunciDraf(companyId, w.id, run.id),
+      this.kunciDraf(companyId, w, run.id),
     ]);
     const kyk = await this.temuan.keyakinanBerlaku(companyId, rows);
+    // E15: uji perubahan antargelombang (hanya gelombang ukur ulang dengan gelombang sebelumnya yang sudah terbit).
+    const vLama = w.previousWaveId ? await versiBerlaku(this.db, companyId, w.previousWaveId) : null;
+    const ujiPerubahan = await hitungUjiPerubahan(this.db, companyId, w, vLama, { data: mesin.data, parameter: mesin.hasil.parameter });
     const kepalaIds = new Set(divisi.map((d) => d.kepalaId).filter(Boolean));
     const namaKepala = [...kepalaRows.map((k) => k.nama), ...pegawai.filter((p) => kepalaIds.has(p.id)).map((p) => p.nama)];
     const salinan = susunSalinan({
@@ -325,6 +334,7 @@ export class TerbitService {
       run: { id: run.id, engineVersion: run.engineVersion, rulesVersion: run.rulesVersion, qualityTests: run.qualityTests, limitationText: run.limitationText },
       gelombang: { id: w.id, nama: w.name, ditutupPada: w.closedAt ?? w.endsAt ?? null },
       parameterDiubah: paramRows.map((p) => ({ kunci: p.key, nilai: p.value, alasan: p.reason })),
+      ujiPerubahan,
     });
     return { salinan, runId: run.id, params: mesin.hasil.parameter };
   }
@@ -333,7 +343,7 @@ export class TerbitService {
   private async draf(companyId: string, w: Wave): Promise<Versi> {
     const run = await this.analisis.runSelesai(companyId, w.id);
     if (!run) throw conflict('analisis_belum_siap', 'Analisis belum dijalankan.');
-    const kunci = await this.kunciDraf(companyId, w.id, run.id);
+    const kunci = await this.kunciDraf(companyId, w, run.id);
     const versi = await riwayatVersi(this.db, companyId, w.id);
     const berikut = nomorBerikut(versi);
     const [ada] = await this.db.select().from(resultVersions).where(and(eq(resultVersions.companyId, companyId), eq(resultVersions.waveId, w.id), eq(resultVersions.status, 'draf'))).limit(1);
@@ -360,7 +370,7 @@ export class TerbitService {
     const versi = await riwayatVersi(this.db, companyId, w.id);
     const berlaku = versi.find((v) => v.status === 'terbit') ?? null;
     const run = await this.analisis.runSelesai(companyId, w.id);
-    const kunci = await this.kunciDraf(companyId, w.id, run!.id);
+    const kunci = await this.kunciDraf(companyId, w, run!.id);
     // Belum ada perubahan sejak versi terbit → pratinjau = salinan versi itu.
     const sumber: Versi = berlaku && (berlaku.snapshot as SalinanTerbit | null)?.kunciDraf === kunci ? berlaku : await this.draf(companyId, w);
     const s = sumber.snapshot as SalinanTerbit;

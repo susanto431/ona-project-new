@@ -220,9 +220,8 @@ describe('E15 Layar 2 · perbandingan antargelombang', () => {
     expect(b.gelombangBaru).toMatchObject({ nomor: 2, versi: '1.0' });
     // Kuesioner disalin utuh: 3 jaringan dan 6 pertanyaan sama.
     expect(b.dibandingkan).toMatchObject({ jaringanSama: 3, pertanyaanSama: 6, pertanyaanTidak: 0 });
-    // Tanpa uji perubahan → tanpa kode warna perubahan.
-    expect(b.ujiPerubahan.tersedia).toBe(false);
-    expect(JSON.stringify(b)).not.toMatch(/berubah nyata · |pill-good/);
+    // Salinan /2 gelombang ukur ulang memuat uji perubahan (rinciannya di uji-perubahan.spec.ts).
+    expect(b.ujiPerubahan.tersedia).toBe(true);
 
     // Respons dari salinan.
     expect(b.respons.lama.persen).toBe(sLama.ringkasan.respons.persen);
