@@ -6,7 +6,7 @@ import ExcelJS from 'exceljs';
 import { testApp, type TestApp } from './helpers';
 import { accessTokens, auditLogs, dispatches, employees, globalQuestionItems, outbox, questionBank, respondentAccounts, respondents, sessions, units, users, waves } from '../src/db/schema';
 import { newToken, sha256 } from '../src/common/crypto';
-import { wibDate } from '../src/common/time';
+import { wibAt, wibDate } from '../src/common/time';
 import { isNewHire, wibTime } from '../src/modules/persiapan/util';
 import { InvitationService } from '../src/modules/persiapan/invitation.service';
 
@@ -472,18 +472,19 @@ describe('pegawai baru (US-63)', () => {
   afterAll(async () => t?.close());
 
   it('aturan 3 bulan dari tanggal acuan', () => {
-    const acuan = new Date('2026-12-20T01:00:00Z');
+    // Instan dibuat dengan wibAt: di vitest jam WIB "virtual" (common/time.ts), jadi instan UTC tetap bergantung jam uji dijalankan.
+    const acuan = wibAt('2026-12-20', '08:00');
     expect(isNewHire('2026-10-01', acuan)).toBe(true);
     expect(isNewHire('2026-09-21', acuan)).toBe(true);
     expect(isNewHire('2026-09-20', acuan)).toBe(false);
     expect(isNewHire('2020-01-01', acuan)).toBe(false);
     // Batas per tanggal WIB: dini hari WIB (masih tanggal sebelumnya di UTC) tepat 3 bulan → bukan pegawai baru
-    const diniHari = new Date('2026-12-19T18:30:00Z'); // 20 Des 2026 pukul 01.30 WIB
+    const diniHari = wibAt('2026-12-20', '01:30'); // 20 Des 2026 pukul 01.30 WIB
     expect(isNewHire('2026-09-20', diniHari)).toBe(false);
     expect(isNewHire('2026-09-21', diniHari)).toBe(true);
     // Akhir bulan tidak meluap: masuk 30 Nov 2026 → bukan pegawai baru lagi sejak 28 Feb 2027
-    expect(isNewHire('2026-11-30', new Date('2027-02-28T03:00:00Z'))).toBe(false);
-    expect(isNewHire('2026-11-30', new Date('2027-02-27T03:00:00Z'))).toBe(true);
+    expect(isNewHire('2026-11-30', wibAt('2027-02-28', '10:00'))).toBe(false);
+    expect(isNewHire('2026-11-30', wibAt('2027-02-27', '10:00'))).toBe(true);
     expect(isNewHire(null, acuan)).toBe(false);
     expect(isNewHire('15/01/2026', acuan)).toBe(false);
   });

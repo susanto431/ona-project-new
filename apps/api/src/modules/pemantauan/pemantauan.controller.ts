@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import type { Response } from 'express';
 import { z } from 'zod';
 import { CronOnly, CurrentCtx, Roles } from '../../common/auth/decorators';
+import { UkurUlangService } from '../ukur-ulang/ukur-ulang.service';
 import type { UserCtx } from '../../common/auth/context';
 import { ZodPipe } from '../../common/zod.pipe';
 import { notFound } from '../../common/errors';
@@ -11,6 +12,8 @@ import { LaporanBukanSayaService } from '../../common/laporan-bukan-saya.service
 import { JadwalService } from './jadwal.service';
 import { DataMentahService } from './data-mentah.service';
 import { SusulanService } from './susulan.service';
+import { AnalisisOtomatisService } from '../analisis/analisis-otomatis.service';
+import { SifatKerjaSisiService } from '../sifat-kerja/sifat-kerja-sisi.service';
 import { adaTautan, PESAN_TAUTAN, phoneDigits } from './hitung';
 
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => notFound('Data tidak ditemukan.') });
@@ -299,13 +302,52 @@ export class UnitController {
   }
 }
 
+/** Hitungan analisis otomatis hanya dimulai bila pemanggilan cron baru berjalan kurang dari ini (ms). */
+const BATAS_MULAI_MS = 3_000;
+
 /** Vercel Cron memanggil dengan GET + Authorization: Bearer CRON_SECRET. */
 @Controller('cron')
 export class CronController {
   constructor(
     private readonly jadwal: JadwalService,
     private readonly laporan: LaporanBukanSayaService,
+    private readonly ukurUlang: UkurUlangService,
+    private readonly otomatis: AnalisisOtomatisService,
+    private readonly sifatKerja: SifatKerjaSisiService,
   ) {}
+
+  /** US-17 AC2 (G2): permintaan sifat kerja ke kepala divisi bukan peserta survei, sekali saat pengumpulan dibuka. */
+  private async prosesSifatKerja() {
+    try {
+      return await this.sifatKerja.cronMintaKepala();
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * US-67 (G2): gelombang yang baru ditutup masuk antrean analisis, lalu satu gelombang dihitung per pemanggilan.
+   * Hitungan (±7,7 detik untuk 1.000 orang) hanya dimulai bila pemanggilan ini baru berjalan < BATAS_MULAI_MS, supaya
+   * tidak melewati batas waktu fungsi; sisanya menunggu pemanggilan cron berikutnya (paling lambat 18.00 WIB).
+   */
+  private async prosesAnalisis(mulai: number) {
+    try {
+      const antre = await this.otomatis.catatTutup();
+      const hitung = Date.now() - mulai < BATAS_MULAI_MS ? await this.otomatis.prosesAntrean() : 'ditunda';
+      return { antre, hitung };
+    } catch {
+      return null;
+    }
+  }
+
+  /** E15 (G2): pengingat ukur ulang H-1 bulan / H-2 minggu / hari H ikut cron pengingat 09.00 WIB. Gagal di sini tidak menghentikan pengingat G1. */
+  private async prosesUkurUlang() {
+    try {
+      return await this.ukurUlang.cron();
+    } catch {
+      return null;
+    }
+  }
 
   /** MVP-B1d: laporan "Saya bukan …" yang sudah lewat 30 menit ikut diputuskan di setiap cron. */
   private async prosesLaporan() {
@@ -319,14 +361,21 @@ export class CronController {
   @CronOnly()
   @Get('pengingat')
   async pengingat() {
+    const mulai = Date.now();
     const laporanBukanSaya = await this.prosesLaporan();
-    return { ...(await this.jadwal.cronPengingat()), laporanBukanSaya };
+    const hasil = await this.jadwal.cronPengingat();
+    const ukurUlang = await this.prosesUkurUlang();
+    const sifatKerja = await this.prosesSifatKerja();
+    return { ...hasil, laporanBukanSaya, ukurUlang, sifatKerja, analisis: await this.prosesAnalisis(mulai) };
   }
 
   @CronOnly()
   @Get('gambar-harian')
   async gambar() {
+    const mulai = Date.now();
     const laporanBukanSaya = await this.prosesLaporan();
-    return { ...(await this.jadwal.cronGambarHarian()), laporanBukanSaya };
+    const gambar = await this.jadwal.cronGambarHarian();
+    const sifatKerja = await this.prosesSifatKerja();
+    return { ...gambar, laporanBukanSaya, sifatKerja, analisis: await this.prosesAnalisis(mulai) };
   }
 }

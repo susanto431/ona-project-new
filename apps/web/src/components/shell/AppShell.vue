@@ -20,57 +20,134 @@ const profileRef = ref<HTMLElement | null>(null);
 const navOpen = ref(false);
 watch(() => route.fullPath, () => (navOpen.value = false));
 
-type Item = { label: string; to?: string; icon: string; note?: string };
-const menu = computed<{ main: Item[]; settings: Item[] }>(() => {
+/**
+ * Menu per peran (G2-SPESIFIKASI "Menu per peran" dan papan E1–E15). Kelompok bisa punya judul kecil ("Langkah analisis")
+ * dan garis pemisah. `step` = nomor langkah analisis (status langkah diisi pembangun E1 bila perlu).
+ */
+type Item = { label: string; to?: string; icon?: string; note?: string; step?: number };
+type Group = { title?: string; divider?: boolean; items: Item[] };
+const BANTUAN: Item = { label: 'Bantuan', to: '/bantuan', icon: 'question' };
+const menu = computed<{ groups: Group[]; settings: Item[] }>(() => {
   if (auth.platformMode) {
     return {
-      main: [
-        { label: 'Perusahaan', to: '/platform', icon: 'building-2' },
-        { label: 'Admin platform', to: '/platform/admin', icon: 'shield-user' },
-      ],
+      groups: [{ items: [{ label: 'Perusahaan', to: '/platform', icon: 'building-2' }, { label: 'Admin platform', to: '/platform/admin', icon: 'shield-user' }] }],
       settings: [],
     };
   }
   switch (auth.role) {
     case 'company_admin':
       return {
-        main: [
-          { label: 'Beranda', to: '/admin', icon: 'home' },
-          { label: 'Data pegawai', to: '/admin/pegawai', icon: 'team' },
-          { label: 'Kuesioner', to: '/admin/kuesioner', icon: 'survey' },
-          { label: 'Jadwal & akses', to: '/admin/jadwal', icon: 'calendar' },
-          { label: 'Pemantauan', to: '/admin/pemantauan', icon: 'bar-chart-box' },
+        groups: [
+          {
+            items: [
+              { label: 'Beranda', to: '/admin', icon: 'home' },
+              { label: 'Data pegawai', to: '/admin/pegawai', icon: 'team' },
+              { label: 'Kuesioner', to: '/admin/kuesioner', icon: 'survey' },
+              { label: 'Jadwal & akses', to: '/admin/jadwal', icon: 'calendar' },
+              { label: 'Pemantauan', to: '/admin/pemantauan', icon: 'bar-chart-box' },
+              { label: 'Ukur ulang', to: '/admin/ukur-ulang', icon: 'loop-right' },
+            ],
+          },
         ],
         settings: [
           { label: 'Pengguna & peran', to: '/admin/pengguna', icon: 'user-settings' },
+          { label: 'Sifat kerja tim', to: '/admin/sifat-kerja', icon: 'team' },
+          { label: 'Riwayat akses data dengan identitas peserta', to: '/admin/riwayat-akses', icon: 'shield-user' },
           { label: 'Riwayat perubahan', to: '/admin/riwayat', icon: 'history' },
+          BANTUAN,
         ],
       };
     case 'analyst':
       return {
-        main: [
-          { label: 'Kuesioner', to: '/admin/kuesioner', icon: 'survey' },
-          { label: 'Pemantauan', to: '/admin/pemantauan', icon: 'bar-chart-box' },
-          { label: 'Analisis', icon: 'pie-chart-2', note: 'Setelah pengumpulan' },
+        groups: [
+          { items: [{ label: 'Ruang analisis', to: '/analisis', icon: 'dashboard' }] },
+          {
+            title: 'Langkah analisis',
+            items: [
+              { label: 'Uji kualitas data', to: '/analisis/uji-kualitas', step: 1 },
+              { label: 'Sifat kerja tim', to: '/analisis/sifat-kerja', step: 2 },
+              { label: 'Peta dan pola', to: '/analisis/peta', step: 3 },
+              { label: 'Validasi temuan', to: '/analisis/temuan', step: 4 },
+              { label: 'Terbitkan', to: '/analisis/terbitkan', step: 5 },
+            ],
+          },
+          { title: 'Opsional · tidak menahan Terbitkan', items: [{ label: 'Triangulasi data tambahan', to: '/analisis/triangulasi', icon: 'stack' }] },
+          { items: [{ label: 'Program tindak lanjut', to: '/program', icon: 'flag' }] },
+          {
+            title: 'Lainnya',
+            divider: true,
+            items: [
+              { label: 'Kuesioner', to: '/admin/kuesioner', icon: 'survey' },
+              { label: 'Pemantauan', to: '/admin/pemantauan', icon: 'bar-chart-box' },
+              { label: 'Parameter', to: '/analisis/parameter', icon: 'settings-3' },
+              BANTUAN,
+            ],
+          },
         ],
         settings: [],
       };
     case 'hr_manager':
       return {
-        main: [
-          { label: 'Pemantauan', to: '/admin/pemantauan', icon: 'bar-chart-box' },
-          { label: 'Analisis', icon: 'pie-chart-2', note: 'Setelah pengumpulan' },
+        groups: [
+          {
+            items: [
+              { label: 'Hasil survei', to: '/hasil', icon: 'pie-chart' },
+              { label: 'Perbandingan antargelombang', to: '/hasil/perbandingan', icon: 'line-chart' },
+              { label: 'Data dengan identitas peserta', to: '/hr/data-identitas', icon: 'user-search' },
+              { label: 'Program tindak lanjut', to: '/program', icon: 'flag' },
+              { label: 'Tindak lanjut individu', to: '/hr/tindak-lanjut', icon: 'user-heart' },
+              { label: 'Laporan', to: '/hasil/laporan', icon: 'file-text' },
+            ],
+          },
+          { divider: true, items: [{ label: 'Pemantauan', to: '/admin/pemantauan', icon: 'bar-chart-box' }, BANTUAN] },
+        ],
+        settings: [],
+      };
+    case 'management':
+      return {
+        groups: [
+          {
+            items: [
+              { label: 'Hasil survei', to: '/hasil', icon: 'pie-chart' },
+              { label: 'Perbandingan antargelombang', to: '/hasil/perbandingan', icon: 'line-chart' },
+              { label: 'Program tindak lanjut', to: '/program', icon: 'flag' },
+              { label: 'Laporan', to: '/hasil/laporan', icon: 'file-text' },
+            ],
+          },
+          { divider: true, items: [BANTUAN] },
         ],
         settings: [],
       };
     case 'unit_head':
-      return { main: [{ label: 'Beranda unit', to: '/unit', icon: 'home' }], settings: [] };
+      return {
+        groups: [
+          {
+            items: [
+              { label: 'Hasil divisi', to: '/unit/hasil', icon: 'pie-chart' },
+              { label: 'Perbandingan antargelombang', to: '/hasil/perbandingan', icon: 'line-chart' },
+              { label: 'Program tindak lanjut', to: '/unit/program', icon: 'flag' },
+              { label: 'Sifat kerja divisi', to: '/unit/sifat-kerja', icon: 'team' },
+              { label: 'Laporan divisi', to: '/unit/laporan', icon: 'file-text' },
+              { label: 'Pengisian survei', to: '/unit', icon: 'home' },
+            ],
+          },
+          { divider: true, items: [BANTUAN] },
+        ],
+        settings: [],
+      };
     default:
-      return { main: [{ label: 'Beranda', to: '/admin', icon: 'home' }], settings: [] };
+      return { groups: [{ items: [{ label: 'Beranda', to: '/admin', icon: 'home' }] }], settings: [] };
   }
 });
 
-const isActive = (to?: string) => !!to && (to === route.path || (to !== '/admin' && to !== '/unit' && to !== '/platform' && route.path.startsWith(to)));
+/** Menu aktif = tujuan yang paling cocok dengan rute (mis. /hasil/laporan tidak ikut menandai /hasil). */
+const activeTo = computed(() => {
+  const all = [...menu.value.groups.flatMap((g) => g.items), ...menu.value.settings].map((i) => i.to).filter((t): t is string => !!t);
+  const p = route.path;
+  return all.filter((t) => p === t || p.startsWith(`${t}/`)).sort((a, b) => b.length - a.length)[0] ?? null;
+});
+const isActive = (to?: string) => !!to && to === activeTo.value;
+const ikon = (it: Item) => `ri-${it.icon}-${isActive(it.to) ? 'fill' : 'line'}`;
 
 const otherChoices = computed(() =>
   (auth.me?.choices ?? []).filter((c) => !(c.companyId === auth.me?.active?.companyId && c.role === auth.me?.active?.role)),
@@ -140,20 +217,27 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <nav id="navigasi-utama" class="shell-nav flex flex-col gap-1" aria-label="Navigasi">
-        <template v-for="it in menu.main" :key="it.label">
-          <RouterLink v-if="it.to" :to="it.to" class="nav-item" :class="{ active: isActive(it.to) }" :aria-current="isActive(it.to) ? 'page' : undefined">
-            <i :class="`ri-${it.icon}-${isActive(it.to) ? 'fill' : 'line'}`" aria-hidden="true"></i>{{ it.label }}
-          </RouterLink>
-          <span v-else class="nav-item" style="color: var(--text-black-secondary); cursor: default" :title="it.note">
-            <i :class="`ri-${it.icon}-line`" aria-hidden="true"></i>{{ it.label }}
-            <span class="pill pill-neutral" style="margin-left: auto">{{ it.note }}</span>
-          </span>
+        <template v-for="(g, gi) in menu.groups" :key="gi">
+          <div v-if="g.divider" aria-hidden="true" style="height: 1px; background: var(--line-grey); margin: 12px 4px"></div>
+          <div v-else-if="gi > 0 && g.title" aria-hidden="true" style="height: 8px"></div>
+          <div v-if="g.title" class="b3s muted px-3 pb-1">{{ g.title }}</div>
+          <template v-for="it in g.items" :key="it.label">
+            <RouterLink v-if="it.to" :to="it.to" class="nav-item" :class="{ active: isActive(it.to) }" :aria-current="isActive(it.to) ? 'page' : undefined">
+              <span v-if="it.step" class="nav-step b3s tnum" aria-hidden="true">{{ it.step }}</span>
+              <i v-else :class="ikon(it)" aria-hidden="true"></i>
+              <span v-if="it.step" class="sr-only">Langkah {{ it.step }}: </span>{{ it.label }}
+            </RouterLink>
+            <span v-else class="nav-item" style="color: var(--text-black-secondary); cursor: default" :title="it.note">
+              <i :class="`ri-${it.icon}-line`" aria-hidden="true"></i>{{ it.label }}
+              <span v-if="it.note" class="pill pill-neutral" style="margin-left: auto">{{ it.note }}</span>
+            </span>
+          </template>
         </template>
         <template v-if="menu.settings.length">
           <div style="height: 1px; background: var(--line-grey); margin: 12px 4px"></div>
           <div class="h3 px-3 pb-1">Pengaturan</div>
-          <RouterLink v-for="it in menu.settings" :key="it.label" :to="it.to!" class="nav-item" :class="{ active: isActive(it.to) }">
-            <i :class="`ri-${it.icon}-${isActive(it.to) ? 'fill' : 'line'}`" aria-hidden="true"></i>{{ it.label }}
+          <RouterLink v-for="it in menu.settings" :key="it.label" :to="it.to!" class="nav-item" :class="{ active: isActive(it.to) }" :aria-current="isActive(it.to) ? 'page' : undefined">
+            <i :class="ikon(it)" aria-hidden="true"></i>{{ it.label }}
           </RouterLink>
         </template>
       </nav>
@@ -248,6 +332,21 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.nav-step {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-monochrome-050);
+  color: var(--text-black-secondary);
+}
+.nav-item.active .nav-step {
+  background: var(--action);
+  color: var(--text-light);
+}
 @media (min-width: 1024px) {
   .shell-toggle {
     display: none !important;
