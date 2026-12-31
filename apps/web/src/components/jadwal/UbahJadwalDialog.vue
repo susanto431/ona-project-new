@@ -3,6 +3,7 @@
  * MVP-A4c · US-72 Ubah jadwal pengumpulan (survei terjadwal atau berjalan). Dipakai di Jadwal & akses (A4) dan
  * Pemantauan (C4, keputusan A3: satu aturan dan satu tampilan). Aturan K3: saat berjalan hanya tanggal tutup,
  * paling cepat besok pukul 17.00; dimajukan bisa dilarang oleh aturan ukur ulang terpisah (K5).
+ * US-75 (MVP-A4e, B1/B2): pengumpulan yang sudah ditutup memakai jendela yang sama; menyimpan membuka kembali pengumpulan.
  */
 import { computed, reactive, ref, watch } from 'vue';
 import ModalDialog from '@/components/ui/ModalDialog.vue';
@@ -22,13 +23,18 @@ const serverFields = ref<Record<string, string>>({});
 const pesan = ref('');
 const proses = ref(false);
 
-const berjalan = computed(() => props.kondisi?.status === 'running');
+const ditutup = computed(() => props.kondisi?.status === 'closed');
+/** Tanggal dibuka terkunci: saat berjalan maupun sesudah ditutup. */
+const berjalan = computed(() => props.kondisi?.status === 'running' || ditutup.value);
+const ditolak = computed(() => (ditutup.value && !props.kondisi?.bukaKembali?.boleh ? props.kondisi?.bukaKembali?.alasan ?? 'lewat_batas' : null));
 watch(
   () => props.open,
   (o) => {
     const k = props.kondisi;
     if (!o || !k?.mulai || !k.tutup) return;
     Object.assign(f, { startDate: wibTgl(k.mulai), startTime: wibJam(k.mulai), endDate: wibTgl(k.tutup), endTime: wibJam(k.tutup) });
+    // Sudah ditutup: tanggal tutup lama sudah lewat, jadi usulkan satu minggu dari batas paling cepat.
+    if (k.status === 'closed') Object.assign(f, { endDate: wibTgl(new Date(Date.parse(k.tutupPalingCepat) + 6 * 86400000)), endTime: wibJam(k.tutupPalingCepat) });
     beriTahu.value = k.aturan.emailBawaan;
     dicoba.value = false;
     serverFields.value = {};
@@ -44,7 +50,7 @@ watch(f, () => {
 const t0 = computed(() => (berjalan.value ? Date.parse(props.kondisi!.mulai!) : keInstan(f.startDate, f.startTime)));
 const t1 = computed(() => keInstan(f.endDate, f.endTime));
 const tutupLama = computed(() => (props.kondisi?.tutup ? Date.parse(props.kondisi.tutup) : NaN));
-const maju = computed(() => berjalan.value && !isNaN(t1.value) && t1.value < tutupLama.value);
+const maju = computed(() => berjalan.value && !ditutup.value && !isNaN(t1.value) && t1.value < tutupLama.value);
 
 const errs = computed(() => {
   const k = props.kondisi;
@@ -62,7 +68,7 @@ const errs = computed(() => {
     else if (maju.value && !k.aturan.majukanTutup) e.endDate = 'Aturan ukur ulang ini tidak mengizinkan tanggal tutup dimajukan.';
     else if (berjalan.value && t1.value < pc)
       e.endDate = `Paling cepat besok, ${fmtYmd(wibTgl(k.tutupPalingCepat))} pukul ${hm(wibJam(k.tutupPalingCepat))}. Untuk menutup hari ini, pakai Tutup pengumpulan di Pemantauan.`;
-    else if (t1.value === tutupLama.value && (berjalan.value || t0.value === Date.parse(k.mulai!))) e.endDate = 'Tanggal belum berubah.';
+    else if (!ditutup.value && t1.value === tutupLama.value && (berjalan.value || t0.value === Date.parse(k.mulai!))) e.endDate = 'Tanggal belum berubah.';
   }
   return e;
 });
@@ -74,6 +80,15 @@ const rentangBaru = computed(() => {
 });
 const dampak = computed(() => {
   const a = props.kondisi?.angka;
+  if (ditutup.value) {
+    return [
+      'Survei langsung terbuka lagi. Tautan pribadi dan akun responden yang lama berlaku kembali.',
+      `${fmtNum(a?.belumSelesai ?? 0)} peserta yang belum selesai bisa melanjutkan. Jawaban yang sudah tersimpan tidak hilang.`,
+      `${fmtNum(a?.selesai ?? 0)} jawaban yang sudah dikirim tetap tersimpan.`,
+      'Pengingat otomatis berjalan lagi sampai tanggal tutup baru.',
+      'Ruang analisis kembali menunggu. Uji kualitas dan perhitungan dijalankan ulang setelah pengumpulan ditutup lagi.',
+    ];
+  }
   if (berjalan.value) {
     return [
       maju.value ? 'Tanggal tutup dimajukan. Peserta yang belum selesai punya waktu lebih sedikit.' : 'Tanggal tutup dimundurkan. Pengingat otomatis berjalan sampai tanggal tutup baru.',
@@ -91,6 +106,7 @@ const dampak = computed(() => {
 async function simpan() {
   dicoba.value = true;
   pesan.value = '';
+  if (ditolak.value) return;
   if (Object.keys(errs.value).length) {
     pesan.value = `Ada ${Object.keys(errs.value).length} hal yang perlu diperbaiki`;
     return;
@@ -115,9 +131,33 @@ async function simpan() {
 </script>
 
 <template>
-  <ModalDialog :open="open && !!kondisi" title="Ubah jadwal pengumpulan" :width="600" @close="emit('close')">
-    <template v-if="kondisi">
+  <ModalDialog :open="open && !!kondisi" :title="ditolak ? 'Jadwal ini tidak bisa diubah lagi' : 'Ubah jadwal pengumpulan'" :width="600" @close="emit('close')">
+    <template v-if="kondisi && ditolak">
+      <div class="section flex items-start gap-3" style="background: var(--status-warn-bg); border-color: var(--status-warn-line)">
+        <i class="ri-error-warning-line" aria-hidden="true" style="font-size: 20px; color: var(--status-warn-text)"></i>
+        <p v-if="ditolak === 'sudah_terbit'" class="b2 m-0 tnum">
+          <span class="b2s">Hasil survei ini sudah diterbitkan ke manajemen pada {{ teksWaktu(kondisi.bukaKembali?.terbitPada) }} WIB.</span>
+          Pengumpulan tidak bisa dibuka kembali agar angka di dasbor dan laporan tidak berubah.
+        </p>
+        <p v-else class="b2 m-0 tnum">
+          <span class="b2s">Pengumpulan ditutup lebih dari 14 hari yang lalu.</span>
+          Batas membuka kembali adalah 14 hari sejak ditutup, yaitu {{ teksWaktu(kondisi.bukaKembali?.batas) }} WIB.
+        </p>
+      </div>
+      <ul class="b2 m-0 flex flex-col gap-2" style="padding-left: 20px">
+        <li><span class="b2s">Ukur ulang</span> untuk mengumpulkan data baru dari peserta. Hasil survei ini tetap tersimpan sebagai pembanding.</li>
+        <li>Bila pengumpulan ini memang harus dilanjutkan, hubungi tim HCC.</li>
+      </ul>
+    </template>
+    <template v-else-if="kondisi">
       <p class="b2 muted tnum m-0">Sekarang: {{ teksWaktu(kondisi.mulai) }} – {{ teksWaktu(kondisi.tutup) }} WIB</p>
+      <div v-if="ditutup" class="section flex items-start gap-3" style="background: var(--status-info-bg); border-color: var(--status-info-line)">
+        <i class="ri-information-line" aria-hidden="true" style="font-size: 20px; color: var(--status-info-text)"></i>
+        <p class="b2 m-0 tnum">
+          Pengumpulan sudah ditutup {{ teksWaktu(kondisi.bukaKembali?.ditutupPada) }} dengan {{ fmtNum(kondisi.angka?.selesai ?? 0) }} dari {{ fmtNum(kondisi.angka?.diundang ?? 0) }} peserta selesai.
+          Menyimpan tanggal tutup baru akan membuka kembali pengumpulan.
+        </p>
+      </div>
       <ErrorSummary :message="pesan" :fields="tampilErr" :labels="{ startDate: 'Dibuka', endDate: 'Ditutup' }" />
       <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr))">
         <div>
@@ -160,9 +200,15 @@ async function simpan() {
       </div>
     </template>
     <template #actions>
-      <span class="b3 muted mr-auto self-center">Tercatat di riwayat perubahan. Tim analis diberi tahu.</span>
-      <button class="btn btn-secondary" type="button" @click="emit('close')">Batal</button>
-      <button class="btn btn-primary" type="button" @click="simpan"><i class="ri-check-line" aria-hidden="true"></i>{{ proses ? 'Menyimpan…' : 'Simpan jadwal baru' }}</button>
+      <template v-if="ditolak">
+        <button class="btn btn-secondary" type="button" @click="emit('close')">Tutup</button>
+        <RouterLink class="btn btn-primary" to="/admin/ukur-ulang">Buka Ukur ulang</RouterLink>
+      </template>
+      <template v-else>
+        <span class="b3 muted mr-auto self-center">Tercatat di riwayat perubahan. Tim analis diberi tahu.</span>
+        <button class="btn btn-secondary" type="button" @click="emit('close')">Batal</button>
+        <button class="btn btn-primary" type="button" @click="simpan"><i class="ri-check-line" aria-hidden="true"></i>{{ proses ? 'Menyimpan…' : 'Simpan jadwal baru' }}</button>
+      </template>
     </template>
   </ModalDialog>
 </template>

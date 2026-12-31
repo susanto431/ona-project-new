@@ -1,10 +1,11 @@
 /**
  * MVP-A4c · US-72 ubah jadwal, US-73 hapus jadwal, US-74 aturan ukur ulang (keputusan PO 31 Des 2026: K1–K5, A1–A3).
+ * MVP-A4e · US-75 ubah jadwal setelah ditutup = buka kembali pengumpulan (keputusan B1, B2).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, desc, eq, inArray, like } from 'drizzle-orm';
 import { testApp, type TestApp } from './helpers';
-import { accessTokens, auditLogs, outbox, remeasureReminders, respondentAccounts, respondents, waves } from '../src/db/schema';
+import { accessTokens, analysisRuns, auditLogs, outbox, remeasureReminders, respondentAccounts, respondents, resultVersions, waves } from '../src/db/schema';
 import { addDays, wibAt, wibDate } from '../src/common/time';
 
 type Agent = Awaited<ReturnType<TestApp['login']>>;
@@ -232,5 +233,70 @@ describe('US-74 · aturan jadwal ukur ulang dan hapus jadwal ukur ulang', () => 
     expect(e.baru.id).toBe(baru.id);
     expect(e.status).toBe('draf');
     expect(e.kuesioner).toBeTruthy();
+  });
+});
+
+describe('US-75 ubah jadwal setelah ditutup · buka kembali pengumpulan (B1, B2)', () => {
+  let t: TestApp;
+  let rina: Agent;
+  beforeAll(async () => {
+    t = await testApp();
+    rina = await t.login('rina@sinarcontoh.example');
+  });
+  afterAll(async () => t?.close());
+
+  it('ditutup manual: kondisi boleh dibuka kembali, tidak bisa dihapus; tanggal tutup paling cepat besok 17.00', async () => {
+    await rina.post('/api/admin/pemantauan/tutup').send({ alasan: 'Analisis harus mulai minggu ini.', konfirmasi: true }).expect(200);
+    const k = (await rina.get('/api/admin/jadwal/kondisi').expect(200)).body;
+    expect(k).toMatchObject({ status: 'closed', bisaUbah: true, bisaHapus: false });
+    expect(k.bukaKembali).toMatchObject({ boleh: true, alasan: null, terbitPada: null });
+    expect(k.angka).toMatchObject({ diundang: 140, selesai: 97, belumSelesai: 43 });
+    const hariIni = await rina.post('/api/admin/jadwal/ubah').send({ endDate: hari(0), endTime: '23:00' }).expect(400);
+    expect(hariIni.body.fields.endDate).toMatch(/^Paling cepat besok/);
+    await rina.post('/api/admin/jadwal/hapus').send({ alasan: 'Coba hapus' }).expect(409);
+  });
+
+  it('menyimpan tanggal tutup baru membuka kembali: berjalan lagi, email ke yang belum selesai, tercatat, analisis diantre ulang saat ditutup lagi', async () => {
+    const [w] = await gelombang(t, t.ids.sinarId);
+    // Hitungan dari penutupan pertama sudah selesai dihitung kemarin.
+    await t.db.update(analysisRuns).set({ status: 'selesai', createdAt: new Date(Date.now() - 86400_000) }).where(eq(analysisRuns.waveId, w.id));
+    const outboxSebelum = (await t.db.select().from(outbox)).length;
+    // Ditutup manual lebih awal: tanggal tutup lama (hari ke-7) boleh dipilih lagi untuk membuka kembali.
+    const r = (await rina.post('/api/admin/jadwal/ubah').send({ endDate: hari(7), endTime: '17:00', beriTahu: true }).expect(200)).body;
+    expect(r).toMatchObject({ dibukaKembali: true, maju: false });
+    expect(r.pemberitahuan.email + r.pemberitahuan.emailBaruSaja + r.pemberitahuan.emailGagal).toBe(14);
+    const [w2] = await t.db.select().from(waves).where(eq(waves.id, w.id));
+    expect(w2).toMatchObject({ status: 'running', closedAt: null, closedBy: null, closeNote: null });
+    expect(w2.endsAt!.getTime()).toBe(wibAt(hari(7), '17:00').getTime());
+    const surat = (await t.db.select().from(outbox)).slice(outboxSebelum);
+    expect(surat.some((m) => /dibuka kembali sampai/.test(m.text))).toBe(true);
+    expect(surat.some((m) => m.subject === 'Pengumpulan PT Sinar Contoh dibuka kembali')).toBe(true);
+    const [log] = await t.db.select().from(auditLogs).where(eq(auditLogs.action, 'buka_kembali_pengumpulan'));
+    expect(log).toBeTruthy();
+    expect((await rina.get('/api/admin/jadwal/kondisi').expect(200)).body).toMatchObject({ status: 'running', bukaKembali: null });
+
+    await rina.post('/api/admin/pemantauan/tutup').send({ alasan: 'Analisis harus mulai minggu ini.', konfirmasi: true }).expect(200);
+    const runs = await t.db.select().from(analysisRuns).where(eq(analysisRuns.waveId, w.id));
+    expect(runs).toHaveLength(2);
+    expect(runs.filter((x) => x.status === 'antre')).toHaveLength(1);
+  });
+
+  it('ditolak bila hasil sudah diterbitkan ke manajemen', async () => {
+    const [w] = await gelombang(t, t.ids.sinarId);
+    await t.db.insert(resultVersions).values({ companyId: t.ids.sinarId, waveId: w.id, version: '1.0', major: 1, minor: 0, status: 'terbit', publishedAt: new Date() } as typeof resultVersions.$inferInsert);
+    const k = (await rina.get('/api/admin/jadwal/kondisi').expect(200)).body;
+    expect(k).toMatchObject({ status: 'closed', bisaUbah: false, bukaKembali: { boleh: false, alasan: 'sudah_terbit' } });
+    const res = await rina.post('/api/admin/jadwal/ubah').send({ endDate: hari(7), endTime: '17:00' }).expect(409);
+    expect(res.body.code).toBe('sudah_terbit');
+    await t.db.delete(resultVersions).where(eq(resultVersions.waveId, w.id));
+  });
+
+  it('ditolak bila sudah lewat 14 hari sejak ditutup', async () => {
+    const [w] = await gelombang(t, t.ids.sinarId);
+    await t.db.update(waves).set({ closedAt: new Date(Date.now() - 15 * 86400_000) }).where(eq(waves.id, w.id));
+    const k = (await rina.get('/api/admin/jadwal/kondisi').expect(200)).body;
+    expect(k.bukaKembali).toMatchObject({ boleh: false, alasan: 'lewat_batas' });
+    const res = await rina.post('/api/admin/jadwal/ubah').send({ endDate: hari(7), endTime: '17:00' }).expect(409);
+    expect(res.body.code).toBe('lewat_batas');
   });
 });

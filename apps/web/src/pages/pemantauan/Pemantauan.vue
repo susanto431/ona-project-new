@@ -239,7 +239,7 @@ async function bukaUbah() {
   }
 }
 function sesudahUbah(r: HasilUbah) {
-  toast.show(`Jadwal baru tersimpan. ${pesanUbah(r)}`, 8000);
+  toast.show(`${r.dibukaKembali ? 'Jadwal baru tersimpan, pengumpulan dibuka kembali.' : 'Jadwal baru tersimpan.'} ${pesanUbah(r)}`, 8000);
   refresh();
 }
 
@@ -382,9 +382,9 @@ const grafikAria = computed(() => {
           <h1 class="h1">Pemantauan pengumpulan</h1>
           <p class="b2 muted m-0 tnum">{{ subJudul }}</p>
         </div>
-        <div v-if="isAdmin && berjalan" class="flex flex-wrap gap-2">
+        <div v-if="isAdmin && (berjalan || ditutup)" class="flex flex-wrap gap-2">
           <button class="btn btn-secondary" type="button" @click="bukaUbah"><i class="ri-calendar-line" aria-hidden="true"></i>Ubah jadwal</button>
-          <button class="btn btn-secondary" type="button" @click="(c4.mode = 'tutup'), (c4.open = true)"><i class="ri-lock-line" aria-hidden="true"></i>Tutup pengumpulan</button>
+          <button v-if="berjalan" class="btn btn-secondary" type="button" @click="(c4.mode = 'tutup'), (c4.open = true)"><i class="ri-lock-line" aria-hidden="true"></i>Tutup pengumpulan</button>
         </div>
         <div v-if="bisaUnduh" class="flex flex-wrap gap-2"><UnduhDataMentah /></div>
       </div>

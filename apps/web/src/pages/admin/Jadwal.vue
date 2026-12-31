@@ -197,16 +197,22 @@ const lockedText = computed(() =>
     ? 'Survei sudah dijadwalkan. Jadwal bisa diubah atau dihapus sampai survei dibuka. Bagian lain terkunci.'
     : data.value?.status === 'running'
       ? 'Survei sudah berjalan. Hanya tanggal tutup yang bisa diubah. Jadwal bisa dihapus selama belum ada peserta yang mulai mengisi.'
-      : 'Pengumpulan sudah ditutup. Jadwal tidak bisa diubah.',
+      : kondisi.value?.bukaKembali?.boleh
+        ? 'Pengumpulan sudah ditutup. Tanggal tutup masih bisa diubah untuk membuka kembali pengumpulan. Bagian lain terkunci.'
+        : kondisi.value?.bukaKembali?.alasan === 'sudah_terbit'
+          ? 'Pengumpulan sudah ditutup dan hasilnya sudah diterbitkan. Jadwal tidak bisa diubah.'
+          : kondisi.value?.bukaKembali?.alasan === 'lewat_batas'
+            ? 'Pengumpulan sudah ditutup lebih dari 14 hari. Jadwal tidak bisa diubah.'
+            : 'Pengumpulan sudah ditutup. Jadwal tidak bisa diubah.',
 );
 
-// MVP-A4c · US-72 ubah jadwal, US-73 hapus jadwal (survei terjadwal atau berjalan).
+// MVP-A4c · US-72 ubah jadwal, US-73 hapus jadwal (survei terjadwal atau berjalan). MVP-A4e · US-75 ubah setelah ditutup.
 const kondisi = ref<KondisiJadwal | null>(null);
 const dlg = reactive({ ubah: false, hapus: false });
 const hasil = ref<{ judul: string; teks: string } | null>(null);
 async function muatKondisi() {
   kondisi.value = null;
-  if (!data.value || !['scheduled', 'running'].includes(data.value.status)) return;
+  if (!data.value || !['scheduled', 'running', 'closed'].includes(data.value.status)) return;
   try {
     kondisi.value = await get<KondisiJadwal>('/admin/jadwal/kondisi');
   } catch {
@@ -215,7 +221,10 @@ async function muatKondisi() {
 }
 watch(() => data.value?.status, muatKondisi, { immediate: true });
 async function sesudahUbah(r: HasilUbah) {
-  hasil.value = { judul: 'Jadwal baru tersimpan.', teks: `${pesanUbah(r)} Tercatat di riwayat perubahan.` };
+  hasil.value = {
+    judul: r.dibukaKembali ? 'Jadwal baru tersimpan, pengumpulan dibuka kembali.' : 'Jadwal baru tersimpan.',
+    teks: `${pesanUbah(r)}${r.dibukaKembali ? ' Tim analis diberi tahu.' : ''} Tercatat di riwayat perubahan.`,
+  };
   await load(true);
   await muatKondisi();
 }
@@ -261,9 +270,9 @@ async function sesudahHapus(r: HasilHapus) {
                   </div>
                 </div>
                 <button v-if="!locked" class="btn btn-secondary btn-sm" type="button" :aria-expanded="ed.jadwal" @click="ed.jadwal = !ed.jadwal">{{ ed.jadwal ? 'Selesai' : 'Ubah' }}</button>
-                <div v-else-if="kondisi?.bisaUbah" class="flex flex-wrap gap-2">
+                <div v-else-if="kondisi && (kondisi.bisaUbah || kondisi.status === 'closed')" class="flex flex-wrap gap-2">
                   <button class="btn btn-secondary btn-sm" type="button" @click="(hasil = null), (dlg.ubah = true)"><i class="ri-edit-line" aria-hidden="true"></i>Ubah jadwal</button>
-                  <button class="btn btn-secondary btn-sm" type="button" style="color: var(--status-alert-text)" @click="(hasil = null), (dlg.hapus = true)">
+                  <button v-if="kondisi.status !== 'closed'" class="btn btn-secondary btn-sm" type="button" style="color: var(--status-alert-text)" @click="(hasil = null), (dlg.hapus = true)">
                     <i class="ri-delete-bin-line" aria-hidden="true"></i>Hapus jadwal
                   </button>
                 </div>

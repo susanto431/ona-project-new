@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { DB, type Db } from '../../common/db.module';
-import { dispatches, employees, respondents, waves } from '../../db/schema';
+import { analysisRuns, dispatches, employees, respondents, resultVersions, waves } from '../../db/schema';
 import { aturanDari } from '../../common/aturan-jadwal';
-import { WaveService, effectiveStatus } from '../../common/wave.service';
+import { WaveService, effectiveStatus, type Wave } from '../../common/wave.service';
 import { AuditService } from '../../common/audit.service';
 import { MailService } from '../../common/mail.service';
 import type { UserCtx } from '../../common/auth/context';
@@ -17,6 +17,8 @@ import { PemantauanService, fmtTutup } from './pemantauan.service';
 const TENGGANG_MULAI_MENIT = 15;
 const JAM_TUTUP_PALING_CEPAT = '17:00';
 const MAKS_HARI = 60;
+/** Keputusan B1 (31 Des 2026): pengumpulan yang ditutup bisa dibuka kembali paling lama 14 hari sejak ditutup. */
+const BUKA_KEMBALI_HARI = 14;
 
 export type UbahJadwalInput = { startDate?: string; startTime?: string; endDate: string; endTime: string; beriTahu?: boolean };
 export type HapusJadwalInput = { alasan: string; beriTahu?: boolean };
@@ -72,13 +74,32 @@ export class UbahJadwalService {
     return wibAt(addDays(wibDate(now), 1), JAM_TUTUP_PALING_CEPAT);
   }
 
+  /**
+   * US-75 (MVP-A4e, keputusan B1): pengumpulan yang sudah ditutup boleh dibuka kembali lewat Ubah jadwal selama hasilnya
+   * belum diterbitkan ke manajemen (ada versi terbit yang belum ditarik) dan belum lewat 14 hari sejak ditutup.
+   */
+  private async bukaKembali(companyId: string, w: Wave, now = new Date()) {
+    if (w.status !== 'closed') return null;
+    const ditutupPada = w.closedAt ?? w.endsAt ?? null;
+    const batas = ditutupPada ? new Date(ditutupPada.getTime() + BUKA_KEMBALI_HARI * 86400_000) : null;
+    const [v] = await this.db
+      .select({ terbitPada: resultVersions.publishedAt })
+      .from(resultVersions)
+      .where(and(eq(resultVersions.companyId, companyId), eq(resultVersions.waveId, w.id), isNotNull(resultVersions.publishedAt), isNull(resultVersions.withdrawnAt)))
+      .orderBy(asc(resultVersions.publishedAt))
+      .limit(1);
+    const alasan: 'sudah_terbit' | 'lewat_batas' | null = v ? 'sudah_terbit' : !batas || now > batas ? 'lewat_batas' : null;
+    return { boleh: !alasan, alasan, ditutupPada, batas, terbitPada: v?.terbitPada ?? null };
+  }
+
   // ---------------------------------------------------------------- GET kondisi
 
   async kondisi(ctx: UserCtx) {
     const companyId = ctx.companyId!;
     const w = await this.waves.current(companyId);
     const aturan = aturanDari(w);
-    const a = w.status === 'scheduled' || w.status === 'running' ? await this.angka(companyId, w.id) : null;
+    const a = w.status === 'scheduled' || w.status === 'running' || w.status === 'closed' ? await this.angka(companyId, w.id) : null;
+    const bk = await this.bukaKembali(companyId, w);
     let alasanTidakBisaHapus: string | null = null;
     if (w.status === 'running' && a) {
       if (a.mulaiMengisi > 0) alasanTidakBisaHapus = 'sudah_diisi';
@@ -94,9 +115,10 @@ export class UbahJadwalService {
       aturan,
       aturanTerpisah: !!w.scheduleRules,
       angka: a,
-      bisaUbah: w.status === 'scheduled' || w.status === 'running',
+      bisaUbah: w.status === 'scheduled' || w.status === 'running' || !!bk?.boleh,
       bisaHapus: w.status === 'scheduled' || (w.status === 'running' && !alasanTidakBisaHapus),
       alasanTidakBisaHapus,
+      bukaKembali: bk,
     };
   }
 
@@ -106,10 +128,20 @@ export class UbahJadwalService {
     const companyId = ctx.companyId!;
     const w = await this.waves.current(companyId);
     if (w.status === 'draft') throw conflict('not_scheduled', 'Survei belum dijadwalkan. Ubah tanggalnya di bagian Jadwal lalu simpan.');
-    if (w.status !== 'scheduled' && w.status !== 'running') throw conflict('wave_closed', 'Pengumpulan sudah ditutup. Jadwal tidak bisa diubah.');
-    const aturan = aturanDari(w);
+    if (w.status !== 'scheduled' && w.status !== 'running' && w.status !== 'closed') throw conflict('wave_closed', 'Pengumpulan sudah ditutup. Jadwal tidak bisa diubah.');
     const now = new Date();
-    const berjalan = w.status === 'running';
+    // US-75: menyimpan tanggal tutup baru untuk pengumpulan yang sudah ditutup membuka kembali pengumpulan.
+    const ditutup = w.status === 'closed';
+    if (ditutup) {
+      const bk = (await this.bukaKembali(companyId, w, now))!;
+      if (bk.alasan === 'sudah_terbit')
+        throw conflict('sudah_terbit', 'Hasil survei ini sudah diterbitkan ke manajemen, jadi pengumpulan tidak bisa dibuka kembali. Gunakan Ukur ulang untuk mengumpulkan data baru.');
+      if (bk.alasan === 'lewat_batas')
+        throw conflict('lewat_batas', `Pengumpulan ditutup lebih dari ${BUKA_KEMBALI_HARI} hari yang lalu, jadi tidak bisa dibuka kembali. Gunakan Ukur ulang atau hubungi tim HCC.`);
+    }
+    const aturan = aturanDari(w);
+    // Tanggal dibuka terkunci saat berjalan maupun sesudah ditutup.
+    const berjalan = w.status === 'running' || ditutup;
     const endsAt = wibAt(input.endDate, input.endTime);
     const fields: Record<string, string> = {};
     let startsAt = w.startsAt!;
@@ -128,14 +160,15 @@ export class UbahJadwalService {
       const tutupLama = w.endsAt!;
       if (endsAt <= startsAt) fields.endDate = 'Tanggal tutup harus sesudah tanggal dibuka.';
       else if (daysBetween(wibDate(startsAt), input.endDate) + 1 > MAKS_HARI) fields.endDate = `Rentang pengumpulan paling lama ${MAKS_HARI} hari.`;
-      else if (berjalan && endsAt < tutupLama && !aturan.majukanTutup) fields.endDate = 'Aturan ukur ulang ini tidak mengizinkan tanggal tutup dimajukan.';
+      else if (berjalan && !ditutup && endsAt < tutupLama && !aturan.majukanTutup) fields.endDate = 'Aturan ukur ulang ini tidak mengizinkan tanggal tutup dimajukan.';
       else if (berjalan && endsAt < this.palingCepat(now)) {
         fields.endDate = `Paling cepat besok, ${fmtTutup(this.palingCepat(now))}. Untuk menutup hari ini, pakai Tutup pengumpulan di Pemantauan.`;
       }
     }
     if (Object.keys(fields).length) throw salah(fields);
     const lama = { mulai: w.startsAt, tutup: w.endsAt };
-    if (lama.mulai?.getTime() === startsAt.getTime() && lama.tutup?.getTime() === endsAt.getTime()) {
+    // Sudah ditutup (mis. ditutup manual lebih awal): memilih tanggal tutup lama tetap membuka kembali, jadi bukan "belum berubah".
+    if (!ditutup && lama.mulai?.getTime() === startsAt.getTime() && lama.tutup?.getTime() === endsAt.getTime()) {
       throw salah({ endDate: 'Tanggal belum berubah.' });
     }
 
@@ -144,13 +177,18 @@ export class UbahJadwalService {
       const eff = cur ? effectiveStatus(cur) : null;
       // Status berubah sejak diperiksa (mis. survei baru saja dibuka): minta admin memuat ulang.
       if (eff !== w.status) throw conflict('status_berubah', 'Status survei baru saja berubah. Muat ulang halaman lalu coba lagi.');
-      await tx.update(waves).set(berjalan ? { endsAt } : { startsAt, endsAt, scheduleSavedAt: now }).where(eq(waves.id, w.id));
+      await tx
+        .update(waves)
+        .set(ditutup ? { status: 'running', endsAt, closedAt: null, closedBy: null, closeNote: null } : berjalan ? { endsAt } : { startsAt, endsAt, scheduleSavedAt: now })
+        .where(eq(waves.id, w.id));
+      // Dibuka kembali: hitungan yang masih antre memakai data yang belum lengkap, jadi dibuang. Hitungan baru masuk antrean saat ditutup lagi.
+      if (ditutup) await tx.delete(analysisRuns).where(and(eq(analysisRuns.waveId, w.id), eq(analysisRuns.companyId, companyId), eq(analysisRuns.status, 'antre')));
     });
-    const maju = berjalan ? endsAt < lama.tutup! : null;
-    await this.audit.log(ctx, 'ubah_jadwal', {
+    const maju = ditutup ? false : berjalan ? endsAt < lama.tutup! : null;
+    await this.audit.log(ctx, ditutup ? 'buka_kembali_pengumpulan' : 'ubah_jadwal', {
       type: 'wave',
       id: w.id,
-      old: { mulai: lama.mulai, tutup: lama.tutup },
+      old: ditutup ? { mulai: lama.mulai, tutup: lama.tutup, status: 'closed', ditutupPada: w.closedAt, ditutupOleh: w.closedBy, catatanTutup: w.closeNote } : { mulai: lama.mulai, tutup: lama.tutup },
       new: { mulai: startsAt, tutup: endsAt, status: w.status, beriTahu: berjalan ? !!input.beriTahu : null },
     });
 
@@ -165,7 +203,11 @@ export class UbahJadwalService {
         .innerJoin(employees, eq(employees.id, respondents.employeeId))
         .where(and(eq(respondents.companyId, companyId), eq(respondents.waveId, w.id), inArray(respondents.status, ['not_started', 'partial'])))
         .orderBy(asc(employees.name));
-      const catatan = maju ? `Pengumpulan ditutup lebih awal, pada ${fmtTutup(endsAt)}.` : `Pengumpulan diperpanjang sampai ${fmtTutup(endsAt)}.`;
+      const catatan = ditutup
+        ? `Pengumpulan dibuka kembali sampai ${fmtTutup(endsAt)}.`
+        : maju
+          ? `Pengumpulan ditutup lebih awal, pada ${fmtTutup(endsAt)}.`
+          : `Pengumpulan diperpanjang sampai ${fmtTutup(endsAt)}.`;
       pemberitahuan = await this.pemantauan.sendMany(list, 'reminder', ctx.userId, catatan, true, { emailSejak: new Date(Date.now() - 2 * 3600_000) });
     }
     const company = await this.waves.company(companyId);
@@ -176,12 +218,14 @@ export class UbahJadwalService {
         .send({
           companyId,
           to: a.email,
-          subject: `Jadwal pengumpulan ${company.name} diubah`,
-          text: `Halo ${a.name},\n\n${ctx.userName} mengubah jadwal ${berjalan ? 'tutup ' : ''}pengumpulan survei jaringan kerja ${company.name} dari ${teksLama} menjadi ${teksBaru}.\n\nPesan ini dikirim otomatis oleh Capture Network.`,
+          subject: ditutup ? `Pengumpulan ${company.name} dibuka kembali` : `Jadwal pengumpulan ${company.name} diubah`,
+          text: ditutup
+            ? `Halo ${a.name},\n\n${ctx.userName} membuka kembali pengumpulan survei jaringan kerja ${company.name} yang ditutup ${fmtTutup(w.closedAt ?? lama.tutup)}. Pengumpulan kini ditutup ${teksBaru}.\n\nUji kualitas dan perhitungan dijalankan ulang setelah pengumpulan ditutup lagi.\n\nPesan ini dikirim otomatis oleh Capture Network.`
+            : `Halo ${a.name},\n\n${ctx.userName} mengubah jadwal ${berjalan ? 'tutup ' : ''}pengumpulan survei jaringan kerja ${company.name} dari ${teksLama} menjadi ${teksBaru}.\n\nPesan ini dikirim otomatis oleh Capture Network.`,
         })
         .catch(() => null);
     }
-    return { mulai: startsAt, tutup: endsAt, tutupLama: lama.tutup, maju, pemberitahuan };
+    return { mulai: startsAt, tutup: endsAt, tutupLama: lama.tutup, maju, dibukaKembali: ditutup, pemberitahuan };
   }
 
   // ---------------------------------------------------------------- US-73 hapus

@@ -77,11 +77,18 @@ export class AnalisisOtomatisService {
     private readonly mail: MailService,
   ) {}
 
+  /**
+   * Sudah ada run untuk penutupan terakhir gelombang ini? US-75: pengumpulan bisa dibuka kembali lalu ditutup lagi;
+   * run dari penutupan sebelumnya tidak dihitung, supaya uji kualitas dan metrik dijalankan ulang dengan data terbaru.
+   * Kelonggaran 2 menit menampung selisih jam antara server aplikasi dan database. Hitungan yang masih antre dibuang saat dibuka kembali.
+   */
   private async adaRun(companyId: string, waveId: string) {
+    const [w] = await this.db.select({ closedAt: waves.closedAt }).from(waves).where(eq(waves.id, waveId)).limit(1);
+    const sejak = w?.closedAt ? new Date(w.closedAt.getTime() - 2 * 60_000) : null;
     const [r] = await this.db
       .select({ id: analysisRuns.id })
       .from(analysisRuns)
-      .where(and(eq(analysisRuns.companyId, companyId), eq(analysisRuns.waveId, waveId)))
+      .where(and(eq(analysisRuns.companyId, companyId), eq(analysisRuns.waveId, waveId), sejak ? gte(analysisRuns.createdAt, sejak) : undefined))
       .limit(1);
     return !!r;
   }

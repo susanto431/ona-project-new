@@ -24,10 +24,12 @@ export type KondisiJadwal = {
   bisaUbah: boolean;
   bisaHapus: boolean;
   alasanTidakBisaHapus: null | 'sudah_diisi' | 'aturan';
+  /** US-75 (MVP-A4e): hanya untuk pengumpulan yang sudah ditutup. */
+  bukaKembali: null | { boleh: boolean; alasan: null | 'sudah_terbit' | 'lewat_batas'; ditutupPada: string | null; batas: string | null; terbitPada: string | null };
 };
 
 export type HasilKirimUbah = { email: number; emailGagal: number; emailBaruSaja: number; whatsapp: number; whatsappSudahHariIni: number; akun: { id: string }[] };
-export type HasilUbah = { mulai: string; tutup: string; tutupLama: string; maju: boolean | null; pemberitahuan: HasilKirimUbah | null };
+export type HasilUbah = { mulai: string; tutup: string; tutupLama: string; maju: boolean | null; dibukaKembali?: boolean; pemberitahuan: HasilKirimUbah | null };
 export type HasilHapus = { dihapus: true; dariBerjalan: boolean; gelombangBaru: string; pemberitahuan: { email: number; emailGagal: number; whatsapp: number; akun: number } | null };
 
 const TZ = 'Asia/Jakarta';
@@ -45,7 +47,7 @@ export const jumlahHari = (a: string, b: string) => Math.round((Date.parse(`${b}
 export function pesanUbah(r: HasilUbah): string {
   if (r.maju === null) return `Survei dibuka ${teksWaktu(r.mulai)} WIB. Undangan terkirim otomatis saat itu.`;
   const p = r.pemberitahuan;
-  let s = `Pengumpulan ditutup ${teksWaktu(r.tutup)} WIB.`;
+  let s = r.dibukaKembali ? `Pengumpulan dibuka kembali sampai ${teksWaktu(r.tutup)} WIB.` : `Pengumpulan ditutup ${teksWaktu(r.tutup)} WIB.`;
   if (!p) return `${s} Tanpa pemberitahuan ke peserta.`;
   s += ` ${p.email} email terkirim.`;
   if (p.emailGagal) s += ` ${p.emailGagal} email gagal terkirim; coba kirim lagi nanti dari Pemantauan.`;
