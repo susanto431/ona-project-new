@@ -27,7 +27,14 @@ watch(() => route.fullPath, () => (navOpen.value = false));
 type Item = { label: string; to?: string; icon?: string; note?: string; step?: number };
 type Group = { title?: string; divider?: boolean; items: Item[] };
 const BANTUAN: Item = { label: 'Bantuan', to: '/bantuan', icon: 'question' };
+/** Keputusan PO 31 Des: "Perbandingan antargelombang" hanya tampil bila ukur ulang sudah dijadwalkan (flag dari /auth/me). */
+const PERBANDINGAN = '/hasil/perbandingan';
 const menu = computed<{ groups: Group[]; settings: Item[] }>(() => {
+  const m = menuPeran.value;
+  if (auth.me?.ukurUlangTerjadwal) return m;
+  return { ...m, groups: m.groups.map((g) => ({ ...g, items: g.items.filter((i) => i.to !== PERBANDINGAN) })) };
+});
+const menuPeran = computed<{ groups: Group[]; settings: Item[] }>(() => {
   if (auth.platformMode) {
     return {
       groups: [{ items: [{ label: 'Perusahaan', to: '/platform', icon: 'building-2' }, { label: 'Admin platform', to: '/platform/admin', icon: 'shield-user' }] }],

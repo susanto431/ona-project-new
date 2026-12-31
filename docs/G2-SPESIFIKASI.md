@@ -15,7 +15,7 @@ Cara membaca: setiap layar memuat rute, peran, data yang tampil, aksi dan konfir
 | `company_admin` | Admin perusahaan | E3 (isian dan pantau), E12, E15 Layar 1. **Tidak melihat hasil** pada layanan dengan tim analis |
 | `operator` | Tim platform (HCC) | Tidak punya layar G2 di desain |
 
-- `management` ditambahkan ke `roleEnum` dan ke A6 Pengguna & peran. Contoh: Irawan Setiadi. Siapa yang boleh memberi peran ini dan batas jumlahnya tidak ditetapkan di desain (usul: admin perusahaan di A6, tanpa batas).
+- `management` ditambahkan ke `roleEnum` dan ke A6 Pengguna & peran. Contoh: Irawan Setiadi. Diberikan admin perusahaan di A6, tanpa batas jumlah (keputusan PO 31 Des).
 - Satu akun bisa beberapa peran; pengalih peran di menu profil tetap seperti Gelombang 1.
 - Menu per peran (dari papan):
   - Tim analis: Ruang analisis, langkah 1–5 (Uji kualitas, Sifat kerja tim, Peta dan pola, Validasi temuan, Terbitkan), Opsional: Triangulasi, Lainnya: Parameter.
@@ -264,6 +264,7 @@ Di luar Gelombang 2 (Gelombang 3): chatbot dan asisten tanya jawab, daftar mandi
   1. **Verifikasi**: kode 6 angka lewat email (`autocomplete="one-time-code"`), aturan kode seperti di "Aturan lintas layar".
   2. **Keperluan**: lingkup (seluruh perusahaan / satu divisi), tujuan (Mentoring / Suksesi / Pemerataan beban / Lainnya), alasan 20–300 karakter dengan penghitung.
   3. **Data**: tabel peserta dan rincian per orang (peran per jaringan, jumlah yang memilih dia, pola dan arti, temuan terkait).
+     Asal divisi pemilih dengan anggota yang mengisi di bawah ukuran kelompok minimal digabung menjadi "Divisi lain (digabung)" (keputusan PO 31 Des).
 - **Data lain**:
   - Banner paling atas: "22 peserta tidak ditampilkan" (3 tidak setuju + 19 belum menjawab), angka agregat tetap memakai semua jawaban, (i) menjelaskan aturannya.
   - Tiga kartu angka netral.
@@ -306,7 +307,7 @@ Di luar Gelombang 2 (Gelombang 3): chatbot dan asisten tanya jawab, daftar mandi
   - Tabel kejadian, terbaru di atas: waktu, siapa, peran, kejadian, lingkup, alasan ("—" untuk unduh data mentah), "Lihat rincian" (waktu lengkap, cara verifikasi "Kode email", perangkat).
   - Kartu Perubahan akses (US-64) dan kartu Cara verifikasi.
 - **Aksi**:
-  - Filter periode (Gelombang ini / 7 hari terakhir / Hari ini), orang (termasuk "Peserta (tanpa identitas)" dan "Sistem"), jenis kejadian (Membuka data dengan identitas peserta, Mengunduh, Mengekspor, Perubahan akses, Sistem), cari, "Hapus filter".
+  - Filter periode (Gelombang ini / 7 hari terakhir / Hari ini), orang (termasuk "Peserta (tanpa identitas)" dan "Sistem"), jenis kejadian (Membuka data dengan identitas peserta, Membuka tindak lanjut individu, Menyimpan catatan, Mengunduh, Mengekspor, Perubahan akses, Sistem). Keputusan PO 31 Des: kepala divisi yang membuka tindak lanjut anggota tim dicatat sebagai "Membuka tindak lanjut individu", paling banyak sekali sehari per orang, cari, "Hapus filter".
   - Unduh riwayat (.csv); unduhan ini juga tercatat.
 - **State**: memuat; gagal memuat; kosong / tidak ada yang cocok dengan filter.
 - **Riwayat**: `unduh_riwayat_akses`.
@@ -403,6 +404,8 @@ Di luar Gelombang 2 (Gelombang 3): chatbot dan asisten tanya jawab, daftar mandi
     - "Berubah nyata · sesuai arah program" (hijau).
     - "Berubah nyata · berlawanan arah" (kuning).
     - "Belum berubah nyata" (abu-abu).
+  - Selama uji perubahan belum tersedia: label netral "Belum bisa disimpulkan" dengan kalimat "selisih kecil bisa terjadi karena kebetulan" (keputusan PO 31 Des).
+  - Menu "Perbandingan antargelombang" (manajemen, HR manager, kepala divisi) tampil setelah ukur ulang dijadwalkan (keputusan PO 31 Des).
   - Status target program tetap netral.
   - Uji perubahan memakai orang yang mengisi di kedua gelombang. Pegawai baru tidak dihitung sebagai perubahan.
   - Tautan ke target program E14.
@@ -412,7 +415,7 @@ Di luar Gelombang 2 (Gelombang 3): chatbot dan asisten tanya jawab, daftar mandi
   - Plus memuat dan gagal memuat.
 - **Riwayat**: `jadwalkan_ukur_ulang`, `salin_kuesioner`, `kirim_pengingat_ukur_ulang` (Sistem), `pengingat_gagal`, `kirim_ulang_pengingat`.
 - **Privasi**: nama peserta tidak tampil untuk manajemen; unit < 5 digabung di kedua gelombang; kepala divisi hanya divisinya (menyusul di E8); admin tidak melihat hasil maupun program; nama penanggung jawab ditulis sebagai peran.
-- **Istilah**: di dalam aplikasi "gelombang" = putaran pengukuran di perusahaan, selalu ditulis dengan bulan ("gelombang Jan 2027", "gelombang Jul 2027"), bukan tahap rilis produk.
+- **Istilah**: di dalam aplikasi "gelombang" = putaran pengukuran di perusahaan, bukan tahap rilis produk. Ke pengguna, gelombang disebut dengan bulan dan tahun tanggal buka (atau tanggal tutup): "Survei Jan 2027", "Survei Jul 2027", tanpa nomor "gelombang 1/2" (keputusan PO 31 Des).
 - **Terbitkan tidak menunggu E15.**
 - **User story**: US-15, US-40, US-12, US-14.
 

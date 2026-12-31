@@ -69,7 +69,7 @@ export const ACTION_LABEL: Record<string, string> = {
   pakai_kode_cadangan: 'Memakai kode cadangan',
   terapkan_data_pegawai: 'Menyimpan data pegawai dari berkas',
   ubah_pegawai: 'Mengubah data pegawai',
-  tetapkan_kepala_unit: 'Menetapkan kepala unit',
+  tetapkan_kepala_unit: 'Menetapkan kepala divisi',
   ubah_sebutan_pimpinan: 'Mengubah sebutan pimpinan unit',
   ubah_jaringan_kuesioner: 'Mengubah jaringan kuesioner',
   kunci_kuesioner: 'Mengunci kuesioner',
@@ -117,7 +117,7 @@ export const ACTION_LABEL: Record<string, string> = {
   kirim_ulang_akses: 'Mengirim ulang akses responden',
   ubah_kontak: 'Mengubah kontak responden',
   kirim_pengingat: 'Mengirim pengingat',
-  minta_pengingat: 'Kepala unit meminta pengingat',
+  minta_pengingat: 'Kepala divisi meminta pengingat',
   perpanjang_jadwal: 'Memperpanjang pengumpulan',
   ubah_pengingat_otomatis: 'Mengubah pengingat otomatis',
   tautan_bukan_milik_saya: 'Pembuka tautan menyatakan bukan pemiliknya',
@@ -164,7 +164,7 @@ const KEY_BY_ACTION: Record<string, Record<string, string>> = {
   terapkan_data_pegawai: { pegawai: 'Jumlah pegawai', divisi: 'Jumlah divisi' },
 };
 const ROLE_VALUE: Record<string, string> = {
-  company_admin: 'Admin perusahaan', analyst: 'Tim analis', hr_manager: 'HR manager', unit_head: 'Kepala unit', super_admin: 'Admin platform', management: 'Manajemen perusahaan',
+  company_admin: 'Admin perusahaan', analyst: 'Tim analis', hr_manager: 'HR manager', unit_head: 'Kepala divisi', super_admin: 'Admin platform', management: 'Manajemen perusahaan',
 };
 const VALUE_LABEL: Record<string, string> = {
   email: 'Email', whatsapp: 'WhatsApp', account: 'Akun', invitation: 'Undangan', reminder: 'Pengingat', reissue: 'Akses baru', closed: 'Ditutup',

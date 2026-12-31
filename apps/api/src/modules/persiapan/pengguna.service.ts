@@ -14,15 +14,14 @@ import { PerubahanAksesService } from '../../common/perubahan-akses.service';
 
 const ROLE_LABEL: Record<string, string> = {
   company_admin: 'Admin perusahaan',
-  unit_head: 'Kepala unit',
+  unit_head: 'Kepala divisi',
   analyst: 'Tim analis',
   hr_manager: 'HR manager',
   operator: 'Operator platform',
   management: 'Manajemen perusahaan',
 };
 const HR_MAX = 2;
-/** Manajemen perusahaan (G2, kanon §12.13): diberikan admin perusahaan di A6, maksimal 5 orang per perusahaan. */
-export const MANAJEMEN_MAX = 5;
+/** Manajemen perusahaan (G2, kanon §12.13, keputusan PO 31 Des): diberikan admin perusahaan di A6, tanpa batas jumlah. */
 
 export type InviteInput = {
   email: string;
@@ -98,7 +97,7 @@ export class PenggunaService {
     const withAkses = items.map((i) => ({ ...i, persetujuanPeserta: ringkas.get(i.roleId) ?? null }));
     return {
       companyName: company.name, unitHeadTitle: company.unitHeadTitle, items: withAkses, headsWithoutAccount: pending, hr: { used: hrActive, max: HR_MAX },
-      management: { used: terpakai('management'), max: MANAJEMEN_MAX }, divisions,
+      management: { used: terpakai('management') }, divisions,
       // US-64: menambah HR manager sekarang memerlukan alasan + persetujuan peserta
       hrPerluPersetujuan: await this.akses.perluPersetujuan(companyId, 'hr_manager', wave),
     };
@@ -163,7 +162,7 @@ export class PenggunaService {
           .from(employees)
           .where(and(eq(employees.companyId, companyId), eq(employees.email, email), eq(employees.isActive, true)))
           .limit(1);
-        if (!e) fields.email = 'Kepala unit harus terdaftar di Data pegawai dengan email ini.';
+        if (!e) fields.email = 'Kepala divisi harus terdaftar di Data pegawai dengan email ini.';
         else employeeId = e.id;
       }
     }
@@ -181,7 +180,7 @@ export class PenggunaService {
       if ((dualHead || dualHr) && !input.confirmDual) {
         let unit = unitName;
         if (dualHead?.unitId) unit = (await this.db.select({ n: units.name }).from(units).where(eq(units.id, dualHead.unitId)).limit(1))[0]?.n ?? null;
-        throw conflict('dual_role', 'Kepala unit ini akan bisa melihat jawaban dengan identitas peserta. Lanjutkan?', { name: existing.name, unit });
+        throw conflict('dual_role', 'Kepala divisi ini akan bisa melihat jawaban dengan identitas peserta. Lanjutkan?', { name: existing.name, unit });
       }
     }
     if (!existing && input.role === 'hr_manager') {
@@ -192,7 +191,7 @@ export class PenggunaService {
         .innerJoin(employees, eq(employees.id, units.headEmployeeId))
         .where(and(eq(units.companyId, companyId), eq(employees.email, email)))
         .limit(1);
-      if (h && !input.confirmDual) throw conflict('dual_role', 'Kepala unit ini akan bisa melihat jawaban dengan identitas peserta. Lanjutkan?', { name: input.name, unit: h.unit });
+      if (h && !input.confirmDual) throw conflict('dual_role', 'Kepala divisi ini akan bisa melihat jawaban dengan identitas peserta. Lanjutkan?', { name: input.name, unit: h.unit });
     }
     // US-64: dihitung SEBELUM peran baru disimpan.
     const wave = input.role === 'hr_manager' ? await this.waves.current(companyId).catch(() => null) : null;
@@ -201,12 +200,6 @@ export class PenggunaService {
     if (input.role === 'hr_manager') {
       const hr = await this.db.select({ id: userRoles.id }).from(userRoles).where(and(eq(userRoles.companyId, companyId), eq(userRoles.role, 'hr_manager'), this.activeCond()));
       if (hr.length >= HR_MAX) throw conflict('hr_limit', 'HR manager sudah 2 orang (maksimal). Nonaktifkan salah satu dulu.');
-    }
-    if (input.role === 'management') {
-      const mg = await this.db.select({ id: userRoles.id }).from(userRoles).where(and(eq(userRoles.companyId, companyId), eq(userRoles.role, 'management'), this.activeCond()));
-      if (mg.length >= MANAJEMEN_MAX) {
-        throw conflict('management_limit', `Manajemen perusahaan sudah ${MANAJEMEN_MAX} orang (maksimal). Nonaktifkan salah satu dulu.`, { fields: { role: `Manajemen perusahaan maksimal ${MANAJEMEN_MAX} orang.` } });
-      }
     }
 
     let roleId: string;
@@ -262,7 +255,7 @@ export class PenggunaService {
     const { r, u } = await this.roleOf(ctx, roleId);
     if (r.userId === ctx.userId) throw badRequest('self', 'Anda tidak bisa menonaktifkan akun Anda sendiri.');
     if (r.deactivatedAt) throw conflict('inactive', 'Peran ini sudah nonaktif.');
-    if (r.role === 'unit_head') throw badRequest('unit_head', 'Kepala unit diganti lewat Data pegawai; akses yang lama langsung dicabut.');
+    if (r.role === 'unit_head') throw badRequest('unit_head', 'Kepala divisi diganti lewat Data pegawai; akses yang lama langsung dicabut.');
     await this.pegawai.deactivateRole(r.id, r.userId, ctx.companyId!, r.role);
     await this.audit.log(ctx, 'nonaktifkan_pengguna', { type: 'user_role', id: r.id, old: { email: u.email, peran: ROLE_LABEL[r.role] } });
   }

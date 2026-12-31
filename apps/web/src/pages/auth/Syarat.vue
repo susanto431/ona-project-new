@@ -35,7 +35,7 @@ const DOKS = {
     judul: 'Kebijakan privasi',
     isi: [
       'Kami menyimpan nama, email, peran, dan riwayat masuk Anda untuk menjalankan layanan ini.',
-      'Nama dan pilihan responden hanya dibuka oleh tim analis dan HR manager untuk keperluan analisis. Admin hanya melihat status pengisian; kepala unit hanya melihat persentase unitnya.',
+      'Nama dan pilihan responden hanya dibuka oleh tim analis dan HR manager untuk keperluan analisis. Admin hanya melihat status pengisian; kepala divisi hanya melihat persentase divisinya.',
       'Data disimpan di penyedia hosting platform.',
     ],
   },

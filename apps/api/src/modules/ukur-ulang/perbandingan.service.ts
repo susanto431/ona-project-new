@@ -42,8 +42,22 @@ import { keadaanAnalisis } from '../analisis/analisis-otomatis.service';
 import type { SalinanTerbit } from '../analisis/salinan-terbit';
 import { LABEL_STATUS_PROGRAM, statusTampil } from '../tindak-lanjut/bersama';
 import { LABEL_PERAN, URUT_PERAN, persetujuanHr } from '../data-identitas/peserta-hr';
-import { fmtBulan, fmtTanggal } from './pengingat';
-import { bagianSalinan, bandingDivisi, bandingJaringan, bandingTemuan, responsBagian, type Bagian, type PeranBanding, type StatusJaringan } from './perbandingan';
+import { fmtBulan, fmtTanggal, sebutanSurvei } from './pengingat';
+import {
+  bagianSalinan,
+  bandingDivisi,
+  bandingJaringan,
+  bandingTemuan,
+  gabungNama,
+  labelUji,
+  responsBagian,
+  ujiDariSalinan,
+  type Bagian,
+  type BandingTemuan,
+  type KeadaanUji,
+  type PeranBanding,
+  type StatusJaringan,
+} from './perbandingan';
 
 type Versi = NonNullable<Awaited<ReturnType<typeof versiBerlaku>>>;
 type Keadaan = 'belum_ada' | 'dijadwalkan' | 'belum_terbit' | 'siap';
@@ -58,7 +72,43 @@ export const KALIMAT_PERBANDINGAN = {
     'Ukur ulang belum dijadwalkan. Perbandingan tampil setelah gelombang ukur ulang ditutup, lalu hasilnya diperiksa dan diterbitkan tim analis.',
   ujiBelumAda:
     'Uji perubahan antargelombang belum tersedia di hasil terbit, jadi selisih ditampilkan tanpa kode warna dan belum bisa disebut "berubah nyata". Selisih kecil bisa muncul karena kebetulan.',
+  ujiVersiLama:
+    'Hasil gelombang sebelumnya diterbitkan ulang setelah uji perubahan dihitung, jadi selisih ditampilkan tanpa kode warna. Uji diperbarui saat hasil gelombang baru diterbitkan ulang.',
 };
+
+/** Ringkasan uji perubahan untuk layar (kartu ringkasan "N dari M temuan berubah nyata"). */
+function ringkasUji(uji: KeadaanUji, temuan: BandingTemuan[], sejak: string) {
+  if (!uji.tersedia) return { tersedia: false as const, kalimat: uji.alasan === 'versi_lama_berganti' ? KALIMAT_PERBANDINGAN.ujiVersiLama : KALIMAT_PERBANDINGAN.ujiBelumAda };
+  const nyata = temuan.filter((t) => t.uji?.status === 'berubah_nyata');
+  const belum = temuan.filter((t) => t.uji?.status === 'tidak_berubah_nyata');
+  const simpul = temuan.filter((t) => t.uji?.status === 'belum_bisa_disimpulkan');
+  const sesuai = nyata.filter((t) => t.uji?.searah === true).length;
+  const lawan = nyata.filter((t) => t.uji?.searah === false).length;
+  const orang = uji.pembaca.orangKeduaGelombang;
+  const dasar = `Uji permutasi ${uji.putaran.toLocaleString('id-ID')} putaran pada ${orang === null ? 'orang' : `${orang} orang`} yang mengisi di kedua gelombang, dikoreksi karena banyak angka diuji sekaligus.`;
+  const bagian = [
+    nyata.length ? `Berubah nyata: ${gabungNama(nyata.map((t) => t.kode))}.` : '',
+    belum.length ? `Belum berubah nyata: ${gabungNama(belum.map((t) => t.kode))}.` : '',
+    simpul.length ? `Belum bisa disimpulkan: ${gabungNama(simpul.map((t) => t.kode))}.` : '',
+  ].filter(Boolean);
+  return {
+    tersedia: true as const,
+    putaran: uji.putaran,
+    orangKeduaGelombang: orang,
+    berubahNyata: nyata.length,
+    belumBerubahNyata: belum.length,
+    belumBisaDisimpulkan: simpul.length,
+    total: temuan.length,
+    judul: `${nyata.length} dari ${temuan.length} temuan berubah nyata sejak ${sejak}.`,
+    kalimat: `${bagian.join(' ')} ${dasar}`.trim(),
+    kartu: {
+      judul: nyata.length ? gabungNama(nyata.map((t) => t.kode)) : 'Belum ada',
+      isi: nyata.length
+        ? `${nyata.length === 1 ? 'Lolos' : nyata.length === 2 ? 'Keduanya lolos' : 'Semuanya lolos'} uji perubahan${sesuai === nyata.length ? ' dan searah perbaikan temuan' : lawan ? `, ${lawan} berlawanan arah perbaikan temuan` : ''}.`
+        : 'Belum ada temuan yang lolos uji perubahan. Enam bulan bisa terlalu singkat; ini bukan berarti program gagal.',
+    },
+  };
+}
 
 @Injectable()
 export class PerbandinganService {
@@ -101,7 +151,7 @@ export class PerbandinganService {
       nomor: n,
       nama: w.name,
       bulan,
-      sebutan: bulan ? `gelombang ${n} (${bulan})` : `gelombang ${n}`,
+      sebutan: sebutanSurvei(w) ?? 'survei ukur ulang',
       status: w.status,
       dibuka: w.startsAt,
       ditutup: w.endsAt,
@@ -176,11 +226,11 @@ export class PerbandinganService {
         keadaan: u.keadaan,
         tersedia: false,
         tahapGelombang: this.tahapGelombang(u.baru),
-        kalimat: this.kalimatBelum(u.keadaan, u.baru, baru.nomor, lama.nomor, !!u.vLama),
+        kalimat: this.kalimatBelum(u.keadaan, u.baru, baru.sebutan, lama.sebutan, !!u.vLama),
         tautan,
         gelombangLama: lama,
         gelombangBaru: baru,
-        tahap: await this.tahap(companyId, u.baru, baru.nomor, !!u.vBaru),
+        tahap: await this.tahap(companyId, u.baru, baru.sebutan, !!u.vBaru),
         berikutnya,
       };
     }
@@ -225,8 +275,17 @@ export class PerbandinganService {
       };
     }
 
-    const temuan = bandingTemuan(sLama, bLama!, sBaru, bBaru!, petaJaringan);
-    const divisi = bandingDivisi(bLama!, bBaru!, petaJaringan);
+    // Uji perubahan (salinan /2), hanya bila dihitung dari versi gelombang lama yang sedang dibandingkan.
+    const uji = ujiDariSalinan(sBaru, { waveId: u.lama!.id, version: u.vLama!.version }, peran, ctx.unitId);
+    if (uji.tersedia) {
+      const ulang = uji.pembaca.jaringan.filter((j) => j.status === 'dihitung_ulang').map((j) => petaJaringan.get(j.kunci)?.label ?? j.kunci);
+      if (ulang.length)
+        dibandingkan.kalimat = `${gabungNama(ulang)} dibandingkan hanya dari pertanyaan yang tetap sama; angka kedua gelombang dihitung ulang saat terbit.${
+          tidak.length > ulang.length ? ` ${tidak.filter((j) => !ulang.includes(j.label)).map((j) => j.label).join(', ')} tampil tanpa perbandingan.` : ''
+        }`;
+    }
+    const temuan = bandingTemuan(sLama, bLama!, sBaru, bBaru!, petaJaringan, uji);
+    const divisi = bandingDivisi(bLama!, bBaru!, petaJaringan, uji);
     const respons = { lama: responsBagian(sLama, bLama!), baru: responsBagian(sBaru, bBaru!) };
 
     // Tanpa identitas: id, kode, dan nama lengkap pegawai tidak boleh ada di angka perbandingan.
@@ -242,22 +301,27 @@ export class PerbandinganService {
       dibandingkan,
       respons,
       peserta: await this.peserta(companyId, u.lama!.id, u.baru.id, peran === 'unit_head' ? divisiNama : null),
-      temuan: temuan.map((t) => ({ ...t, program: program.get(t.kode) ?? [] })),
+      temuan: temuan.map((t) => {
+        const prog = program.get(t.kode) ?? [];
+        // Hijau "sesuai arah program" hanya bila ada program untuk temuan ini.
+        const ujiT = t.uji ? { ...t.uji, ...labelUji(t.uji.status, t.uji.searah, prog.length > 0) } : null;
+        return { ...t, uji: ujiT, program: prog };
+      }),
       divisi,
-      ujiPerubahan: { tersedia: false, kalimat: KALIMAT_PERBANDINGAN.ujiBelumAda },
+      ujiPerubahan: ringkasUji(uji, temuan, lama.bulan ?? lama.sebutan),
       perOrang: { tersedia: peran === 'hr_manager' },
     };
   }
 
-  private kalimatBelum(k: Keadaan, w: Wave, nBaru: number, nLama: number, lamaTerbit: boolean): string {
-    const ujung = `Perbandingan tampil setelah tim analis memeriksa dan menerbitkan hasil gelombang ${nBaru}. Anda akan menerima email saat terbit.`;
+  private kalimatBelum(k: Keadaan, w: Wave, nBaru: string, nLama: string, lamaTerbit: boolean): string {
+    const ujung = `Perbandingan tampil setelah tim analis memeriksa dan menerbitkan hasil ${nBaru}. Anda akan menerima email saat terbit.`;
     if (k === 'dijadwalkan') {
-      if (w.status === 'running') return `Gelombang ${nBaru} sedang dikumpulkan sampai ${tglJam(w.endsAt) ?? 'tanggal tutup'}. ${ujung}`;
+      if (w.status === 'running') return `${nBaru} sedang dikumpulkan sampai ${tglJam(w.endsAt) ?? 'tanggal tutup'}. ${ujung}`;
       if (this.tahapGelombang(w) === 'terjadwal') return `Ukur ulang dijadwalkan ${tgl(w.startsAt)} sampai ${tgl(w.endsAt)}. ${ujung}`;
       return `Ukur ulang sedang disiapkan admin perusahaan. ${ujung}`;
     }
-    if (!lamaTerbit) return `Hasil gelombang ${nLama} belum terbit, jadi belum ada yang bisa dibandingkan. Perbandingan tampil setelah hasil kedua gelombang diterbitkan tim analis.`;
-    return `Pengumpulan gelombang ${nBaru} sudah ditutup ${tglJam(w.closedAt ?? w.endsAt) ?? ''}. ${ujung}`.replace('  ', ' ');
+    if (!lamaTerbit) return `Hasil ${nLama} belum terbit, jadi belum ada yang bisa dibandingkan. Perbandingan tampil setelah hasil kedua gelombang diterbitkan tim analis.`;
+    return `Pengumpulan ${nBaru} sudah ditutup ${tglJam(w.closedAt ?? w.endsAt) ?? ''}. ${ujung}`.replace('  ', ' ');
   }
 
   /**
@@ -271,7 +335,7 @@ export class PerbandinganService {
   }
 
   /** Tahap gelombang ukur ulang (papan E15 "Tahap gelombang 2"), menurut keadaan analisis yang sebenarnya. */
-  private async tahap(companyId: string, w: Wave, n: number, terbit: boolean) {
+  private async tahap(companyId: string, w: Wave, n: string, terbit: boolean) {
     const tutup = w.status === 'closed';
     const jalan = w.status === 'running';
     const a = tutup ? await keadaanAnalisis(this.db, companyId, w.id) : null;
@@ -285,7 +349,7 @@ export class PerbandinganService {
         status: uji || terbit ? 'selesai' : a?.keadaan === 'berjalan' ? 'berjalan' : 'menunggu',
       },
       { label: 'Pemeriksaan tim analis', keterangan: 'Validasi temuan sebelum hasil terbit', status: terbit ? 'selesai' : tutup && uji ? 'berjalan' : 'menunggu' },
-      { label: `Hasil gelombang ${n} dan perbandingan terbit`, keterangan: 'Anda menerima email', status: terbit ? 'selesai' : 'menunggu' },
+      { label: `Hasil ${n} dan perbandingan terbit`, keterangan: 'Anda menerima email', status: terbit ? 'selesai' : 'menunggu' },
     ] as { label: string; keterangan: string; status: 'selesai' | 'berjalan' | 'menunggu' }[];
   }
 
@@ -477,13 +541,12 @@ export class PerbandinganService {
       .sort((a, b) => a.nama.localeCompare(b.nama, 'id-ID'));
 
     const lingkupTeks = sesi.scope === 'divisi' && sesi.unitId ? `Divisi ${unit.get(sesi.unitId) ?? '—'}` : 'Seluruh perusahaan';
-    const nLama = await this.nomor(companyId, lama);
     await this.riwayat.catat(ctx, {
       jenis: 'buka',
       sesiId: sesi.id,
       waveId: baru.id,
       objek: 'perbandingan_per_orang',
-      kejadian: `Membuka perubahan posisi jaringan per orang, gelombang ${nLama} ke gelombang ${nLama + 1}`,
+      kejadian: `Membuka perubahan posisi jaringan per orang, ${sebutanSurvei(lama) ?? 'survei sebelumnya'} ke ${sebutanSurvei(baru) ?? 'survei ukur ulang'}`,
       lingkup: `${lingkupTeks} · hanya peserta yang menyetujui di kedua gelombang`,
       alasan: sesi.reason,
       jumlahOrang: orang.length,

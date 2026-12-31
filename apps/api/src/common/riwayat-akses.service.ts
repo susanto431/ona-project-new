@@ -1,17 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, gte, isNull } from 'drizzle-orm';
 import { DB, type Db } from './db.module';
 import { identityAccessEvents, identityAccessSessions, sessions, type TujuanAkses } from '../db/schema';
 import type { UserCtx } from './auth/context';
 import { notFound } from './errors';
+import { wibAt, wibDate } from './time';
 
 /**
  * Jenis kejadian di riwayat akses (E12). Kategori layar:
- * - Membuka data dengan identitas peserta: 'buka', 'buka_berkas', 'buka_catatan', 'simpan_catatan'
+ * - Membuka data dengan identitas peserta: 'buka', 'buka_berkas', 'buka_catatan'
+ * - Membuka tindak lanjut individu (kepala divisi membuka catatan anggota tim, paling banyak sekali sehari per orang): 'buka_tindak_lanjut'
+ * - Menyimpan catatan: 'simpan_catatan'
  * - Mengunduh: 'unduh' · Mengekspor: 'ekspor' · Sistem: 'sistem'
+ * (Keputusan PO 31 Des: pembukaan tindak lanjut oleh atasan dan penyimpanan catatan punya jenis tersendiri.)
  * (Perubahan akses dan unduh data mentah G1 dibaca dari access_requests/audit_logs oleh modul identitas.)
  */
-export type JenisAkses = 'buka' | 'unduh' | 'ekspor' | 'buka_berkas' | 'buka_catatan' | 'simpan_catatan';
+export type JenisAkses = 'buka' | 'unduh' | 'ekspor' | 'buka_berkas' | 'buka_catatan' | 'buka_tindak_lanjut' | 'simpan_catatan';
 
 export type CatatAkses = {
   jenis: JenisAkses;
@@ -96,6 +100,27 @@ export class RiwayatAksesService {
       })
       .returning({ id: identityAccessEvents.id });
     return row.id;
+  }
+
+  /**
+   * Catat paling banyak sekali per hari (WIB) per pengguna untuk jenis ini di perusahaan aktif. Dicek sebelum insert,
+   * jadi tabel tetap append-only (tidak ada UPDATE/DELETE). Mengembalikan id baris baru, atau null bila hari ini sudah tercatat.
+   */
+  async catatSekaliSehari(ctx: UserCtx, a: CatatAkses, now = new Date()) {
+    const [ada] = await this.db
+      .select({ id: identityAccessEvents.id })
+      .from(identityAccessEvents)
+      .where(
+        and(
+          eq(identityAccessEvents.companyId, ctx.companyId!),
+          eq(identityAccessEvents.userId, ctx.userId),
+          eq(identityAccessEvents.kind, a.jenis),
+          gte(identityAccessEvents.createdAt, wibAt(wibDate(now), '00:00')),
+        ),
+      )
+      .limit(1);
+    if (ada) return null;
+    return this.catat(ctx, a);
   }
 
   /** Kejadian oleh sistem (mis. hitung ulang yang membaca data per orang). Tanpa pengguna. */

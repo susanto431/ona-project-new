@@ -133,7 +133,7 @@ const pembuka = computed(() => ({
   halaman: f.halaman.trim() ? par(f.halaman) : [data.value?.bawaan.halaman ?? ''],
 }));
 const ttd = computed(() => (f.nama.trim() ? { nama: f.nama.trim(), jabatan: f.jabatan.trim() } : null));
-const PRIVASI = 'Ini bukan penilaian kinerja. Atasan, kepala unit, dan admin tidak melihat jawaban Anda.';
+const PRIVASI = 'Ini bukan penilaian kinerja. Atasan, kepala divisi, dan admin tidak melihat jawaban Anda.';
 const TABS = [
   { k: 'undangan', label: 'Undangan', icon: 'ri-mail-line' },
   { k: 'pengingat', label: 'Pengingat', icon: 'ri-alarm-line' },

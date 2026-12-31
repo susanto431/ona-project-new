@@ -184,7 +184,13 @@ describe('E15 Layar 2 · perbandingan antargelombang', () => {
     const jalan = await siti.get('/api/hasil/perbandingan').expect(200);
     expect(jalan.body.keadaan).toBe('dijadwalkan');
     expect(jalan.body.tahapGelombang).toBe('berjalan');
-    expect(jalan.body.kalimat).toMatch(/^Gelombang 2 sedang dikumpulkan sampai .+ Perbandingan tampil setelah tim analis memeriksa dan menerbitkan hasil gelombang 2\. Anda akan menerima email saat terbit\.$/);
+    // Keputusan PO 31 Des: gelombang disebut dengan bulan dan tahun dari tanggal buka, tanpa nomor.
+    const sBaru = jalan.body.gelombangBaru.sebutan as string;
+    expect(sBaru).toMatch(/^Survei (Jan|Feb|Mar|Apr|Mei|Jun|Jul|Agu|Sep|Okt|Nov|Des) \d{4}$/);
+    expect(jalan.body.gelombangLama.sebutan).toMatch(/^Survei [A-Z][a-z]{2} \d{4}$/);
+    expect(jalan.body.kalimat.startsWith(`${sBaru} sedang dikumpulkan sampai `)).toBe(true);
+    expect(jalan.body.kalimat.endsWith(`. Perbandingan tampil setelah tim analis memeriksa dan menerbitkan hasil ${sBaru}. Anda akan menerima email saat terbit.`)).toBe(true);
+    expect(JSON.stringify(jalan.body)).not.toMatch(/[Gg]elombang \d/);
     expect(jalan.body.tahap).toHaveLength(4);
     expect(jalan.body.tahap[0]).toMatchObject({ label: 'Pengumpulan berjalan', status: 'berjalan' });
     expect(jalan.body.temuan).toBeUndefined();
@@ -198,7 +204,7 @@ describe('E15 Layar 2 · perbandingan antargelombang', () => {
     const r = await irawan.get('/api/hasil/perbandingan').expect(200);
     expect(r.body.keadaan).toBe('belum_terbit');
     expect(r.body.tersedia).toBe(false);
-    expect(r.body.kalimat).toMatch(/^Pengumpulan gelombang 2 sudah ditutup /);
+    expect(r.body.kalimat.startsWith(`Pengumpulan ${r.body.gelombangBaru.sebutan} sudah ditutup `)).toBe(true);
     expect(r.body.tahap[1]).toMatchObject({ label: 'Uji kualitas data otomatis', keterangan: 'Menunggu analisis tim', status: 'menunggu' });
     expect(r.body.tahap[2]).toMatchObject({ label: 'Pemeriksaan tim analis', status: 'menunggu' });
     expect(r.body.temuan).toBeUndefined();
@@ -220,9 +226,8 @@ describe('E15 Layar 2 · perbandingan antargelombang', () => {
     expect(b.gelombangBaru).toMatchObject({ nomor: 2, versi: '1.0' });
     // Kuesioner disalin utuh: 3 jaringan dan 6 pertanyaan sama.
     expect(b.dibandingkan).toMatchObject({ jaringanSama: 3, pertanyaanSama: 6, pertanyaanTidak: 0 });
-    // Tanpa uji perubahan → tanpa kode warna perubahan.
-    expect(b.ujiPerubahan.tersedia).toBe(false);
-    expect(JSON.stringify(b)).not.toMatch(/berubah nyata · |pill-good/);
+    // Salinan /2 gelombang ukur ulang memuat uji perubahan (rinciannya di uji-perubahan.spec.ts).
+    expect(b.ujiPerubahan.tersedia).toBe(true);
 
     // Respons dari salinan.
     expect(b.respons.lama.persen).toBe(sLama.ringkasan.respons.persen);

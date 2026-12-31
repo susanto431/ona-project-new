@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * B3 (ponsel) / B5 (laptop ≥ 1024 px) · isi satu pertanyaan jaringan.
- * Rekan departemen (urutan acak per responden), cari per kata/awalan, filter preset + filter lain,
+ * Rekan departemen (urutan acak per responden), cari per kata (awalan, di tengah kata) + "Nama yang mirip"
+ * (bunyi mirip/salah ketik, dari `suggestions`), filter preset + filter lain,
  * "Tidak ada yang sesuai", batas pilihan, simpan otomatis (debounce) dengan indikator + banner gagal simpan.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
@@ -272,6 +273,21 @@ function toggleCabangSaya() {
 }
 
 const list = computed<Person[]>(() => (filtered.value ? (res.value?.items ?? []) : (item.value?.colleagues ?? [])));
+/** "Nama yang mirip" (bunyi mirip, salah ketik): di bawah hasil utama, tanpa duplikat. */
+const mirip = computed<Person[]>(() => {
+  if (!filtered.value || !res.value || res.value.tooShort) return [];
+  const ada = new Set(list.value.map((p) => p.id));
+  return (res.value.suggestions ?? []).filter((p) => !ada.has(p.id));
+});
+/** Hasil utama kosong tetapi ada nama yang mirip: saran menjadi isi utama. */
+const hanyaMirip = computed(() => !!res.value && res.value.total === 0 && mirip.value.length > 0);
+/** Kelompok baris: hasil utama, lalu nama yang mirip (indeks tampil berlanjut untuk urutan tampil). */
+const bagian = computed(() =>
+  [
+    { key: 'utama', judul: '', orang: list.value, mulai: 0 },
+    { key: 'mirip', judul: list.value.length ? 'Nama yang mirip' : '', orang: mirip.value, mulai: list.value.length },
+  ].filter((b) => b.orang.length),
+);
 const listTotal = computed(() => (filtered.value ? (res.value?.total ?? 0) : list.value.length));
 const memuat = computed(() => !item.value || (filtered.value && searching.value && !res.value));
 const qTampil = computed(() => q.value.trim());
@@ -279,13 +295,14 @@ const judulHasil = computed(() => {
   if (memuat.value) return 'Memuat daftar rekan…';
   if (!filtered.value) return `Rekan di departemen Anda${item.value?.department ? ` · ${item.value.department}` : ''}`;
   if (res.value?.tooShort) return 'Ketik minimal 2 huruf untuk mencari';
+  if (hanyaMirip.value) return 'Tidak ada yang persis. Mungkin yang Anda maksud:';
   return qTampil.value ? `Hasil untuk “${qTampil.value}” · ${listTotal.value} orang` : `${listTotal.value} orang sesuai filter`;
 });
-const kosong = computed(() => !memuat.value && filtered.value && !!res.value && !res.value.tooShort && res.value.total === 0);
+const kosong = computed(() => !memuat.value && filtered.value && !!res.value && !res.value.tooShort && res.value.total === 0 && !mirip.value.length);
 const kosongAwal = computed(() => !memuat.value && !filtered.value && list.value.length === 0);
 const terpotong = computed(() => filtered.value && !!res.value && res.value.total > res.value.items.length);
 
-/** Sorot awalan yang cocok (kata pertama pencarian) pada nama. */
+/** Sorot bagian nama yang cocok dengan kata pertama pencarian: awalan kata, atau di tengah kata (≥ 3 huruf). */
 function parts(name: string) {
   const w = qTampil.value.toLowerCase().split(/\s+/)[0];
   if (!w) return { pre: name, hit: '', post: '' };
@@ -294,6 +311,8 @@ function parts(name: string) {
     if (word.toLowerCase().startsWith(w)) return { pre: name.slice(0, pos), hit: name.slice(pos, pos + w.length), post: name.slice(pos + w.length) };
     pos += word.length + 1;
   }
+  const i = w.length >= 3 ? name.toLowerCase().indexOf(w) : -1;
+  if (i >= 0 && name.length === name.toLowerCase().length) return { pre: name.slice(0, i), hit: name.slice(i, i + w.length), post: name.slice(i + w.length) };
   return { pre: name, hit: '', post: '' };
 }
 
@@ -449,7 +468,10 @@ onBeforeUnmount(() => {
                 <div class="r-skel" :style="{ height: '14px', width: `${30 + ((k * 13) % 35)}%` }"></div>
               </div>
             </div>
-            <div v-else-if="list.length" style="overflow-x: auto">
+            <template v-else>
+            <template v-for="b in bagian" :key="b.key">
+            <h3 v-if="b.judul" class="b2s" style="margin: 12px 0 0">{{ b.judul }}</h3>
+            <div style="overflow-x: auto">
               <table class="t" style="width: 100%; min-width: 560px">
                 <thead>
                   <tr>
@@ -462,8 +484,8 @@ onBeforeUnmount(() => {
                   </tr>
                 </thead>
                 <tbody>
-                  <tr v-for="(p, idx) in list" :key="p.id" :class="{ on: isOn(p), off: penuh && !isOn(p) }">
-                    <td><input :id="`r5-${p.id}`" class="r-cb" type="checkbox" :checked="isOn(p)" :disabled="penuh && !isOn(p)" @change="toggle(p, idx)" /></td>
+                  <tr v-for="(p, idx) in b.orang" :key="p.id" :class="{ on: isOn(p), off: penuh && !isOn(p) }">
+                    <td><input :id="`r5-${p.id}`" class="r-cb" type="checkbox" :checked="isOn(p)" :disabled="penuh && !isOn(p)" @change="toggle(p, b.mulai + idx)" /></td>
                     <th scope="row">
                       <label :for="`r5-${p.id}`" style="cursor: pointer">{{ parts(p.name).pre }}<mark v-if="parts(p.name).hit">{{ parts(p.name).hit }}</mark>{{ parts(p.name).post }}</label>
                     </th>
@@ -475,16 +497,15 @@ onBeforeUnmount(() => {
                 </tbody>
               </table>
             </div>
-            <div v-if="terpotong" class="flex flex-col items-start gap-2">
-            <p class="b3 muted" style="margin: 0">Menampilkan {{ res!.items.length }} dari {{ res!.total }} orang.</p>
-            <button type="button" class="btn btn-secondary btn-sm r-tap" :aria-busy="lagiBusy" @click="tampilkanLagi">{{ lagiBusy ? 'Memuat…' : 'Tampilkan lagi' }}</button>
-          </div>
+            <div v-if="b.key === 'utama' && terpotong" class="flex flex-col items-start gap-2">
+              <p class="b3 muted" style="margin: 0">Menampilkan {{ res!.items.length }} dari {{ res!.total }} orang.</p>
+              <button type="button" class="btn btn-secondary btn-sm r-tap" :aria-busy="lagiBusy" @click="tampilkanLagi">{{ lagiBusy ? 'Memuat…' : 'Tampilkan lagi' }}</button>
+            </div>
+            </template>
+            </template>
             <div v-if="kosong" class="section flex flex-col gap-2 items-start" style="padding: 20px">
               <p class="b2s" style="margin: 0">{{ qTampil ? `Tidak ada rekan dengan nama “${qTampil}”` : 'Tidak ada rekan dengan filter ini' }}</p>
-              <div v-if="res?.suggestions.length" class="flex flex-wrap items-center gap-2">
-                <span class="b2">Mungkin maksud Anda:</span>
-                <button v-for="m in res.suggestions" :key="m.id" type="button" class="btn btn-secondary btn-sm" @click="q = m.name">{{ m.name }}</button>
-              </div>
+              <p class="b2 muted" style="margin: 0">Periksa ejaan, ketik sebagian nama saja, atau hapus filter.</p>
             </div>
             <p v-if="kosongAwal" class="b2 muted" style="margin: 0">Belum ada rekan lain di departemen Anda. Cari nama atau pakai filter.</p>
           </div>
@@ -612,25 +633,25 @@ onBeforeUnmount(() => {
               </div>
             </div>
           </div>
-          <div v-else-if="list.length" class="flex flex-col" style="border-top: 1px solid var(--line-grey)">
-            <label v-for="(p, idx) in list" :key="p.id" :class="['r-baris', isOn(p) ? 'r-baris-on' : '', penuh && !isOn(p) ? 'r-baris-off' : '']">
-              <input type="checkbox" :checked="isOn(p)" :disabled="penuh && !isOn(p)" @change="toggle(p, idx)" />
+          <template v-for="b in memuat ? [] : bagian" :key="b.key">
+          <h3 v-if="b.judul" class="b2s" style="margin: 12px 0 0">{{ b.judul }}</h3>
+          <div class="flex flex-col" style="border-top: 1px solid var(--line-grey)">
+            <label v-for="(p, idx) in b.orang" :key="p.id" :class="['r-baris', isOn(p) ? 'r-baris-on' : '', penuh && !isOn(p) ? 'r-baris-off' : '']">
+              <input type="checkbox" :checked="isOn(p)" :disabled="penuh && !isOn(p)" @change="toggle(p, b.mulai + idx)" />
               <span class="flex flex-col" style="min-width: 0">
                 <span class="r-b1s">{{ parts(p.name).pre }}<mark v-if="parts(p.name).hit">{{ parts(p.name).hit }}</mark>{{ parts(p.name).post }}</span>
                 <span class="b2 muted">{{ p.position }}{{ p.branch ? ` · ${p.branch}` : '' }}{{ filtered && p.department ? ` · ${p.department}` : '' }}</span>
               </span>
             </label>
           </div>
-          <div v-if="terpotong" class="flex flex-col items-start gap-2">
+          <div v-if="b.key === 'utama' && terpotong" class="flex flex-col items-start gap-2">
             <p class="b3 muted" style="margin: 0">Menampilkan {{ res!.items.length }} dari {{ res!.total }} orang.</p>
             <button type="button" class="btn btn-secondary btn-sm r-tap" :aria-busy="lagiBusy" @click="tampilkanLagi">{{ lagiBusy ? 'Memuat…' : 'Tampilkan lagi' }}</button>
           </div>
+          </template>
           <div v-if="kosong" class="section flex flex-col gap-2 items-start" style="padding: 16px">
             <p class="r-b1s" style="margin: 0">{{ qTampil ? `Tidak ada rekan dengan nama “${qTampil}”` : 'Tidak ada rekan dengan filter ini' }}</p>
-            <template v-if="res?.suggestions.length">
-              <p class="b2" style="margin: 0">Mungkin maksud Anda:</p>
-              <button v-for="m in res.suggestions" :key="m.id" type="button" class="btn btn-secondary btn-sm r-tap" @click="q = m.name">{{ m.name }}</button>
-            </template>
+            <p class="b2 muted" style="margin: 0">Periksa ejaan, ketik sebagian nama saja, atau hapus filter.</p>
             <button type="button" class="btn btn-ghost btn-sm r-tap" style="padding-left: 0" @click="resetCari">Hapus pencarian dan filter</button>
           </div>
           <p v-if="kosongAwal" class="b2 muted" style="margin: 0">Belum ada rekan lain di departemen Anda. Cari nama atau pakai filter.</p>

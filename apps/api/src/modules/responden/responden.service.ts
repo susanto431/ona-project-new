@@ -44,6 +44,7 @@ import {
 import { config } from '../../config';
 import { LOGIN_FAIL_AKUN as LOGIN_FAIL } from '../auth/auth.service';
 import { HttpStatus } from '@nestjs/common';
+import { cariNama } from './cari-nama';
 
 const DAY = 86_400_000;
 const SESSION_AFTER_CLOSE_MS = 30 * DAY;
@@ -71,8 +72,6 @@ const fmtWib = (d: Date | null) =>
     : '';
 
 const deviceOf = (ua: string) => (/Mobi|Android|iPhone|iPad|iPod/i.test(ua) ? 'mobile' : 'desktop');
-const norm = (s: string) => s.toLowerCase();
-const loose = (s: string) => s.toLowerCase().replace(/y/g, 'i');
 
 /** Waktu pengisian ditutup: closedAt bila ditutup manual/tercatat; endsAt bila tutup sesuai jadwal. */
 function closedAtOf(w: Wave): Date | null {
@@ -692,12 +691,6 @@ export class RespondenService {
     );
   }
 
-  private matches(e: Emp, words: string[], fn: (s: string) => string) {
-    const tokens = [...e.name.split(/\s+/), ...(e.alias ? e.alias.split(/\s+/) : [])].filter(Boolean).map(fn);
-    const code = e.code.toLowerCase();
-    return words.every((w) => code.startsWith(w.toLowerCase()) || tokens.some((t) => t.startsWith(fn(w))));
-  }
-
   async search(
     ctx: RespondentCtx,
     qy: { q?: string; divisi?: string; departemen?: string; posisi?: string; cabang?: string; preset?: 'divisi' | 'cabang'; mulai?: number },
@@ -712,15 +705,13 @@ export class RespondenService {
     if (qy.preset === 'cabang' && me?.branch) f.cabang = me.branch;
     const hasFilter = !!(f.divisi || f.departemen || f.posisi || f.cabang);
     const q = (qy.q ?? '').trim();
-    const words = q.split(/\s+/).filter(Boolean);
     if (!hasFilter && q.replace(/\s/g, '').length < 2) return { items: [] as Person[], total: 0, tooShort: true, suggestions: [] as Person[] };
     const base = this.applyFilter(others, f);
-    const found = words.length ? base.filter((e) => this.matches(e, words, norm)) : base;
-    found.sort((x, y) => x.name.localeCompare(y.name, 'id'));
-    let suggestions: Person[] = [];
-    if (!found.length && words.length) {
-      suggestions = base.filter((e) => this.matches(e, words, loose)).slice(0, 3).map((e) => this.pub(e));
-    }
+    // Hasil utama: sama persis > awalan > di tengah kata. "Nama yang mirip" (bunyi mirip, salah ketik) dikirim
+    // di `suggestions` (maks. 8, tanpa duplikat), juga saat hasil utama ada isinya. Filter dan pengecualian diri sendiri
+    // sudah diterapkan di `base`.
+    const { utama: found, mirip } = cariNama(base, q);
+    const suggestions: Person[] = mirip.map((e) => this.pub(e));
     const from = qy.mulai ?? 0;
     return { items: found.slice(from, from + SEARCH_MAX).map((e) => this.pub(e)), total: found.length, from, tooShort: false, suggestions };
   }
