@@ -103,3 +103,21 @@
 /* Pemberitahuan peringatan (mis. jawaban lanjutan dihapus). */
 .r-warn { display: flex; gap: 8px; align-items: flex-start; margin: 0; padding: 12px; border-radius: 8px; background: var(--status-warn-bg); color: var(--status-warn-text); }
 .r-warn > i { font-size: 20px; flex: none; }
+
+/* MVP-B4f: kotak "pertanyaan kosong / belum terkirim lagi" setelah jawaban pernah terkirim. */
+.r-warnbox {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--status-warn-bg);
+  border: 1px solid var(--status-warn-line);
+  color: var(--text-black);
+}
+.r-warnbox i {
+  font-size: 20px;
+  color: var(--status-warn-text);
+  flex: none;
+}
+.r-warnbox p,
+.r-warnbox span {
+  margin: 0;
+}
