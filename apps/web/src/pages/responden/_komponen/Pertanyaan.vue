@@ -11,9 +11,11 @@ import { ApiError, get, put } from '@/lib/api';
 import { fmtTime } from '@/lib/format';
 import Lembar from './Lembar.vue';
 import { useToast } from '@/stores/toast';
-import { answeredCount, berikut, lastSaved, posisi, sebelum, statusButir, terlihat, totalWajib, useSaya, type AnswerStatus, type Person, type Saya } from './saya';
+import { answeredCount, berikut, lastSaved, posisi, sebelum, statusButir, tandaiStatus, terlihat, totalWajib, useSaya, type AnswerStatus, type Person, type Saya } from './saya';
 import './responden.css';
 import KerangkaLaptop from './KerangkaLaptop.vue';
+import PitaUbah from './PitaUbah.vue';
+import LembarKosong from './LembarKosong.vue';
 
 const props = defineProps<{ saya: Saya; no: number }>();
 const emit = defineEmits<{ keluar: [kind: 'dulu' | 'perangkat'] }>();
@@ -100,7 +102,7 @@ async function doSave(): Promise<boolean> {
     ? { mode: 'none' }
     : { mode: 'picks', employeeIds: ids, shownOrder: Object.fromEntries(ids.filter((id) => id in shown).map((id) => [id, shown[id]])) };
   try {
-    const r = await put<{ status: AnswerStatus; count: number; stepsDone: number; respondentStatus: Saya['status']; savedAt: string }>(
+    const r = await put<{ status: AnswerStatus; count: number; stepsDone: number; respondentStatus: Saya['status']; savedAt: string; answersChangedAt: string | null }>(
       `/r/jawaban/${encodeURIComponent(butir.value.code)}`,
       body,
     );
@@ -110,7 +112,7 @@ async function doSave(): Promise<boolean> {
     butir.value.status = r.status;
     butir.value.count = r.count;
     props.saya.stepsDone = r.stepsDone;
-    props.saya.status = r.respondentStatus;
+    tandaiStatus(props.saya, r.respondentStatus, r.answersChangedAt);
     if (item.value && r.status !== 'unanswered') item.value.hidden = false;
     return true;
   } catch (e) {
@@ -136,10 +138,18 @@ const saveText = computed(() =>
 // ------------------------------------------------------------ pilih
 const penuh = computed(() => sel.value.length >= limit.value);
 const isOn = (p: Person) => sel.value.some((x) => x.id === p.id);
-function toggle(p: Person, idx: number) {
+function toggle(p: Person, idx: number, ev?: Event) {
   const i = sel.value.findIndex((x) => x.id === p.id);
-  if (i >= 0) sel.value.splice(i, 1);
-  else {
+  if (i >= 0) {
+    const ditahan = jagaKosong(sel.value.length - 1, () => {
+      sel.value.splice(i, 1);
+      none.value = false;
+      schedule();
+    }, p.name);
+    // Kotak centang bawaan sudah berubah di layar; kembalikan selama lembar peringatan menunggu.
+    if (ditahan && ev?.target instanceof HTMLInputElement) ev.target.checked = true;
+    return;
+  } else {
     if (penuh.value) return;
     sel.value.push(p);
     shown[p.id] = idx;
@@ -148,14 +158,54 @@ function toggle(p: Person, idx: number) {
   schedule();
 }
 function remove(p: Person) {
-  sel.value = sel.value.filter((x) => x.id !== p.id);
+  jagaKosong(sel.value.length - 1, () => {
+    sel.value = sel.value.filter((x) => x.id !== p.id);
+    schedule();
+  }, p.name);
+}
+function toggleNone(ev?: Event) {
+  if (none.value) {
+    const ditahan = jagaKosong(sel.value.length, () => {
+      none.value = false;
+      schedule();
+    }, '“Tidak ada yang sesuai”', false);
+    if (ditahan && ev?.target instanceof HTMLInputElement) ev.target.checked = true;
+    return;
+  }
+  none.value = true;
+  sel.value = [];
   schedule();
 }
-function toggleNone() {
-  none.value = !none.value;
-  if (none.value) sel.value = [];
+
+// ------------------------------------------------------------ MVP-B4f mengubah jawaban yang sudah terkirim
+const modeUbah = computed(() => props.saya.status === 'complete');
+/** Lembar peringatan: tindakan yang menunggu keputusan dan nama yang akan dilepas. */
+const tanya = ref<{ terapkan: () => void; nama: string; tidakAda: boolean } | null>(null);
+/** Pertanyaan wajib yang akan kosong saat jawaban sudah terkirim: tanya dulu sebelum simpan otomatis berjalan. */
+function jagaKosong(sisaPilihan: number, terapkan: () => void, nama: string, tidakAda = true): boolean {
+  if (modeUbah.value && butir.value.wajib !== false && sisaPilihan <= 0) {
+    sheet.value = null;
+    tanya.value = { terapkan, nama, tidakAda };
+    return true;
+  }
+  terapkan();
+  return false;
+}
+function lembarTidakAda() {
+  tanya.value = null;
+  sel.value = [];
+  none.value = true;
   schedule();
 }
+function lembarKosongkan() {
+  const t = tanya.value;
+  tanya.value = null;
+  t?.terapkan();
+}
+/** Pertanyaan ini kosong setelah jawaban pernah terkirim (status kembali Sebagian). */
+const kosongSetelahKirim = computed(
+  () => !modeUbah.value && !!props.saya.pernahTerkirimAt && butir.value.wajib !== false && !!item.value && !sel.value.length && !none.value && !hiddenPrev.value,
+);
 
 // ------------------------------------------------------------ cari + filter
 const q = ref('');
@@ -406,6 +456,11 @@ onBeforeUnmount(() => {
             <h1 id="b5-tanya" class="h1">{{ butir.text }}</h1>
             <p class="b2 muted" style="margin: 0">Pilih paling banyak {{ limit }} rekan.</p>
           </div>
+          <PitaUbah v-if="modeUbah" />
+          <div v-if="kosongSetelahKirim" class="r-warnbox flex flex-col gap-1" role="status">
+            <span class="b2s flex gap-2 items-center"><i class="ri-error-warning-line" aria-hidden="true"></i>Pertanyaan ini kosong</span>
+            <span class="b2">Jawaban Anda belum terkirim lagi. Pilih rekan atau “Tidak ada yang sesuai”, lalu kirim dari layar Periksa.</span>
+          </div>
           <div v-if="loadErr" role="alert" class="r-err">
             <i class="ri-error-warning-line" aria-hidden="true"></i>
             <p class="b2" style="flex: 1">{{ loadErr }}</p>
@@ -485,7 +540,7 @@ onBeforeUnmount(() => {
                 </thead>
                 <tbody>
                   <tr v-for="(p, idx) in b.orang" :key="p.id" :class="{ on: isOn(p), off: penuh && !isOn(p) }">
-                    <td><input :id="`r5-${p.id}`" class="r-cb" type="checkbox" :checked="isOn(p)" :disabled="penuh && !isOn(p)" @change="toggle(p, b.mulai + idx)" /></td>
+                    <td><input :id="`r5-${p.id}`" class="r-cb" type="checkbox" :checked="isOn(p)" :disabled="penuh && !isOn(p)" @change="toggle(p, b.mulai + idx, $event)" /></td>
                     <th scope="row">
                       <label :for="`r5-${p.id}`" style="cursor: pointer">{{ parts(p.name).pre }}<mark v-if="parts(p.name).hit">{{ parts(p.name).hit }}</mark>{{ parts(p.name).post }}</label>
                     </th>
@@ -520,7 +575,7 @@ onBeforeUnmount(() => {
               cursor: 'pointer',
             }"
           >
-            <input type="checkbox" class="check" :checked="none" style="margin: 2px 0 0" @change="toggleNone" />
+            <input type="checkbox" class="check" :checked="none" style="margin: 2px 0 0" @change="toggleNone($event)" />
             <span class="flex flex-col"><span class="b2s">Tidak ada yang sesuai</span><span class="b3 muted">Pilih ini bila tidak ada rekan yang cocok untuk pertanyaan ini.</span></span>
           </label>
 
@@ -597,6 +652,11 @@ onBeforeUnmount(() => {
           <h1 class="h2">{{ butir.text }}</h1>
           <p class="b2 muted" style="margin: 0">Pilih paling banyak {{ limit }} rekan.</p>
         </div>
+        <PitaUbah v-if="modeUbah" />
+        <div v-if="kosongSetelahKirim" class="r-warnbox flex flex-col gap-1" role="status">
+          <span class="b2s flex gap-2 items-center"><i class="ri-error-warning-line" aria-hidden="true"></i>Pertanyaan ini kosong</span>
+          <span class="b2">Jawaban Anda belum terkirim lagi. Pilih rekan atau “Tidak ada yang sesuai”, lalu kirim dari layar Periksa.</span>
+        </div>
         <div v-if="loadErr" role="alert" class="r-err">
           <i class="ri-error-warning-line" aria-hidden="true"></i>
           <p class="b2" style="flex: 1">{{ loadErr }}</p>
@@ -637,7 +697,7 @@ onBeforeUnmount(() => {
           <h3 v-if="b.judul" class="b2s" style="margin: 12px 0 0">{{ b.judul }}</h3>
           <div class="flex flex-col" style="border-top: 1px solid var(--line-grey)">
             <label v-for="(p, idx) in b.orang" :key="p.id" :class="['r-baris', isOn(p) ? 'r-baris-on' : '', penuh && !isOn(p) ? 'r-baris-off' : '']">
-              <input type="checkbox" :checked="isOn(p)" :disabled="penuh && !isOn(p)" @change="toggle(p, b.mulai + idx)" />
+              <input type="checkbox" :checked="isOn(p)" :disabled="penuh && !isOn(p)" @change="toggle(p, b.mulai + idx, $event)" />
               <span class="flex flex-col" style="min-width: 0">
                 <span class="r-b1s">{{ parts(p.name).pre }}<mark v-if="parts(p.name).hit">{{ parts(p.name).hit }}</mark>{{ parts(p.name).post }}</span>
                 <span class="b2 muted">{{ p.position }}{{ p.branch ? ` · ${p.branch}` : '' }}{{ filtered && p.department ? ` · ${p.department}` : '' }}</span>
@@ -658,7 +718,7 @@ onBeforeUnmount(() => {
         </section>
 
         <label class="r-baris" :style="{ border: `1px solid ${none ? 'var(--action)' : 'var(--field-stroke)'}`, borderRadius: '8px', background: none ? 'var(--action-soft)' : undefined }">
-          <input type="checkbox" :checked="none" @change="toggleNone" />
+          <input type="checkbox" :checked="none" @change="toggleNone($event)" />
           <span class="flex flex-col"><span class="r-b1s">Tidak ada yang sesuai</span><span class="b2 muted">Pilih ini bila tidak ada rekan yang cocok.</span></span>
         </label>
       </main>
@@ -747,4 +807,5 @@ onBeforeUnmount(() => {
       </div>
     </Lembar>
   </div>
+  <LembarKosong :open="!!tanya" :nama="tanya?.nama ?? ''" :bisa-tidak-ada="tanya?.tidakAda ?? true" @batal="tanya = null" @tidak-ada="lembarTidakAda" @kosongkan="lembarKosongkan" />
 </template>

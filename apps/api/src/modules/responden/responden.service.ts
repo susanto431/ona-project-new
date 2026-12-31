@@ -9,6 +9,7 @@ import {
   accessTokens,
   answerItems,
   answerValues,
+  auditLogs,
   companies,
   consents,
   employees,
@@ -252,6 +253,31 @@ export class RespondenService {
   }
 
   /** Pertanyaan wajib yang tampil untuk responden ini tetapi belum dijawab. */
+  /**
+   * Waktu kirim jawaban terakhir (MVP-B4f), untuk peserta yang status-nya turun lagi ke Sebagian.
+   * Sumber utama: catatan "kosongkan_setelah_kirim" (menyimpan waktu kirim sebelum dikosongkan); cadangan: catatan "kirim_jawaban".
+   */
+  private async kirimTerakhir(companyId: string, respondentId: string): Promise<Date | null> {
+    const rows = await this.db
+      .select({ at: auditLogs.createdAt, action: auditLogs.action, nilai: auditLogs.newValue })
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.companyId, companyId),
+          eq(auditLogs.objectType, 'respondent'),
+          eq(auditLogs.objectId, respondentId),
+          inArray(auditLogs.action, ['kirim_jawaban', 'kosongkan_setelah_kirim']),
+        ),
+      )
+      .orderBy(desc(auditLogs.createdAt))
+      .limit(1);
+    const [row] = rows;
+    if (!row) return null;
+    if (row.action === 'kirim_jawaban') return row.at;
+    const t = (row.nilai as { terkirimSebelumnya?: string | null } | null)?.terkirimSebelumnya;
+    return t ? new Date(t) : row.at;
+  }
+
   private async belumDijawab(respondentId: string, items: QuestionItem[]) {
     const ans = await this.db.select().from(answerItems).where(eq(answerItems.respondentId, respondentId));
     const st = (c: string) => ans.find((a) => a.itemCode === c)?.status ?? 'unanswered';
@@ -512,6 +538,9 @@ export class RespondenService {
       status: r.status,
       stepsDone: r.stepsDone,
       submittedAt: r.submittedAt,
+      /** MVP-B4f: perubahan terakhir setelah kirim, dan waktu kirim terakhir bila status turun lagi ke Sebagian. */
+      answersChangedAt: r.answersChangedAt,
+      pernahTerkirimAt: r.status !== 'complete' && r.answersChangedAt ? await this.kirimTerakhir(ctx.companyId, r.id) : null,
       items: items.map((it, i) => {
         const a = ans.find((x) => x.itemCode === it.code);
         return {
@@ -862,11 +891,27 @@ export class RespondenService {
     const steps = await this.recomputeSteps(r.id, items);
     const sisa = await this.belumDijawab(r.id, items);
     const nextStatus = r.status === 'complete' && sisa.length === 0 ? 'complete' : 'partial';
+    // MVP-B4f: perubahan setelah kirim dicatat waktunya (tanpa isi jawaban). Mengosongkan pertanyaan wajib menurunkan status ke Sebagian.
+    const setelahKirim = r.status === 'complete';
     await this.db
       .update(respondents)
-      .set({ status: nextStatus, stepsDone: steps, startedAt: r.startedAt ?? now, submittedAt: nextStatus === 'complete' ? r.submittedAt : null })
+      .set({
+        status: nextStatus,
+        stepsDone: steps,
+        startedAt: r.startedAt ?? now,
+        submittedAt: nextStatus === 'complete' ? r.submittedAt : null,
+        ...(setelahKirim ? { answersChangedAt: now } : {}),
+      })
       .where(eq(respondents.id, r.id));
-    return { code, status, count, stepsDone: steps, respondentStatus: nextStatus, savedAt: now, dihapus };
+    if (setelahKirim) {
+      await this.audit.log(ctx, nextStatus === 'complete' ? 'ubah_jawaban_setelah_kirim' : 'kosongkan_setelah_kirim', {
+        type: 'respondent',
+        id: r.id,
+        actorLabel: 'Responden',
+        ...(nextStatus === 'complete' ? {} : { new: { belumDijawab: sisa.length, terkirimSebelumnya: r.submittedAt?.toISOString() ?? null } }),
+      });
+    }
+    return { code, status, count, stepsDone: steps, respondentStatus: nextStatus, savedAt: now, dihapus, answersChangedAt: setelahKirim ? now : r.answersChangedAt };
   }
 
   // ---------------------------------------------------------------- 9. kirim

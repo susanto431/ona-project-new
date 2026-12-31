@@ -744,6 +744,8 @@ export class PemantauanService {
       ev.push({ waktu: d.sentAt ?? d.createdAt, kejadian, oleh: d.channel === 'email' && d.mode === 'auto' ? 'Sistem' : actorName(d.actorUserId), nilai: null });
     }
     const LBL: Record<string, string> = { email: 'Email', whatsapp: 'Nomor WhatsApp' };
+    const ubahPerHari = new Map<string, { kali: number; terakhir: Date }>();
+    const waktuKirim: Date[] = [];
     for (const l of logs) {
       const o = (l.oldValue ?? {}) as Record<string, string | null>;
       const n = (l.newValue ?? {}) as Record<string, string | null>;
@@ -765,12 +767,31 @@ export class PemantauanService {
         ev.push({ waktu: l.createdAt, kejadian: 'Laporan "bukan pemilik tautan" dikirim ke admin lewat email', oleh: 'Sistem', nilai: null });
       } else if (l.action === 'laporan_bukan_saya_dibatalkan') {
         ev.push({ waktu: l.createdAt, kejadian: `Laporan "bukan pemilik tautan" dibatalkan otomatis karena ${first} lalu ${n.alasan ?? 'melanjutkan pengisian'}`, oleh: 'Sistem', nilai: null });
+      } else if (l.action === 'ubah_jawaban_setelah_kirim') {
+        // MVP-B4f: digabung per hari WIB di bawah.
+        const hari = wibDate(l.createdAt);
+        const g = ubahPerHari.get(hari);
+        if (!g) ubahPerHari.set(hari, { kali: 1, terakhir: l.createdAt });
+        else {
+          g.kali += 1;
+          if (l.createdAt > g.terakhir) g.terakhir = l.createdAt;
+        }
+      } else if (l.action === 'kosongkan_setelah_kirim') {
+        ev.push({ waktu: l.createdAt, kejadian: 'Mengosongkan pertanyaan wajib setelah terkirim · status kembali Sebagian', oleh: first, nilai: null });
+      } else if (l.action === 'kirim_jawaban') {
+        waktuKirim.push(l.createdAt);
       } else if (l.action === 'atur_ulang_sandi_akun') {
         ev.push({ waktu: l.createdAt, kejadian: 'Kata sandi awal dibuat ulang · yang lama dibatalkan', oleh: l.actorLabel ?? 'Admin', nilai: null });
       }
     }
     if (r.lastOpenedAt) ev.push({ waktu: r.lastOpenedAt, kejadian: r.channel === 'account' ? 'Masuk dengan akun (terakhir)' : 'Tautan dibuka, menekan Mulai (terakhir)', oleh: first, nilai: null });
-    if (r.submittedAt) ev.push({ waktu: r.submittedAt, kejadian: 'Menyelesaikan pengisian', oleh: first, nilai: null });
+    for (const { kali, terakhir } of ubahPerHari.values()) {
+      const jam = new Date(terakhir.getTime() + 7 * 3600_000).toISOString().slice(11, 16).replace(':', '.');
+      ev.push({ waktu: terakhir, kejadian: 'Mengubah jawaban setelah terkirim', oleh: first, nilai: kali > 1 ? `${kali} kali, terakhir ${jam}` : null });
+    }
+    // Setiap kirim tercatat (MVP-B4f: peserta bisa mengirim lagi setelah mengosongkan). submittedAt menutup celah data lama tanpa riwayat.
+    if (r.submittedAt && !waktuKirim.some((t) => Math.abs(t.getTime() - r.submittedAt!.getTime()) < 5000)) waktuKirim.push(r.submittedAt);
+    for (const t of waktuKirim) ev.push({ waktu: t, kejadian: 'Menyelesaikan pengisian', oleh: first, nilai: null });
     ev.sort((a, b) => b.waktu.getTime() - a.waktu.getTime());
 
     const queued = ds.find((d) => d.channel === 'whatsapp' && d.status === 'queued');

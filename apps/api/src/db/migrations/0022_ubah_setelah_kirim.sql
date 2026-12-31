@@ -1,0 +1,1 @@
+ALTER TABLE "respondents" ADD COLUMN "answers_changed_at" timestamp with time zone;

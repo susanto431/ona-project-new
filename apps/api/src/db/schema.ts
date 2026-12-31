@@ -342,6 +342,8 @@ export const respondents = pgTable(
     addedLateAt: ts('added_late_at'),
     /** Pengingat otomatis ditunda sampai tanggal WIB ini (termasuk). Kosong = ikut jadwal pengingat biasa. Diatur operator (platform:tunda-pengingat). */
     remindersPausedUntil: date('reminders_paused_until'),
+    /** MVP-B4f: waktu terakhir peserta mengubah jawaban setelah mengirim (termasuk mengosongkan). Kosong = tidak pernah diubah setelah kirim. */
+    answersChangedAt: ts('answers_changed_at'),
     createdAt: createdAt(),
   },
   (t) => [
