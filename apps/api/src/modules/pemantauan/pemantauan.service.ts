@@ -38,7 +38,7 @@ import { MIN_ALASAN, isReminderDay, isWeekend, maskPhone, nextReminder, normaliz
 type Status = 'not_started' | 'partial' | 'complete' | 'declined';
 type Channel = 'email' | 'whatsapp' | 'account';
 
-const fmtTutup = (d: Date | null) =>
+export const fmtTutup = (d: Date | null) =>
   d
     ? `${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }).format(d)} pukul ${new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', hour12: false }).format(d).replace(':', '.')} WIB`
     : '';
@@ -103,7 +103,7 @@ export class PemantauanService {
       .orderBy(asc(units.createdAt), asc(units.name));
   }
 
-  private async analysts(companyId: string) {
+  async analysts(companyId: string) {
     const now = new Date();
     const rows = await this.db
       .select({ name: users.name, email: users.email, expiresAt: userRoles.expiresAt })

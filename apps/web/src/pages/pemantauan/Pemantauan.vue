@@ -7,6 +7,8 @@ import LoadState from '@/components/ui/LoadState.vue';
 import ModalDialog from '@/components/ui/ModalDialog.vue';
 import KirimPengingat from './_komponen/KirimPengingat.vue';
 import PerpanjangTutup from './_komponen/PerpanjangTutup.vue';
+import UbahJadwalDialog from '@/components/jadwal/UbahJadwalDialog.vue';
+import { pesanUbah, type HasilUbah, type KondisiJadwal } from '@/components/jadwal/jadwal';
 import TambahPeserta from './_komponen/TambahPeserta.vue';
 import GrafikHarian from './_komponen/GrafikHarian.vue';
 import DaftarAntreanWa from './_komponen/DaftarAntreanWa.vue';
@@ -225,7 +227,21 @@ function tutupC2() {
 /** MVP-C6: tambah peserta saat pengumpulan dijadwalkan/berjalan (khusus admin perusahaan). */
 const tambahOpen = ref(false);
 const bisaTambah = computed(() => isAdmin.value && (g.value?.status === 'scheduled' || g.value?.status === 'running'));
-const c4 = reactive({ open: false, mode: 'perpanjang' as 'perpanjang' | 'tutup' });
+const c4 = reactive({ open: false, mode: 'tutup' as 'perpanjang' | 'tutup' });
+/** Keputusan A3 (31 Des 2026): perpanjang membuka jendela Ubah jadwal yang sama dengan Jadwal & akses (MVP-A4c). */
+const ubahJadwal = reactive({ open: false, kondisi: null as KondisiJadwal | null });
+async function bukaUbah() {
+  try {
+    ubahJadwal.kondisi = await get<KondisiJadwal>('/admin/jadwal/kondisi');
+    ubahJadwal.open = true;
+  } catch (e) {
+    toast.show(e instanceof ApiError ? e.message : 'Jadwal belum bisa dimuat. Coba lagi.', 6000);
+  }
+}
+function sesudahUbah(r: HasilUbah) {
+  toast.show(`Jadwal baru tersimpan. ${pesanUbah(r)}`, 8000);
+  refresh();
+}
 
 // Antrean WhatsApp (dari kartu pengingat)
 const antreanOpen = ref(false);
@@ -367,7 +383,7 @@ const grafikAria = computed(() => {
           <p class="b2 muted m-0 tnum">{{ subJudul }}</p>
         </div>
         <div v-if="isAdmin && berjalan" class="flex flex-wrap gap-2">
-          <button class="btn btn-secondary" type="button" @click="(c4.mode = 'perpanjang'), (c4.open = true)"><i class="ri-calendar-line" aria-hidden="true"></i>Perpanjang jadwal</button>
+          <button class="btn btn-secondary" type="button" @click="bukaUbah"><i class="ri-calendar-line" aria-hidden="true"></i>Ubah jadwal</button>
           <button class="btn btn-secondary" type="button" @click="(c4.mode = 'tutup'), (c4.open = true)"><i class="ri-lock-line" aria-hidden="true"></i>Tutup pengumpulan</button>
         </div>
         <div v-if="bisaUnduh" class="flex flex-wrap gap-2"><UnduhDataMentah /></div>
@@ -878,7 +894,8 @@ const grafikAria = computed(() => {
         @close="tutupC2"
         @selesai="refresh"
       />
-      <PerpanjangTutup v-if="isAdmin" :open="c4.open" :mode="c4.mode" :rk="rk" @close="c4.open = false" @selesai="refresh" />
+      <PerpanjangTutup v-if="isAdmin" :open="c4.open" :mode="c4.mode" :rk="rk" @close="c4.open = false" @selesai="refresh" @ubah="(c4.open = false), bukaUbah()" />
+      <UbahJadwalDialog v-if="isAdmin" :open="ubahJadwal.open" :kondisi="ubahJadwal.kondisi" @close="ubahJadwal.open = false" @selesai="sesudahUbah" />
       <ModalDialog :open="antreanOpen" title="Antrean WhatsApp hari ini" :width="640" @close="antreanOpen = false">
         <p class="b3 muted m-0">Tombol membuka WhatsApp Anda dengan pesan dan tautan pribadi orang itu. Setelah terkirim, tekan "Tandai terkirim".</p>
         <LoadState v-if="antreanQ.isPending.value" loading />

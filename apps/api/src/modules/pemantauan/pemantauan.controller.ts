@@ -11,6 +11,7 @@ import { PemantauanService } from './pemantauan.service';
 import { LaporanBukanSayaService } from '../../common/laporan-bukan-saya.service';
 import { JadwalService } from './jadwal.service';
 import { DataMentahService } from './data-mentah.service';
+import { UbahJadwalService } from './ubah-jadwal.service';
 import { SusulanService } from './susulan.service';
 import { AnalisisOtomatisService } from '../analisis/analisis-otomatis.service';
 import { SifatKerjaSisiService } from '../sifat-kerja/sifat-kerja-sisi.service';
@@ -147,6 +148,46 @@ export class DataMentahController {
 }
 
 /** C1–C4: pemantauan admin perusahaan (analis boleh melihat ringkasan & daftar, tanpa aksi kirim). */
+/** MVP-A4c · US-72 ubah jadwal, US-73 hapus jadwal (survei terjadwal atau berjalan). Hanya admin perusahaan. */
+const tanggalRe = /^\d{4}-\d{2}-\d{2}$/;
+const jamRe = /^([01]\d|2[0-3]):[0-5]\d$/;
+const UbahJadwalDto = z.object({
+  startDate: z.string().regex(tanggalRe, 'Isi tanggal dibuka.').optional(),
+  startTime: z.string().regex(jamRe, 'Isi jam dibuka.').optional(),
+  endDate: z.string().regex(tanggalRe, 'Isi tanggal ditutup.'),
+  endTime: z.string().regex(jamRe, 'Isi jam ditutup.'),
+  beriTahu: z.boolean().optional(),
+});
+const HapusJadwalDto = z.object({
+  alasan: z.string({ required_error: 'Alasan menghapus wajib diisi.' }).trim().min(1, 'Alasan menghapus wajib diisi.').max(300, 'Alasan paling banyak 300 karakter.'),
+  beriTahu: z.boolean().optional(),
+});
+
+@Controller('admin/jadwal')
+export class UbahJadwalController {
+  constructor(private readonly svc: UbahJadwalService) {}
+
+  @Roles('company_admin')
+  @Get('kondisi')
+  kondisi(@CurrentCtx() ctx: UserCtx) {
+    return this.svc.kondisi(ctx);
+  }
+
+  @Roles('company_admin')
+  @Post('ubah')
+  @HttpCode(200)
+  ubah(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(UbahJadwalDto)) dto: z.infer<typeof UbahJadwalDto>) {
+    return this.svc.ubah(ctx, dto);
+  }
+
+  @Roles('company_admin')
+  @Post('hapus')
+  @HttpCode(200)
+  hapus(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(HapusJadwalDto)) dto: z.infer<typeof HapusJadwalDto>) {
+    return this.svc.hapus(ctx, dto);
+  }
+}
+
 @Controller('admin/pemantauan')
 export class PemantauanController {
   constructor(

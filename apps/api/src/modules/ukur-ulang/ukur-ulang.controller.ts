@@ -24,6 +24,13 @@ const PratinjauDto = z.object({
   endDate: z.string().regex(dateRe, 'Isi tanggal ditutup.').optional(),
   endTime: z.string().regex(timeRe, 'Isi jam ditutup.').optional(),
 });
+/** US-74: aturan ubah dan hapus jadwal untuk ukur ulang ini. terpisah=false → sama dengan survei pertama. */
+const AturanJadwalDto = z.object({
+  terpisah: z.boolean(),
+  majukanTutup: z.boolean().default(true),
+  hapusSaatBerjalan: z.boolean().default(true),
+  emailBawaan: z.boolean().default(true),
+});
 const uuid = new ParseUUIDPipe({ exceptionFactory: () => notFound('Pengingat tidak ditemukan.') });
 
 /** E15 · Ukur ulang dan pengingatnya. Layar 1 hanya admin perusahaan; Layar 2 perbandingan untuk pembaca hasil. */
@@ -46,6 +53,13 @@ export class UkurUlangController {
   @HttpCode(200)
   jadwalkan(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(JadwalDto)) dto: z.infer<typeof JadwalDto>) {
     return this.svc.jadwalkan(ctx, dto);
+  }
+
+  @Roles('company_admin')
+  @Post('admin/ukur-ulang/aturan-jadwal')
+  @HttpCode(200)
+  aturanJadwal(@CurrentCtx() ctx: UserCtx, @Body(new ZodPipe(AturanJadwalDto)) dto: z.infer<typeof AturanJadwalDto>) {
+    return this.svc.simpanAturanJadwal(ctx, dto);
   }
 
   /** Salin kuesioner gelombang sebelumnya → gelombang ukur ulang (draf). Idempoten. */

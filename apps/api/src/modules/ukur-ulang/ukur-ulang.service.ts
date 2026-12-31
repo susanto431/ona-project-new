@@ -16,6 +16,8 @@ import { HttpStatus, Inject, Injectable } from '@nestjs/common';
 import { and, asc, count, desc, eq, gt, inArray, isNull, lte, ne, or } from 'drizzle-orm';
 import { DB, type Db } from '../../common/db.module';
 import { WaveService, type Wave } from '../../common/wave.service';
+import { aturanDari } from '../../common/aturan-jadwal';
+import type { AturanJadwal } from '../../db/schema';
 import { AuditService } from '../../common/audit.service';
 import { MailService, esc } from '../../common/mail.service';
 import { AppError, badRequest, conflict, notFound } from '../../common/errors';
@@ -297,6 +299,8 @@ export class UkurUlangService {
       disalinOleh: disalin?.oleh ?? null,
       kuesionerDikunci: !!q?.lockedAt,
       bisaUbahJadwal: w.status === 'draft',
+      /** US-74: aturan ubah dan hapus jadwal; bisa diatur selama ukur ulang belum ditutup. */
+      aturanJadwal: { terpisah: !!w.scheduleRules, ...aturanDari(w), bisaDiatur: w.status === 'draft' || w.status === 'scheduled' || w.status === 'running' },
     };
   }
 
@@ -506,6 +510,27 @@ export class UkurUlangService {
     return this.baca(ctx);
   }
 
+  // ================================================================ aturan jadwal (US-74)
+
+  async simpanAturanJadwal(ctx: UserCtx, input: { terpisah: boolean } & AturanJadwal) {
+    const companyId = ctx.companyId!;
+    const { baru } = await this.pasangan(companyId);
+    if (!baru) throw conflict('belum_ada_ukur_ulang', 'Belum ada ukur ulang. Salin kuesioner dan atur jadwalnya dulu.');
+    if (baru.status === 'closed') throw conflict('wave_closed', 'Pengumpulan ukur ulang sudah ditutup. Aturan tidak bisa diubah lagi.');
+    const lama = aturanDari(baru);
+    const aturan: AturanJadwal | null = input.terpisah
+      ? { majukanTutup: input.majukanTutup, hapusSaatBerjalan: input.hapusSaatBerjalan, emailBawaan: input.emailBawaan }
+      : null;
+    await this.db.update(waves).set({ scheduleRules: aturan }).where(and(eq(waves.id, baru.id), eq(waves.companyId, companyId)));
+    await this.audit.log(ctx, 'atur_aturan_jadwal', {
+      type: 'wave',
+      id: baru.id,
+      old: { terpisah: !!baru.scheduleRules, ...lama },
+      new: { terpisah: input.terpisah, ...aturanDari({ scheduleRules: aturan }) },
+    });
+    return this.baca(ctx);
+  }
+
   // ================================================================ jadwalkan
 
   async jadwalkan(ctx: UserCtx, input: JadwalInput) {
@@ -531,8 +556,8 @@ export class UkurUlangService {
       throw conflict(
         'wave_locked',
         w.status === 'scheduled'
-          ? 'Jadwal tidak bisa diubah karena survei sudah dijadwalkan. Batalkan jadwal dulu di Tinjau & jadwalkan.'
-          : 'Jadwal tidak bisa diubah karena survei sudah berjalan. Perpanjang dari Pemantauan.',
+          ? 'Ukur ulang sudah dijadwalkan. Ubah atau hapus jadwalnya dari Jadwal & akses.'
+          : 'Ukur ulang sudah berjalan. Ubah tanggal tutup dari Jadwal & akses.',
       );
     }
     const lamaJadwal = this.jadwalDari(w);
