@@ -198,12 +198,12 @@ const lockedText = computed(() =>
     : data.value?.status === 'running'
       ? 'Survei sudah berjalan. Hanya tanggal tutup yang bisa diubah. Jadwal bisa dihapus selama belum ada peserta yang mulai mengisi.'
       : kondisi.value?.bukaKembali?.boleh
-        ? 'Pengumpulan sudah ditutup. Tanggal tutup masih bisa diubah untuk membuka kembali pengumpulan. Bagian lain terkunci.'
+        ? kondisi.value.bukaKembali.perluAlasan
+          ? 'Pengumpulan sudah ditutup lebih dari 14 hari. Tanggal tutup masih bisa diubah dengan menuliskan alasan, untuk membuka kembali pengumpulan. Bagian lain terkunci.'
+          : 'Pengumpulan sudah ditutup. Tanggal tutup masih bisa diubah untuk membuka kembali pengumpulan. Bagian lain terkunci.'
         : kondisi.value?.bukaKembali?.alasan === 'sudah_terbit'
           ? 'Pengumpulan sudah ditutup dan hasilnya sudah diterbitkan. Jadwal tidak bisa diubah.'
-          : kondisi.value?.bukaKembali?.alasan === 'lewat_batas'
-            ? 'Pengumpulan sudah ditutup lebih dari 14 hari. Jadwal tidak bisa diubah.'
-            : 'Pengumpulan sudah ditutup. Jadwal tidak bisa diubah.',
+          : 'Pengumpulan sudah ditutup. Jadwal tidak bisa diubah.',
 );
 
 // MVP-A4c · US-72 ubah jadwal, US-73 hapus jadwal (survei terjadwal atau berjalan). MVP-A4e · US-75 ubah setelah ditutup.

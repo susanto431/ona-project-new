@@ -18,6 +18,8 @@ const emit = defineEmits<{ close: []; selesai: [r: HasilUbah] }>();
 
 const f = reactive({ startDate: '', startTime: '08:00', endDate: '', endTime: '17:00' });
 const beriTahu = ref(true);
+/** US-75 D1: alasan wajib bila membuka kembali setelah lewat 14 hari sejak ditutup. */
+const alasan = ref('');
 const dicoba = ref(false);
 const serverFields = ref<Record<string, string>>({});
 const pesan = ref('');
@@ -26,7 +28,8 @@ const proses = ref(false);
 const ditutup = computed(() => props.kondisi?.status === 'closed');
 /** Tanggal dibuka terkunci: saat berjalan maupun sesudah ditutup. */
 const berjalan = computed(() => props.kondisi?.status === 'running' || ditutup.value);
-const ditolak = computed(() => (ditutup.value && !props.kondisi?.bukaKembali?.boleh ? props.kondisi?.bukaKembali?.alasan ?? 'lewat_batas' : null));
+const ditolak = computed(() => (ditutup.value && !props.kondisi?.bukaKembali?.boleh ? props.kondisi?.bukaKembali?.alasan ?? 'sudah_terbit' : null));
+const perluAlasan = computed(() => ditutup.value && !!props.kondisi?.bukaKembali?.perluAlasan);
 watch(
   () => props.open,
   (o) => {
@@ -36,13 +39,14 @@ watch(
     // Sudah ditutup: tanggal tutup lama sudah lewat, jadi usulkan satu minggu dari batas paling cepat.
     if (k.status === 'closed') Object.assign(f, { endDate: wibTgl(new Date(Date.parse(k.tutupPalingCepat) + 6 * 86400000)), endTime: wibJam(k.tutupPalingCepat) });
     beriTahu.value = k.aturan.emailBawaan;
+    alasan.value = '';
     dicoba.value = false;
     serverFields.value = {};
     pesan.value = '';
   },
   { immediate: true },
 );
-watch(f, () => {
+watch([f, alasan], () => {
   serverFields.value = {};
   pesan.value = '';
 });
@@ -64,12 +68,15 @@ const errs = computed(() => {
   else if (!e.startDate) {
     const pc = Date.parse(k.tutupPalingCepat);
     if (t1.value <= t0.value) e.endDate = 'Tanggal tutup harus sesudah tanggal dibuka.';
-    else if (jumlahHari(wibTgl(new Date(t0.value)), f.endDate) > 60) e.endDate = 'Rentang pengumpulan paling lama 60 hari.';
+    else if (ditutup.value && k.bukaKembali && t1.value > Date.parse(k.bukaKembali.tutupPalingLama))
+      e.endDate = `Saat membuka kembali, tanggal tutup paling lama 30 hari dari hari ini, sampai ${fmtYmd(wibTgl(k.bukaKembali.tutupPalingLama))}.`;
+    else if (!ditutup.value && jumlahHari(wibTgl(new Date(t0.value)), f.endDate) > 60) e.endDate = 'Rentang pengumpulan paling lama 60 hari.';
     else if (maju.value && !k.aturan.majukanTutup) e.endDate = 'Aturan ukur ulang ini tidak mengizinkan tanggal tutup dimajukan.';
     else if (berjalan.value && t1.value < pc)
       e.endDate = `Paling cepat besok, ${fmtYmd(wibTgl(k.tutupPalingCepat))} pukul ${hm(wibJam(k.tutupPalingCepat))}. Untuk menutup hari ini, pakai Tutup pengumpulan di Pemantauan.`;
     else if (!ditutup.value && t1.value === tutupLama.value && (berjalan.value || t0.value === Date.parse(k.mulai!))) e.endDate = 'Tanggal belum berubah.';
   }
+  if (perluAlasan.value && !alasan.value.trim()) e.alasan = 'Alasan wajib diisi karena pengumpulan sudah ditutup lebih dari 14 hari.';
   return e;
 });
 const tampilErr = computed(() => ({ ...(dicoba.value ? errs.value : {}), ...serverFields.value }));
@@ -114,7 +121,7 @@ async function simpan() {
   proses.value = true;
   try {
     const body = berjalan.value
-      ? { endDate: f.endDate, endTime: f.endTime, beriTahu: beriTahu.value }
+      ? { endDate: f.endDate, endTime: f.endTime, beriTahu: beriTahu.value, ...(perluAlasan.value ? { alasan: alasan.value.trim() } : {}) }
       : { startDate: f.startDate, startTime: f.startTime, endDate: f.endDate, endTime: f.endTime };
     const r = await post<HasilUbah>('/admin/jadwal/ubah', body);
     emit('selesai', r);
@@ -139,14 +146,10 @@ async function simpan() {
           <span class="b2s">Hasil survei ini sudah diterbitkan ke manajemen pada {{ teksWaktu(kondisi.bukaKembali?.terbitPada) }} WIB.</span>
           Pengumpulan tidak bisa dibuka kembali agar angka di dasbor dan laporan tidak berubah.
         </p>
-        <p v-else class="b2 m-0 tnum">
-          <span class="b2s">Pengumpulan ditutup lebih dari 14 hari yang lalu.</span>
-          Batas membuka kembali adalah 14 hari sejak ditutup, yaitu {{ teksWaktu(kondisi.bukaKembali?.batas) }} WIB.
-        </p>
       </div>
       <ul class="b2 m-0 flex flex-col gap-2" style="padding-left: 20px">
         <li><span class="b2s">Ukur ulang</span> untuk mengumpulkan data baru dari peserta. Hasil survei ini tetap tersimpan sebagai pembanding.</li>
-        <li>Bila pengumpulan ini memang harus dilanjutkan, hubungi tim HCC.</li>
+        <li>Bila pengumpulan ini memang harus dilanjutkan, minta tim analis menarik versi hasil yang sudah terbit terlebih dahulu.</li>
       </ul>
     </template>
     <template v-else-if="kondisi">
@@ -154,11 +157,11 @@ async function simpan() {
       <div v-if="ditutup" class="section flex items-start gap-3" style="background: var(--status-info-bg); border-color: var(--status-info-line)">
         <i class="ri-information-line" aria-hidden="true" style="font-size: 20px; color: var(--status-info-text)"></i>
         <p class="b2 m-0 tnum">
-          Pengumpulan sudah ditutup {{ teksWaktu(kondisi.bukaKembali?.ditutupPada) }} dengan {{ fmtNum(kondisi.angka?.selesai ?? 0) }} dari {{ fmtNum(kondisi.angka?.diundang ?? 0) }} peserta selesai.
-          Menyimpan tanggal tutup baru akan membuka kembali pengumpulan.
+          Pengumpulan sudah ditutup {{ teksWaktu(kondisi.bukaKembali?.ditutupPada) }}{{ perluAlasan ? ', lebih dari 14 hari yang lalu,' : '' }} dengan {{ fmtNum(kondisi.angka?.selesai ?? 0) }} dari
+          {{ fmtNum(kondisi.angka?.diundang ?? 0) }} peserta selesai.{{ perluAlasan ? ' Tulis alasannya.' : '' }} Menyimpan tanggal tutup baru akan membuka kembali pengumpulan.
         </p>
       </div>
-      <ErrorSummary :message="pesan" :fields="tampilErr" :labels="{ startDate: 'Dibuka', endDate: 'Ditutup' }" />
+      <ErrorSummary :message="pesan" :fields="tampilErr" :labels="{ startDate: 'Dibuka', endDate: 'Ditutup', alasan: 'Alasan membuka kembali' }" />
       <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr))">
         <div>
           <label class="label" :for="berjalan ? undefined : 'f-startDate'">Dibuka</label>
@@ -188,6 +191,24 @@ async function simpan() {
         <ul class="b2 m-0 flex flex-col gap-2" style="padding-left: 20px">
           <li v-for="d in dampak" :key="d">{{ d }}</li>
         </ul>
+      </div>
+      <div v-if="perluAlasan">
+        <label class="label" for="f-alasan-buka">Alasan membuka kembali <span style="color: var(--status-alert-text)">*</span></label>
+        <textarea
+          id="f-alasan-buka"
+          v-model="alasan"
+          class="field"
+          :class="{ 'field-error': tampilErr.alasan }"
+          rows="3"
+          maxlength="300"
+          style="resize: vertical"
+          :aria-invalid="!!tampilErr.alasan"
+          aria-describedby="f-alasan-buka-err f-alasan-buka-n"
+        ></textarea>
+        <div class="flex justify-between gap-2">
+          <p v-if="tampilErr.alasan" id="f-alasan-buka-err" class="error-text">{{ tampilErr.alasan }}</p>
+          <span id="f-alasan-buka-n" class="b3 muted tnum" style="margin-left: auto">{{ alasan.length }}/300</span>
+        </div>
       </div>
       <div v-if="berjalan && kondisi.angka" class="flex flex-col gap-1">
         <label class="b2 flex items-start gap-3">

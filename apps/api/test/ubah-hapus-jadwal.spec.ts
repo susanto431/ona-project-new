@@ -291,12 +291,20 @@ describe('US-75 ubah jadwal setelah ditutup · buka kembali pengumpulan (B1, B2)
     await t.db.delete(resultVersions).where(eq(resultVersions.waveId, w.id));
   });
 
-  it('ditolak bila sudah lewat 14 hari sejak ditutup', async () => {
+  it('D1/D3: lewat 14 hari tetap bisa dibuka kembali dengan alasan wajib; tanggal tutup paling lama 30 hari dari hari ini', async () => {
     const [w] = await gelombang(t, t.ids.sinarId);
     await t.db.update(waves).set({ closedAt: new Date(Date.now() - 15 * 86400_000) }).where(eq(waves.id, w.id));
     const k = (await rina.get('/api/admin/jadwal/kondisi').expect(200)).body;
-    expect(k.bukaKembali).toMatchObject({ boleh: false, alasan: 'lewat_batas' });
-    const res = await rina.post('/api/admin/jadwal/ubah').send({ endDate: hari(7), endTime: '17:00' }).expect(409);
-    expect(res.body.code).toBe('lewat_batas');
+    expect(k).toMatchObject({ status: 'closed', bisaUbah: true, bukaKembali: { boleh: true, alasan: null, perluAlasan: true } });
+    const tanpa = await rina.post('/api/admin/jadwal/ubah').send({ endDate: hari(7), endTime: '17:00' }).expect(400);
+    expect(tanpa.body.fields.alasan).toBe('Alasan wajib diisi karena pengumpulan sudah ditutup lebih dari 14 hari.');
+    const kosong = await rina.post('/api/admin/jadwal/ubah').send({ endDate: hari(7), endTime: '17:00', alasan: '   ' }).expect(400);
+    expect(kosong.body.fields.alasan).toBeTruthy();
+    const jauh = await rina.post('/api/admin/jadwal/ubah').send({ endDate: hari(31), endTime: '17:00', alasan: 'Divisi Produksi baru kembali' }).expect(400);
+    expect(jauh.body.fields.endDate).toMatch(/^Saat membuka kembali, tanggal tutup paling lama 30 hari dari hari ini, sampai /);
+    const r = (await rina.post('/api/admin/jadwal/ubah').send({ endDate: hari(30), endTime: '17:00', alasan: 'Divisi Produksi baru kembali dari lapangan' }).expect(200)).body;
+    expect(r.dibukaKembali).toBe(true);
+    const logs = await t.db.select().from(auditLogs).where(eq(auditLogs.action, 'buka_kembali_pengumpulan')).orderBy(desc(auditLogs.createdAt));
+    expect(JSON.stringify(logs[0])).toContain('Divisi Produksi baru kembali dari lapangan');
   });
 });

@@ -157,6 +157,8 @@ const UbahJadwalDto = z.object({
   endDate: z.string().regex(tanggalRe, 'Isi tanggal ditutup.'),
   endTime: z.string().regex(jamRe, 'Isi jam ditutup.'),
   beriTahu: z.boolean().optional(),
+  /** US-75 D1: wajib (dicek di layanan) bila membuka kembali setelah lewat 14 hari sejak ditutup. */
+  alasan: z.string().trim().max(300, 'Alasan paling banyak 300 karakter.').optional(),
 });
 const HapusJadwalDto = z.object({
   alasan: z.string({ required_error: 'Alasan menghapus wajib diisi.' }).trim().min(1, 'Alasan menghapus wajib diisi.').max(300, 'Alasan paling banyak 300 karakter.'),

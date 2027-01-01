@@ -25,7 +25,17 @@ export type KondisiJadwal = {
   bisaHapus: boolean;
   alasanTidakBisaHapus: null | 'sudah_diisi' | 'aturan';
   /** US-75 (MVP-A4e): hanya untuk pengumpulan yang sudah ditutup. */
-  bukaKembali: null | { boleh: boolean; alasan: null | 'sudah_terbit' | 'lewat_batas'; ditutupPada: string | null; batas: string | null; terbitPada: string | null };
+  bukaKembali: null | {
+    boleh: boolean;
+    alasan: null | 'sudah_terbit';
+    /** D1: lewat 14 hari sejak ditutup, alasan wajib. */
+    perluAlasan: boolean;
+    ditutupPada: string | null;
+    batas: string | null;
+    /** D3: tanggal tutup baru paling lama 30 hari dari hari ini. */
+    tutupPalingLama: string;
+    terbitPada: string | null;
+  };
 };
 
 export type HasilKirimUbah = { email: number; emailGagal: number; emailBaruSaja: number; whatsapp: number; whatsappSudahHariIni: number; akun: { id: string }[] };
