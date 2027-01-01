@@ -125,7 +125,7 @@ const PILL_NADA: Record<Uji['nada'], string> = { baik: 'pill-good', perhatian: '
 // ---- Cara membaca
 const CARA_RESPONS: [string, string][] = [
   ['Apa yang diukur', 'Persentase pegawai yang diundang dan menyelesaikan keenam pertanyaan, di tiap gelombang.'],
-  ['Kapan wajar atau perlu perhatian', 'Baik 80% atau lebih, Perlu perhatian 60–79%, Alert di bawah 60%. Batasnya sama untuk kedua gelombang.'],
+  ['Kapan wajar atau perlu perhatian', 'Baik 80% atau lebih, Perlu perhatian 60–79%, Perlu perhatian utama di bawah 60%. Batasnya sama untuk kedua gelombang.'],
   ['Pembanding', 'Yang mengisi tidak persis sama: ada pegawai baru dan pegawai yang sudah keluar. Angka di halaman ini memakai semua yang mengisi di tiap gelombang, sama dengan yang terbit.'],
   ['Bukan ukuran kinerja', 'Angka ini menunjukkan seberapa lengkap peta hubungan, bukan kedisiplinan atau kinerja divisi.'],
 ];
@@ -135,8 +135,8 @@ const CARA_PERUBAHAN: [string, string][] = [
     'Kapan disebut berubah nyata',
     'Bila selisihnya lebih besar daripada yang bisa muncul karena kebetulan, diuji dengan mengacak ulang data 1.000 kali. Uji ini belum ada di hasil terbit, jadi halaman ini belum menyebut perubahan mana pun berubah nyata.',
   ],
-  ['Kode warna', 'Selisih tampil tanpa kode warna sampai uji perubahan tersedia. Kategori temuan (Alert, Perlu perhatian) mengikuti hasil terbit tiap gelombang. Status program selalu abu-abu, karena target ditetapkan manajemen.'],
-  ['Bukan ukuran kinerja', 'Angka yang belum bergerak tidak berarti program gagal. Enam bulan bisa terlalu singkat. Angka jaringan bukan nilai kinerja orang atau divisi.'],
+  ['Kode warna', 'Selisih tampil tanpa kode warna sampai uji perubahan tersedia. Kategori temuan (Perlu perhatian utama, Perlu perhatian) mengikuti hasil terbit tiap gelombang. Status program selalu abu-abu, karena target ditetapkan manajemen. Angka dan program dibaca sebagai keterkaitan, bukan sebab-akibat.'],
+  ['Bukan ukuran kinerja', 'Angka yang belum bergerak tidak berarti program gagal. Enam bulan bisa terlalu singkat. Angka ini menggambarkan pola interaksi, bukan penilaian kinerja.'],
 ];
 const CARA_PERUBAHAN_UJI: [string, string][] = [
   ['Apa yang diukur', 'Selisih angka gelombang baru dan gelombang sebelumnya untuk ukuran yang sama, di jaringan dan pertanyaan yang sama.'],
@@ -144,19 +144,19 @@ const CARA_PERUBAHAN_UJI: [string, string][] = [
     'Kapan disebut berubah nyata',
     'Bila selisihnya lebih besar daripada yang bisa muncul karena kebetulan. Sistem mengacak ulang data 1.000 kali (uji permutasi) pada orang yang mengisi di kedua gelombang. Berubah nyata bila selisih sebesar itu jarang muncul saat diacak. Batasnya dikoreksi karena banyak angka diuji sekaligus.',
   ],
-  ['Kode warna', 'Hijau "Berubah nyata · sesuai arah program": lolos uji dan searah perbaikan temuan yang punya program. Kuning "Berubah nyata · berlawanan arah". Abu-abu "Belum berubah nyata" dan "Belum bisa disimpulkan" (terlalu sedikit orang yang mengisi di kedua gelombang). Status program selalu abu-abu, karena target ditetapkan manajemen.'],
-  ['Bukan ukuran kinerja', '"Belum berubah nyata" tidak berarti program gagal. Enam bulan bisa terlalu singkat. Angka jaringan bukan nilai kinerja orang atau divisi.'],
+  ['Kode warna', 'Hijau "Berubah nyata · sesuai arah program": lolos uji dan searah perbaikan temuan yang punya program. Kuning "Berubah nyata · berlawanan arah". Abu-abu "Belum berubah nyata" dan "Belum bisa disimpulkan" (terlalu sedikit orang yang mengisi di kedua gelombang). Status program selalu abu-abu, karena target ditetapkan manajemen. Keterkaitan, bukan sebab-akibat: "sesuai arah program" berarti angka bergerak searah tujuan program, belum tentu karena program itu.'],
+  ['Bukan ukuran kinerja', '"Belum berubah nyata" tidak berarti program gagal. Enam bulan bisa terlalu singkat. Angka ini menggambarkan pola interaksi, bukan penilaian kinerja.'],
 ];
 const CARA_DIVISI_UJI: [string, string][] = [
   ['Apa yang diukur', 'Rata-rata hubungan setiap anggota dengan rekan di divisi lain, di gelombang sebelumnya dan gelombang baru.'],
   ['Kapan disebut berubah nyata', 'Sama dengan temuan: uji permutasi 1.000 putaran pada orang yang mengisi di kedua gelombang, dikoreksi karena semua divisi diuji sekaligus.'],
-  ['Pembanding', 'Median (nilai tengah) semua divisi di tiap gelombang. Bukan angka ideal.'],
+  ['Pembanding', 'Median (nilai tengah) semua divisi di tiap gelombang. Bukan angka ideal. Angka divisi yang anggotanya sedikit dibaca sebagai kecenderungan.'],
   ['Bukan ukuran kinerja', 'Angka naik tidak otomatis lebih baik. Divisi yang melayani banyak divisi, seperti Teknologi Informasi, wajar tinggi.'],
 ];
 const CARA_DIVISI: [string, string][] = [
   ['Apa yang diukur', 'Rata-rata hubungan setiap anggota dengan rekan di divisi lain, di gelombang sebelumnya dan gelombang baru.'],
   ['Kapan disebut berubah nyata', 'Sama dengan temuan: perlu uji pengacakan 1.000 putaran. Uji ini belum ada di hasil terbit, jadi selisih tampil netral.'],
-  ['Pembanding', 'Median (nilai tengah) semua divisi di tiap gelombang. Bukan angka ideal.'],
+  ['Pembanding', 'Median (nilai tengah) semua divisi di tiap gelombang. Bukan angka ideal. Angka divisi yang anggotanya sedikit dibaca sebagai kecenderungan.'],
   ['Bukan ukuran kinerja', 'Angka naik tidak otomatis lebih baik. Divisi yang melayani banyak divisi, seperti Teknologi Informasi, wajar tinggi.'],
 ];
 

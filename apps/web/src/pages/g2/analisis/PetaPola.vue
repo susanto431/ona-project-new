@@ -377,11 +377,11 @@ const caraPola = computed<[string, string][]>(() => {
   return [
     [
       'Apa yang diukur',
-      'Kerapatan dalam = bagian dari semua pasangan yang mungkin di dalam divisi yang benar-benar terhubung (0–1). Ke luar per anggota = rata-rata hubungan ke divisi lain per responden. Indeks E-I = (hubungan ke luar − hubungan ke dalam) ÷ semua hubungan anggota divisi, dari −1 (semua ke dalam) sampai +1 (semua ke luar).',
+      'Kerapatan dalam = bagian dari semua pasangan yang mungkin di dalam divisi yang benar-benar terhubung (0–1); di layar pembaca disebut "kerapatan interaksi". Ke luar per anggota = rata-rata hubungan ke divisi lain per responden. Indeks E-I = (hubungan ke luar − hubungan ke dalam) ÷ semua hubungan anggota divisi, dari −1 (semua ke dalam) sampai +1 (semua ke luar); pembaca tidak melihat angkanya, hanya "terbuka ke luar" atau "terbatas ke luar".',
     ],
     [
       'Kapan wajar atau perlu perhatian',
-      `Label "berpotensi silo" hanya bila ketiga cara sepakat: (1) aturan median: kerapatan ≥ 1,5 × median dan ke luar ≤ ⅔ × median; (2) aturan sepertiga: kerapatan di sepertiga teratas dan ke luar di sepertiga terbawah; (3) uji permutasi 2.000 kelompok acak, z ≤ −2, tidak pernah dipakai sendirian. Ditambah sifat kerja "saling bergantung dengan divisi lain" yang sudah dikonfirmasi. Kode warna kecenderungan ke dalam: Alert bila indeks E-I lebih ke dalam daripada pola acak untuk ukuran divisinya (uji permutasi cara 3, dikoreksi Benjamini–Hochberg karena ${nDiv} divisi diuji sekaligus, tingkat temuan keliru 5%), aturan median terpenuhi, dan sifat kerja menuntut kerja lintas divisi. Perlu perhatian bila lebih ke dalam tetapi sifat kerja tidak menuntut kerja lintas divisi, atau pola mengarah ke sana tetapi belum lolos uji (dugaan). Baik bila tidak lebih ke dalam daripada pola acak.`,
+      `Label "berpotensi silo" (di layar pembaca: "cenderung tertutup ke luar kelompoknya") hanya bila ketiga cara sepakat: (1) aturan median: kerapatan ≥ 1,5 × median dan ke luar ≤ ⅔ × median; (2) aturan sepertiga: kerapatan di sepertiga teratas dan ke luar di sepertiga terbawah; (3) uji permutasi 2.000 kelompok acak, z ≤ −2, tidak pernah dipakai sendirian. Ditambah sifat kerja "saling bergantung dengan divisi lain" yang sudah dikonfirmasi. Kode warna kecenderungan ke dalam: Perlu perhatian utama bila indeks E-I lebih ke dalam daripada pola acak untuk ukuran divisinya (uji permutasi cara 3, dikoreksi Benjamini–Hochberg karena ${nDiv} divisi diuji sekaligus, tingkat temuan keliru 5%), aturan median terpenuhi, dan sifat kerja menuntut kerja lintas divisi. Perlu perhatian bila lebih ke dalam tetapi sifat kerja tidak menuntut kerja lintas divisi, atau pola mengarah ke sana tetapi belum lolos uji (dugaan). Baik bila tidak lebih ke dalam daripada pola acak.`,
     ],
     ['Pembanding', `Median ${nDiv} divisi: kerapatan ${angka(x?.medianKerapatan)} dan ke luar ${angka1(x?.medianKeLuar)}. Kolom Pembanding menunjukkan kelipatan terhadap median.`],
     [NK, 'Rapat di dalam itu wajar dan tidak perlu dikurangi. Label adalah bahan pertanyaan pendalaman, bukan penilaian divisi.'],
@@ -441,6 +441,7 @@ const asalIsi = computed(() => {
           baris: [
             `Dipilih rekan = jumlah rekan berbeda yang memilih orang ini lewat ${gabung(kode)}; satu pasangan berarah dihitung sekali. Persentil = persentase responden dengan sebutan lebih sedikit.`,
             `Penghubung sentral: paling banyak dipilih. Penjembatan batas: paling banyak menghubungkan divisi berbeda. Perantara informasi: paling sering berada di jalur terpendek antarorang. Pinggiran: paling banyak ${par.value.batasPinggiran} rekan.`,
+            'Di layar pembaca (manajemen, HR manager, kepala divisi) keempat peran ini ditulis: paling sering dipilih rekan, jembatan antarkelompok, penyambung jalur informasi, dan sedikit terhubung.',
           ],
         },
         {
@@ -462,7 +463,7 @@ const asalIsi = computed(() => {
   const ml = x.medianKeLuar;
   const kodeWarna =
     v.kategori === 'alert'
-      ? `Alert. Indeks E-I ${ei(v.indeksEI)}: lebih ke dalam daripada pola acak untuk ukuran divisi ini (q = ${nilaiP(v.cara.q)} setelah koreksi untuk ${nDiv} divisi), aturan median terpenuhi, dan sifat kerja menuntut kerja lintas divisi.`
+      ? `Perlu perhatian utama. Indeks E-I ${ei(v.indeksEI)}: lebih ke dalam daripada pola acak untuk ukuran divisi ini (q = ${nilaiP(v.cara.q)} setelah koreksi untuk ${nDiv} divisi), aturan median terpenuhi, dan sifat kerja menuntut kerja lintas divisi.`
       : v.kategori === 'perlu_perhatian'
         ? `Perlu perhatian. Indeks E-I ${ei(v.indeksEI)}: lebih ke dalam daripada pola acak tetapi sifat kerja tidak menuntut kerja lintas divisi, atau pola mengarah ke sana tetapi belum lolos uji.`
         : v.kategori === 'baik'
@@ -917,7 +918,7 @@ async function jalankan() {
                   to="/analisis/sifat-kerja"
                   class="link"
                   >Sifat kerja tim</RouterLink
-                >). Warna: Alert = berpotensi silo; Perlu perhatian = lebih ke dalam daripada pola acak tetapi sifat kerja tidak menuntut kerja lintas divisi, atau belum lolos uji; Baik = tidak lebih ke dalam daripada pola acak. Dasarnya di
+                >). Warna: Perlu perhatian utama = berpotensi silo (pembaca melihat "cenderung tertutup ke luar kelompoknya"); Perlu perhatian = lebih ke dalam daripada pola acak tetapi sifat kerja tidak menuntut kerja lintas divisi, atau belum lolos uji; Baik = tidak lebih ke dalam daripada pola acak. Dasarnya di
                 Cara membaca.
               </p>
             </section>

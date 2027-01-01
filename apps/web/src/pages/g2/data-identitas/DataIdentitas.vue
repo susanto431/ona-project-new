@@ -217,9 +217,9 @@ const CARA = computed(() => {
     ] as [string, string][],
     tabel: [
       ['Apa yang diukur', `Peran setiap orang per jaringan dan jumlah rekan di dalam dan di luar divisinya (jaringan ${jr}).`],
-      ['Kapan wajar atau perlu perhatian', 'Peran ditetapkan dengan batas 10% teratas per jaringan, sebelum melihat data. Pinggiran bukan otomatis negatif; pegawai baru tidak pernah diberi label pinggiran.'],
+      ['Kapan wajar atau perlu perhatian', 'Peran ditetapkan dengan batas 10% teratas per jaringan, sebelum melihat data. Sedikit terhubung bukan otomatis negatif; pegawai baru tidak pernah diberi label ini.'],
       ['Pembanding', 'Hasil Survei memuat median per divisi untuk jaringan yang sama.'],
-      ['Bukan ukuran kinerja', 'Daftar, bukan peringkat. Jangan dipakai menilai kinerja atau memutuskan sanksi.'],
+      ['Bukan ukuran kinerja', 'Angka ini menggambarkan pola interaksi, bukan penilaian kinerja. Daftar, bukan peringkat. Jangan dipakai menilai kinerja atau memutuskan sanksi.'],
     ] as [string, string][],
     detail: [
       ['Apa yang diukur', 'Peran per jaringan dan berapa rekan yang memilih orang ini, dikelompokkan menurut divisi pemilih.'],
@@ -263,10 +263,10 @@ function hapusFilter() {
   Object.assign(ff, { q: '', divisiId: '', peran: '' });
 }
 const PERAN: { k: Peran; l: string }[] = [
-  { k: 'penghubung_sentral', l: 'Penghubung sentral' },
-  { k: 'penjembatan_batas', l: 'Penjembatan batas' },
-  { k: 'perantara_informasi', l: 'Perantara informasi' },
-  { k: 'pinggiran', l: 'Pinggiran' },
+  { k: 'penghubung_sentral', l: 'Paling sering dipilih rekan' },
+  { k: 'penjembatan_batas', l: 'Jembatan antarkelompok' },
+  { k: 'perantara_informasi', l: 'Penyambung jalur informasi' },
+  { k: 'pinggiran', l: 'Sedikit terhubung' },
   { k: 'tanpa_peran', l: 'Tanpa peran khusus' },
 ];
 const pillPeran = (k: Peran) => (k === 'tanpa_peran' ? 'pill-neutral' : 'pill-brand');

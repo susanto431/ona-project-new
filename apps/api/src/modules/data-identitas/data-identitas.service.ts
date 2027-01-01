@@ -508,13 +508,13 @@ function polaOrang(o: BarisPeserta): { pola: string; arti: string } {
   const di = o.jaringanPeranUtama === 'Ketiga jaringan' ? 'ketiga jaringan' : o.jaringanPeranUtama;
   switch (o.peranUtamaKunci) {
     case 'penghubung_sentral':
-      return { pola: `penghubung sentral di ${di}`, arti: 'Banyak rekan bertanya kepadanya. Perhatikan beban; untuk pemerataan beban, siapa yang bisa ikut menjadi rujukan?' };
+      return { pola: `paling sering dipilih rekan di ${di}`, arti: 'Banyak rekan bertanya kepadanya. Perhatikan beban; untuk pemerataan beban, siapa yang bisa ikut menjadi rujukan?' };
     case 'penjembatan_batas':
-      return { pola: `penjembatan batas di ${di}`, arti: 'Menghubungkan kelompok yang jarang berhubungan langsung. Bila ia cuti, koordinasi bisa tersendat; untuk suksesi dan pemerataan beban, siapkan orang lain yang bisa ikut menjembatani.' };
+      return { pola: `jembatan antarkelompok di ${di}`, arti: 'Menghubungkan kelompok yang jarang berhubungan langsung. Bila ia cuti, koordinasi bisa tersendat; untuk suksesi dan pemerataan beban, siapkan orang lain yang bisa ikut menjembatani.' };
     case 'perantara_informasi':
-      return { pola: `perantara informasi di ${di}`, arti: 'Menghubungkan rekan yang jarang berhubungan langsung. Untuk suksesi: siapa yang bisa ikut memegang peran ini bila ia berhalangan?' };
+      return { pola: `penyambung jalur informasi di ${di}`, arti: 'Menghubungkan rekan yang jarang berhubungan langsung. Untuk suksesi: siapa yang bisa ikut memegang peran ini bila ia berhalangan?' };
     case 'pinggiran':
-      return { pola: `pinggiran di ${di}`, arti: 'Bukan otomatis negatif: bisa karena kerjanya mandiri atau jauh dari rekan yang biasa dimintai saran. Tanyakan kebutuhan dukungan.' };
+      return { pola: `sedikit terhubung di ${di}`, arti: 'Bukan otomatis negatif: bisa karena kerjanya mandiri atau jauh dari rekan yang biasa dimintai saran. Tanyakan kebutuhan dukungan.' };
     default: {
       const total = (o.rekanDalam ?? 0) + (o.rekanLuar ?? 0);
       if (total > 0 && (o.rekanLuar ?? 0) === 0)

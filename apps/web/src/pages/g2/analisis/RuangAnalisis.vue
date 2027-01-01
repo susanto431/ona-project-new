@@ -70,7 +70,7 @@ const caraRespons = computed<[string, string][]>(() => {
   const r = k.value!.respons;
   return [
     ['Apa yang diukur', `Persentase pegawai yang diundang (${r.diundang}) dan menyelesaikan keenam pertanyaan sampai pengumpulan ditutup ${waktuLengkap(d.value!.gelombang.ditutupPada)}. Yang baru sebagian (${r.sebagian}) dan belum mulai (${r.belumMulai}) tidak dihitung.`],
-    ['Kapan wajar atau perlu perhatian', 'Baik: 80% atau lebih. Perlu perhatian: 60–79%. Alert: di bawah 60%. Batas yang sama untuk perusahaan dan per divisi.'],
+    ['Kapan wajar atau perlu perhatian', 'Baik: 80% atau lebih. Perlu perhatian: 60–79%. Perlu perhatian utama: di bawah 60%. Batas yang sama untuk perusahaan dan per divisi.'],
     ['Pembanding', `Batas minimal pengisian ${r.batasTotal}% total dan ${r.batasDivisi}% per divisi.`],
     ['Bukan ukuran kinerja', 'Angka ini menunjukkan kelengkapan data untuk analisis, bukan kinerja divisi atau orang.'],
   ];

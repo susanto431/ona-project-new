@@ -157,7 +157,7 @@ const caraPenerima = computed<[string, string][]>(() => [
 ]);
 const caraRespons = computed<[string, string][]>(() => [
   ['Apa yang diukur', `Responden lengkap dibagi pegawai yang diundang: ${r.value?.respons.selesai ?? 0} dari ${r.value?.respons.diundang ?? 0}. Jawaban sebagian dihitung sebagai tidak menjawab.`],
-  ['Kapan wajar atau perlu perhatian', `Baik ${r.value?.respons.batas ?? 80}% atau lebih, Perlu perhatian 60–79%, Alert di bawah 60%. Batas yang sama untuk organisasi dan per divisi.`],
+  ['Kapan wajar atau perlu perhatian', `Baik ${r.value?.respons.batas ?? 80}% atau lebih, Perlu perhatian 60–79%, Perlu perhatian utama di bawah 60%. Batas yang sama untuk organisasi dan per divisi.`],
   ['Pembanding', 'Tingkat respons per divisi ada di pratinjau Manajemen.'],
   ['Bukan ukuran kinerja', 'Ukuran kelengkapan data, bukan kinerja divisi.'],
 ]);

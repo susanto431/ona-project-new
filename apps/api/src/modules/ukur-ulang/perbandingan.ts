@@ -465,7 +465,7 @@ export function gabungNama(x: string[]): string {
 
 export type RingkasRespons = { persen: number | null; teks: string; selesai: number; diundang: number; kategori: string | null; labelKategori: string | null };
 
-const LABEL_KATEGORI: Record<string, string> = { baik: 'Baik', perlu_perhatian: 'Perlu perhatian', alert: 'Alert' };
+const LABEL_KATEGORI: Record<string, string> = { baik: 'Baik', perlu_perhatian: 'Perlu perhatian', alert: 'Perlu perhatian utama' };
 
 export function responsBagian(s: SalinanTerbit, b: Bagian): RingkasRespons {
   if (b.jenis === 'perusahaan') {

@@ -30,7 +30,7 @@ import {
 import { kategoriTingkatRespons, labelKategori } from '../../analisis';
 import { versiBerlaku } from '../analisis/terbit.service';
 import { keadaanAnalisis } from '../analisis/analisis-otomatis.service';
-import type { PembacaDivisi, PembacaPerusahaan, SalinanTerbit, TemuanTerbit } from '../analisis/salinan-terbit';
+import { istilahPembaca, type PembacaDivisi, type PembacaPerusahaan, type SalinanTerbit, type TemuanTerbit } from '../analisis/salinan-terbit';
 import type { UjiTersimpan } from '../analisis/analisis.service';
 import { triangulasiUntukLaporan } from '../analisis/triangulasi/laporan';
 import { jam, tgl, waktuLengkap } from './format';
@@ -200,7 +200,7 @@ export class HasilService {
   private salinan(v: Versi): SalinanTerbit {
     const s = v.snapshot as SalinanTerbit | null;
     if (!s?.pembaca) throw conflict('salinan_tidak_ada', 'Salinan hasil versi ini tidak ditemukan. Hubungi tim analis.');
-    return s;
+    return istilahPembaca(s);
   }
 
   /** Persetujuan akses HR manager terkini (US-64): belum menjawab = tidak setuju. */
@@ -273,6 +273,7 @@ export class HasilService {
         berlapis: tm.berlapis,
         jumlahDivisi: perKel.length,
         kelompokMinimal: s.parameter.kelompokMinimal,
+        batasPinggiran: s.parameter.batasPinggiran,
         adaDigabung: perKel.some((k) => k.digabung),
         temuan: pb.temuan.map(tanpaSaran),
       },
@@ -346,6 +347,7 @@ export class HasilService {
         terlaluKecil: tm.terlaluKecil,
         digabung: tm.digabung,
         kelompokMinimal: s.parameter.kelompokMinimal,
+        batasPinggiran: s.parameter.batasPinggiran,
         respons: { ...tm.respons, labelKategori: labelKategori(tm.respons.kategori), batas: 80 },
         jaringan: tm.jaringan,
         jaringanUtama: jaringanUtama(tm.jaringan, pd.temuan),

@@ -38,20 +38,21 @@ export type BahanLaporan = {
   triangulasi: Record<string, TriangulasiTemuan>;
 };
 
+/** Istilah awam untuk pembaca (dokumen SPO, keputusan PO 1 Jan 2027). Kunci peran tidak berubah. */
 export const LABEL_PERAN: Record<Peran, string> = {
-  penghubung_sentral: 'Penghubung sentral',
-  penjembatan_batas: 'Penjembatan batas',
-  perantara_informasi: 'Perantara informasi',
-  pinggiran: 'Pinggiran',
+  penghubung_sentral: 'Paling sering dipilih rekan',
+  penjembatan_batas: 'Jembatan antarkelompok',
+  perantara_informasi: 'Penyambung jalur informasi',
+  pinggiran: 'Sedikit terhubung',
 };
 const URUT_PERAN: Peran[] = ['penghubung_sentral', 'penjembatan_batas', 'perantara_informasi', 'pinggiran'];
 const LABEL_STATUS_UJI: Record<string, string> = { lolos: 'Lolos', warn: 'Perlu perhatian', info: 'Informasi', gagal: 'Gagal', belum: 'Belum dicatat' };
-const LABEL_WARNA: Record<string, string> = { baik: 'Baik', perlu_perhatian: 'Perlu perhatian', alert: 'Alert' };
+const LABEL_WARNA: Record<string, string> = { baik: 'Baik', perlu_perhatian: 'Perlu perhatian', alert: 'Perlu perhatian utama' };
 
 export const CARA_MEMAKNAI = [
-  'Angka menggambarkan pola hubungan kerja, bukan kinerja orang atau divisi.',
+  'Angka ini menggambarkan pola interaksi, bukan penilaian kinerja orang atau divisi.',
   'Tim wajar lebih banyak berhubungan ke dalam timnya sendiri.',
-  'Setiap angka dibaca dengan pembanding, umumnya median (nilai tengah) divisi.',
+  'Setiap angka dibaca dengan pembanding, umumnya median (nilai tengah) divisi. Angka divisi yang anggotanya sedikit dibaca sebagai kecenderungan.',
   'Pola adalah dugaan awal untuk didiskusikan, bukan kesimpulan akhir.',
 ];
 
@@ -75,7 +76,7 @@ export function metaTemuan(t: TemuanTerbit): string {
 /** "Survei jaringan kerja 2027" → "survei jaringan kerja 2027" (setelah kata "Hasil"). */
 export const kecilAwal = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
-const kategoriTeks = (k: KategoriWarna | null, labelSilo = false) => (k ? `${LABEL_WARNA[k]}${k === 'alert' && labelSilo ? ' · berpotensi silo' : ''}` : 'Tanpa kode warna');
+const kategoriTeks = (k: KategoriWarna | null, labelSilo = false) => (k ? `${LABEL_WARNA[k]}${k === 'alert' && labelSilo ? ' · cenderung tertutup ke luar kelompoknya' : ''}` : 'Tanpa kode warna');
 
 function kalimatUji(s: SalinanTerbit): string {
   const u = s.ringkasan.uji;
@@ -153,6 +154,9 @@ function sampul(b: BahanLaporan, kicker: string, judul: string, sub: string, res
   };
 }
 
+/** Nama baris E11 dalam istilah awam untuk pembaca laporan (dokumen SPO, keputusan PO 1 Jan 2027). */
+const NAMA_PEMBACA: Record<string, string> = { silo: 'Aturan label "cenderung tertutup ke luar kelompoknya"' };
+
 /** Bagian kedua nama untuk baris katalog yang mengatur lebih dari satu kunci mesin (uji 1). */
 const SUB_KUNCI: Record<string, string> = { uji1TotalMinimal: 'batas total', uji1DivisiMinimal: 'batas per divisi' };
 
@@ -163,7 +167,7 @@ const SUB_KUNCI: Record<string, string> = { uji1TotalMinimal: 'batas total', uji
 export function labelParameter(kunci: string, nilai: unknown, jaringan: { kunci: string; label: string }[]): { nama: string; nilai: string } {
   const butir = KATALOG.find((b) => b.kunci === kunci || (b.mesin as string[]).includes(kunci));
   const mesin = butir && (butir.mesin as string[]).includes(kunci) ? kunci : (butir?.mesin[0] as string | undefined);
-  const nama = butir ? `${butir.nama}${butir.no ? ` (uji ${butir.no})` : ''}${butir.mesin.length > 1 && mesin && SUB_KUNCI[mesin] ? `, ${SUB_KUNCI[mesin]}` : ''}` : 'Parameter lain';
+  const nama = butir ? `${NAMA_PEMBACA[butir.kunci] ?? butir.nama}${butir.no ? ` (uji ${butir.no})` : ''}${butir.mesin.length > 1 && mesin && SUB_KUNCI[mesin] ? `, ${SUB_KUNCI[mesin]}` : ''}` : 'Parameter lain';
   if (butir?.jaringan) {
     const pilih = Array.isArray(nilai) ? (nilai as string[]) : [];
     const daftar = jaringan.filter((j) => !j.kunci.startsWith('__'));
@@ -206,8 +210,14 @@ function lampiranMetode(b: BahanLaporan, divisi: { nama: string; selesai: number
       lebar: [0.3, 0.7],
       baris: [
         ['Unit analisis', `Divisi (${nDiv} kelompok). Unit dengan kurang dari ${p.kelompokMinimal} orang digabung.`],
-        ['Peran dalam jaringan', `Penghubung sentral, penjembatan batas, perantara informasi: ${porsi(p.batasPeran)} teratas per jaringan, ditetapkan sebelum melihat data, diuji ketahanannya. Pinggiran: ${p.batasPinggiran} rekan atau kurang di jaringan itu.`],
-        ['Label silo', `Label hanya bila ${p.aturanSilo} dari 3 cara uji terpenuhi dan sifat kerja tim "saling bergantung dengan divisi lain" sudah dikonfirmasi.`],
+        [
+          'Peran dalam jaringan',
+          `Paling sering dipilih rekan, jembatan antarkelompok, penyambung jalur informasi: ${porsi(p.batasPeran)} teratas per jaringan, ditetapkan sebelum melihat data, diuji ketahanannya. Sedikit terhubung: paling banyak ${p.batasPinggiran} rekan di jaringan itu.`,
+        ],
+        [
+          'Label "cenderung tertutup ke luar kelompoknya"',
+          `Label hanya bila ${p.aturanSilo} dari 3 cara uji terpenuhi dan sifat kerja tim "saling bergantung dengan divisi lain" sudah dikonfirmasi. Pembandingnya porsi yang akan terjadi bila pegawai memilih rekan secara asal.`,
+        ],
         ['Hubungan berlapis', `Minimal ${p.batasBerlapis} jaringan.`],
         ['Ukuran kelompok minimal', `${p.kelompokMinimal} orang.`],
         ['Versi aturan', `v${s.versiAturan}`],
@@ -343,7 +353,7 @@ function laporanPerusahaan(b: BahanLaporan, pb: PembacaPerusahaan): Dokumen {
           angka: [1],
           baris: tm.respons.perKelompok.map((k) => [k.nama, persenBulat(k.persen), k.digabung ? 'Digabung, tanpa warna' : kategoriTeks(k.kategori)]),
         },
-        { t: 'p', kecil: true, teks: 'Baik 80% atau lebih, Perlu perhatian 60–79%, Alert di bawah 60%, sama untuk perusahaan dan per divisi. Angka ini menunjukkan kelengkapan data, bukan kinerja.' },
+        { t: 'p', kecil: true, teks: 'Baik 80% atau lebih, Perlu perhatian 60–79%, Perlu perhatian utama di bawah 60%, sama untuk perusahaan dan per divisi. Angka ini menunjukkan kelengkapan data, bukan kinerja.' },
       ],
     },
     {
@@ -365,7 +375,7 @@ function laporanPerusahaan(b: BahanLaporan, pb: PembacaPerusahaan): Dokumen {
           { t: 'h', teks: j.label },
           {
             t: 'tabel',
-            kolom: ['Divisi', 'Responden', 'Kerapatan dalam', 'Ke luar per anggota', 'Kecenderungan ke dalam'],
+            kolom: ['Divisi', 'Responden', 'Kerapatan interaksi dalam', 'Ke luar per anggota', 'Kecenderungan ke dalam'],
             lebar: [0.26, 0.13, 0.17, 0.17, 0.27],
             angka: [1, 2, 3],
             baris: [
@@ -376,14 +386,18 @@ function laporanPerusahaan(b: BahanLaporan, pb: PembacaPerusahaan): Dokumen {
             ],
           },
         ]),
-        { t: 'p', kecil: true, teks: 'Label "berpotensi silo" hanya muncul bila memenuhi aturan label silo dan sifat kerja divisi sudah dikonfirmasi. Kerapatan dalam: 0 (tidak ada yang terhubung) sampai 1 (semua saling terhubung).' },
+        {
+          t: 'p',
+          kecil: true,
+          teks: 'Label "cenderung tertutup ke luar kelompoknya" hanya muncul bila hubungan divisi ke luar jauh lebih sedikit daripada porsi yang akan terjadi bila pegawai memilih rekan secara asal, memenuhi aturan labelnya, dan sifat kerja divisi sudah dikonfirmasi. Kerapatan interaksi dalam: seberapa banyak anggota saling menyebut sebagai rekan, dibanding semua kemungkinan, dari 0 (tidak ada) sampai 1 (semua saling menyebut).',
+        },
       ],
     },
     {
       id: 'peran',
       judul: 'Peran dalam jaringan',
       blok: [
-        { t: 'p', kecil: true, teks: 'Jumlah orang per peran, tanpa nama; daftar jumlah, bukan peringkat. Pinggiran berarti terhubung dengan sedikit rekan di jaringan itu; tidak otomatis negatif.' },
+        { t: 'p', kecil: true, teks: `Jumlah orang per peran, tanpa nama; daftar jumlah, bukan peringkat. Sedikit terhubung berarti terhubung dengan paling banyak ${s.parameter.batasPinggiran} rekan di jaringan itu; tidak otomatis negatif.` },
         ...(jU ? [jU, ...tm.jaringan.filter((j) => j !== jU)] : tm.jaringan).flatMap((j): Blok[] => [{ t: 'h', teks: j.label }, tabelPeran(j.kelompok)]),
       ],
     },
@@ -444,7 +458,7 @@ function laporanDivisi(b: BahanLaporan, pd: PembacaDivisi): Dokumen {
           teks: [
             `${responsTeks} mengisi survei${r.kategori ? `, kategori ${LABEL_WARNA[r.kategori]}` : ''}.`,
             d && jU
-              ? `Di jaringan ${jU.label}, setiap anggota rata-rata punya ${satuDesimal(d.keLuarPerAnggota)} hubungan ke divisi lain (median ${nDiv} divisi ${satuDesimal(jU.medianKeLuar)}), sementara kerapatan di dalam divisi ${desimal(d.kerapatanDalam)} (median ${desimal(jU.medianKerapatan)}).`
+              ? `Di jaringan ${jU.label}, setiap anggota rata-rata punya ${satuDesimal(d.keLuarPerAnggota)} hubungan ke divisi lain (median ${nDiv} divisi ${satuDesimal(jU.medianKeLuar)}), sementara kerapatan interaksi di dalam divisi ${desimal(d.kerapatanDalam)} (median ${desimal(jU.medianKerapatan)}).`
               : '',
             tm.digabung ? 'Divisi ini digabung dengan unit lain karena kurang dari ukuran kelompok minimal.' : '',
           ]
@@ -457,7 +471,7 @@ function laporanDivisi(b: BahanLaporan, pd: PembacaDivisi): Dokumen {
             { v: persenBulat(r.persen), l: 'tingkat respons divisi' },
             { v: `${r.selesai} dari ${r.diundang}`, l: 'anggota mengisi' },
             { v: satuDesimal(d?.keLuarPerAnggota), l: `ke luar per anggota (median ${satuDesimal(jU?.medianKeLuar)})` },
-            { v: desimal(d?.kerapatanDalam), l: `kerapatan dalam (median ${desimal(jU?.medianKerapatan)})` },
+            { v: desimal(d?.kerapatanDalam), l: `kerapatan interaksi dalam (median ${desimal(jU?.medianKerapatan)})` },
           ],
         },
         ...(d
@@ -465,7 +479,7 @@ function laporanDivisi(b: BahanLaporan, pd: PembacaDivisi): Dokumen {
               { t: 'h', teks: `Divisi ${nama} dibandingkan median ${nDiv} divisi` },
               {
                 t: 'tabel',
-                kolom: ['Jaringan', 'Ke luar per anggota', 'Median', 'Kerapatan dalam', 'Median', 'Kecenderungan ke dalam'],
+                kolom: ['Jaringan', 'Ke luar per anggota', 'Median', 'Kerapatan interaksi dalam', 'Median', 'Kecenderungan ke dalam'],
                 lebar: [0.22, 0.14, 0.1, 0.14, 0.1, 0.3],
                 angka: [1, 2, 3, 4],
                 baris: tm.jaringan
@@ -496,7 +510,7 @@ function laporanDivisi(b: BahanLaporan, pd: PembacaDivisi): Dokumen {
       id: 'peran',
       judul: 'Peran dalam jaringan',
       blok: [
-        { t: 'p', kecil: true, teks: `Jumlah orang di Divisi ${nama} per peran, tanpa nama. Pinggiran berarti terhubung dengan sedikit rekan di jaringan itu; bukan berarti negatif.` },
+        { t: 'p', kecil: true, teks: `Jumlah orang di Divisi ${nama} per peran, tanpa nama. Sedikit terhubung berarti terhubung dengan paling banyak ${b.salinan.parameter.batasPinggiran} rekan di jaringan itu; bukan berarti negatif.` },
         {
           t: 'tabel',
           kolom: ['Jaringan', 'Responden', ...URUT_PERAN.map((x) => LABEL_PERAN[x])],

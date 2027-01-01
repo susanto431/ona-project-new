@@ -80,13 +80,37 @@ export function divisiTemuan(b: Bukti, unit: Map<string, InfoUnit>): string[] {
 // ---------------------------------------------------------------- kategori warna
 
 const LABEL_POLA: Partial<Record<JenisHipotesis, Record<string, string>>> = {
-  silo: { alert: 'berpotensi silo', perlu_perhatian: 'lebih ke dalam', baik: 'tidak lebih ke dalam' },
-  penyaring_ke_luar: { alert: 'berpotensi silo', perlu_perhatian: 'lebih ke dalam', baik: 'tidak lebih ke dalam' },
+  silo: { alert: 'cenderung tertutup ke luar kelompoknya', perlu_perhatian: 'lebih ke dalam', baik: 'tidak lebih ke dalam' },
+  penyaring_ke_luar: { alert: 'cenderung tertutup ke luar kelompoknya', perlu_perhatian: 'lebih ke dalam', baik: 'tidak lebih ke dalam' },
   sedikit_orang: { alert: 'bertumpu pada sedikit orang', perlu_perhatian: 'bertumpu pada sedikit orang', baik: 'tidak lebih terpusat' },
   kurang_terhubung: { alert: 'kurang terhubung', perlu_perhatian: 'kurang terhubung', baik: 'terhubung setara' },
   keterasingan: { alert: 'jarang disebut rekan', perlu_perhatian: 'jarang disebut rekan', baik: 'tidak lebih terasing' },
 };
-const LABEL_WARNA: Record<string, string> = { alert: 'Alert', perlu_perhatian: 'Perlu perhatian', baik: 'Baik' };
+/** Skala warna: Baik / Perlu perhatian / Perlu perhatian utama (keputusan PO 1 Jan 2027). Kunci 'alert' tidak berubah. */
+const LABEL_WARNA: Record<string, string> = { alert: 'Perlu perhatian utama', perlu_perhatian: 'Perlu perhatian', baik: 'Baik' };
+
+/** Label pill kategori temuan: "<warna> · <pola>", mis. "Perlu perhatian utama · cenderung tertutup ke luar kelompoknya". */
+export function labelWarnaTemuan(jenis: string, k: KategoriWarna | null): string | null {
+  return k ? `${LABEL_WARNA[k]} · ${LABEL_POLA[jenis as JenisHipotesis]?.[k] ?? ''}`.replace(/ · $/, '') : null;
+}
+
+/**
+ * Dasar kode warna untuk pembaca (manajemen, HR manager, kepala divisi): tanpa angka indeks E-I dan tanpa istilah teknis
+ * (istilah awam dokumen SPO, keputusan PO 1 Jan 2027). Tim analis tetap melihat `dasar` dengan indeks E-I di E5.
+ * `dasarAnalis` dipakai untuk jenis lain; hanya label warnanya yang disesuaikan.
+ */
+export function dasarWarnaPembaca(jenis: string, k: KategoriWarna | null, unit: string | null, jumlahDivisi: number, dasarAnalis: string): string {
+  const U = unit || 'Divisi ini';
+  if ((jenis === 'silo' || jenis === 'penyaring_ke_luar') && k) {
+    const acak = 'porsi yang akan terjadi bila pegawai memilih rekan secara asal';
+    if (k === 'alert')
+      return `Kode warna Perlu perhatian utama (cenderung tertutup ke luar kelompoknya): ${U} terbatas ke luar. Porsi hubungannya ke divisi lain jauh lebih kecil daripada ${acak}, juga setelah dikoreksi karena ${jumlahDivisi} divisi diuji sekaligus. Kerapatan interaksi di dalam divisi jauh di atas median, hubungan ke luar jauh di bawah median, dan sifat kerjanya menuntut kerja lintas divisi.`;
+    if (k === 'perlu_perhatian')
+      return `Kode warna Perlu perhatian: ${U} lebih terbatas ke luar daripada ${acak}, tetapi sifat kerjanya tidak menuntut kerja lintas divisi, selisihnya dengan median belum cukup besar, atau polanya belum lolos uji.`;
+    return `Kode warna Baik: ${U} terbuka ke luar. Porsi hubungannya ke divisi lain tidak lebih kecil daripada ${acak}, setelah dikoreksi karena ${jumlahDivisi} divisi diuji sekaligus.`;
+  }
+  return dasarAnalis.replace(/\bAlert\b/g, 'Perlu perhatian utama');
+}
 
 /** Pill kategori (selalu dengan label teks) dan dasarnya dalam satu kalimat (bagian 4 E5). */
 export function warnaTemuan(f: BarisTemuan, unit: Map<string, InfoUnit>, jumlahDivisi: number) {
@@ -94,13 +118,13 @@ export function warnaTemuan(f: BarisTemuan, unit: Map<string, InfoUnit>, jumlahD
   const k = kategoriTemuan(f.colorCategory);
   const U = namaUnit(unit, b.kelompok?.[0] ?? '');
   const a = b.angka ?? {};
-  const label = k ? `${LABEL_WARNA[k]} · ${LABEL_POLA[b.jenis]?.[k] ?? ''}`.replace(/ · $/, '') : null;
+  const label = labelWarnaTemuan(b.jenis, k);
   let dasar = '';
   switch (b.jenis) {
     case 'silo':
     case 'penyaring_ke_luar':
       if (k === 'alert')
-        dasar = `Kode warna Alert (kecenderungan ke dalam): indeks E-I ${U} ${tanda(a.indeksEI)}, lebih ke dalam daripada pola acak setelah koreksi untuk ${jumlahDivisi} divisi, aturan median terpenuhi, dan sifat kerja menuntut kerja lintas divisi.`;
+        dasar = `Kode warna Perlu perhatian utama (kecenderungan ke dalam): indeks E-I ${U} ${tanda(a.indeksEI)}, lebih ke dalam daripada pola acak setelah koreksi untuk ${jumlahDivisi} divisi, aturan median terpenuhi, dan sifat kerja menuntut kerja lintas divisi.`;
       else if (k === 'perlu_perhatian')
         dasar = `Kode warna Perlu perhatian (kecenderungan ke dalam): indeks E-I ${U} ${tanda(a.indeksEI)} lebih ke dalam daripada pola acak, tetapi sifat kerja tidak menuntut kerja lintas divisi, aturan median belum terpenuhi, atau pola belum lolos uji.`;
       else if (k === 'baik')
@@ -109,8 +133,8 @@ export function warnaTemuan(f: BarisTemuan, unit: Map<string, InfoUnit>, jumlahD
     case 'sedikit_orang':
       dasar =
         k === 'alert'
-          ? `Kode warna Alert (ketergantungan pada sedikit orang): hubungan lintas unit lebih terpusat pada sedikit orang daripada pola acak, di 2 jaringan atau lebih.`
-          : `Kode warna Perlu perhatian (ketergantungan pada sedikit orang): hubungan lintas unit lebih terpusat pada sedikit orang daripada pola acak, di 1 jaringan (${b.labelJaringan}). Menjadi Alert bila terjadi di 2 jaringan atau lebih.`;
+          ? `Kode warna Perlu perhatian utama (ketergantungan pada sedikit orang): hubungan lintas unit lebih terpusat pada sedikit orang daripada pola acak, di 2 jaringan atau lebih.`
+          : `Kode warna Perlu perhatian (ketergantungan pada sedikit orang): hubungan lintas unit lebih terpusat pada sedikit orang daripada pola acak, di 1 jaringan (${b.labelJaringan}). Menjadi Perlu perhatian utama bila terjadi di 2 jaringan atau lebih.`;
       break;
     case 'kurang_terhubung':
       dasar = f.isTentative
@@ -145,7 +169,7 @@ export function batangTemuan(f: BarisTemuan, unit: Map<string, InfoUnit>, jumlah
   switch (b.jenis) {
     case 'silo':
     case 'penyaring_ke_luar': {
-      const kr = { label: 'Kerapatan dalam divisi', v: a.kerapatanDalam, c: a.medianKerapatan, d: 2 };
+      const kr = { label: 'Kerapatan interaksi dalam divisi', v: a.kerapatanDalam, c: a.medianKerapatan, d: 2 };
       const kl = { label: 'Hubungan ke luar per anggota', v: a.keLuarPerAnggota, c: a.medianKeLuar, d: 1 };
       const urut = b.jenis === 'silo' ? [kr, kl] : [kl, kr];
       return {
@@ -154,7 +178,7 @@ export function batangTemuan(f: BarisTemuan, unit: Map<string, InfoUnit>, jumlah
           return { label: x.label, nilai: desimal(x.v, x.d), pembanding: `${med} ${desimal(x.c, x.d)}`, pembandingPendek: desimal(x.c, x.d), lebarNilai: skala(x.v, m), lebarPembanding: skala(x.c, m) };
         }),
         legenda: `Median ${jumlahDivisi} divisi`,
-        aria: `${U}, jaringan ${J}: kerapatan dalam ${desimal(a.kerapatanDalam, 2)} dibanding ${med} ${desimal(a.medianKerapatan, 2)}; hubungan ke luar ${desimal(a.keLuarPerAnggota)} per anggota dibanding median ${desimal(a.medianKeLuar)}.`,
+        aria: `${U}, jaringan ${J}: kerapatan interaksi dalam divisi ${desimal(a.kerapatanDalam, 2)} dibanding ${med} ${desimal(a.medianKerapatan, 2)}; hubungan ke luar ${desimal(a.keLuarPerAnggota)} per anggota dibanding median ${desimal(a.medianKeLuar)}.`,
         adaMedian: true,
       };
     }

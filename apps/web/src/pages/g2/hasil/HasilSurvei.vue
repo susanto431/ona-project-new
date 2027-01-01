@@ -18,7 +18,7 @@ import BelumTerbit from './_komponen/BelumTerbit.vue';
 import VersiDitarik from './_komponen/VersiDitarik.vue';
 import TemuanKartu from './_komponen/TemuanKartu.vue';
 import { dua, persenTampil, porsi, satu } from './_komponen/format';
-import { LABEL_PERAN, URUT_PERAN, judulHasil, type HasilPerusahaan, type JaringanPerusahaan, type Kelompok } from './_komponen/tipe';
+import { LABEL_KATEGORI, LABEL_PERAN, LABEL_TERTUTUP, URUT_PERAN, judulHasil, type HasilPerusahaan, type JaringanPerusahaan, type Kelompok } from './_komponen/tipe';
 
 const route = useRoute();
 const q = useQuery({ queryKey: ['hasil', 'perusahaan'], queryFn: () => get<HasilPerusahaan>('/hasil') });
@@ -82,14 +82,14 @@ const perDivisiTeks = computed(() => {
   const baik = per.filter((k) => k.kategori === 'baik' && !k.digabung);
   const lain = per.filter((k) => k.kategori !== 'baik' && !k.digabung && k.kategori);
   if (!per.length) return '';
-  return `${baik.length} divisi Baik${lain.length ? `; ${lain.map((k) => `${k.nama} ${persenTampil(k.persen, true)} ${k.kategori === 'alert' ? 'Alert' : 'Perlu perhatian'}`).join(', ')}` : ''}.`;
+  return `${baik.length} divisi Baik${lain.length ? `; ${lain.map((k) => `${k.nama} ${persenTampil(k.persen, true)} ${k.kategori === 'alert' ? LABEL_KATEGORI.alert : LABEL_KATEGORI.perlu_perhatian}`).join(', ')}` : ''}.`;
 });
 function caraRespons(diundang: number, batasDivisi = 70): [string, string][] {
   return [
     ['Apa yang diukur', `Persentase pegawai yang diundang (${diundang} orang) dan menyelesaikan keenam pertanyaan. Jawaban sebagian tidak dipakai dalam perhitungan.`],
     [
       'Kapan wajar atau perlu perhatian',
-      `Baik 80% atau lebih, Perlu perhatian 60–79%, Alert di bawah 60%, sama untuk perusahaan dan per divisi. ${perDivisiTeks.value} Dasar batas: penelitian tentang data jaringan yang hilang menunjukkan ukuran posisi orang dalam jaringan mulai tidak bisa diandalkan bila pengisian di bawah sekitar 70–80%.`,
+      `Baik 80% atau lebih, Perlu perhatian 60–79%, Perlu perhatian utama di bawah 60%, sama untuk perusahaan dan per divisi. ${perDivisiTeks.value} Dasar batas: penelitian tentang data jaringan yang hilang menunjukkan ukuran posisi orang dalam jaringan mulai tidak bisa diandalkan bila pengisian di bawah sekitar 70–80%.`,
     ],
     ['Pembanding', `Batas warna tetap 80% dan 60%. Ambang tutup pengumpulan (bawaan 80% total, ${batasDivisi}% per divisi) diatur terpisah oleh admin perusahaan.`],
     ['Bukan ukuran kinerja', 'Angka ini menunjukkan seberapa lengkap peta hubungan, bukan kedisiplinan atau kinerja divisi.'],
@@ -154,28 +154,32 @@ const lebar = (x: number | null | undefined) => `${Math.max(0, Math.min(100, ((x
 const labelKecenderungan = (k: Kelompok) => {
   if (k.digabung) return { cls: 'pill-neutral', ikon: 'ri-group-line', teks: 'Digabung', ket: 'tanpa warna sendiri' };
   if (!k.kategoriKecenderungan) return { cls: 'pill-neutral', ikon: 'ri-subtract-line', teks: 'Tanpa kode warna', ket: '' };
-  const teks = k.kategoriKecenderungan === 'alert' ? 'Alert' : k.kategoriKecenderungan === 'perlu_perhatian' ? 'Perlu perhatian' : 'Baik';
-  const ket = k.labelSilo ? 'Berpotensi silo' : pusat.value.has(k.nama) ? `Pusat informasi lintas divisi${kodePusat.value ? ` (${kodePusat.value})` : ''}` : '';
+  const teks = LABEL_KATEGORI[k.kategoriKecenderungan];
+  const ket = k.labelSilo ? 'Cenderung tertutup ke luar kelompoknya' : pusat.value.has(k.nama) ? `Pusat informasi lintas divisi${kodePusat.value ? ` (${kodePusat.value})` : ''}` : '';
   return { cls: PILL_KATEGORI[k.kategoriKecenderungan], ikon: IKON_KATEGORI[k.kategoriKecenderungan], teks, ket };
 };
 const ariaGrafik = computed(() => {
   const j = jar.value;
   if (!j) return '';
   return `Grafik batang mendatar, hubungan ke luar per anggota di jaringan ${j.label}, dari terbesar: ${urut.value
-    .map((k) => `${k.nama} ${satu(k.keLuarPerAnggota)} (${labelKecenderungan(k).teks}${k.labelSilo ? ', berpotensi silo' : ''})`)
+    .map((k) => `${k.nama} ${satu(k.keLuarPerAnggota)} (${labelKecenderungan(k).teks}${k.labelSilo ? `, ${LABEL_TERTUTUP}` : ''})`)
     .join('; ')}. Median ${nDiv.value} divisi ${satu(j.medianKeLuar)}.`;
 });
 const caraGrafik = computed<[string, string][]>(() => [
-  ['Apa yang diukur', 'Grafik: rata-rata jumlah hubungan setiap anggota dengan rekan di divisi lain. Tabel juga memuat kerapatan dalam: seberapa banyak anggota satu divisi saling terhubung di dalam divisinya, dari 0 (tidak ada yang terhubung) sampai 1 (semua saling terhubung).'],
+  [
+    'Apa yang diukur',
+    'Grafik: rata-rata jumlah hubungan setiap anggota dengan rekan di divisi lain. Tabel juga memuat kerapatan interaksi dalam divisi: seberapa banyak anggota saling menyebut sebagai rekan, dibanding semua kemungkinan, dari 0 (tidak ada yang saling menyebut) sampai 1 (semua saling menyebut).',
+  ],
   [
     'Kapan wajar atau perlu perhatian',
-    'Warna menunjukkan kecenderungan ke dalam tiap divisi. Alert (berpotensi silo): hubungan divisi jauh lebih banyak ke dalam daripada pola acak untuk ukuran divisinya, memenuhi aturan label silo, dan sifat kerja "saling bergantung dengan divisi lain" sudah dikonfirmasi. Perlu perhatian: lebih ke dalam tetapi sifat kerjanya tidak menuntut kerja lintas divisi, atau polanya belum lolos uji (dugaan). Baik: tidak lebih ke dalam daripada pola acak. Dasar warna: ukuran hubungan ke dalam dan ke luar yang lazim di penelitian jaringan organisasi, diuji terhadap pola acak dan dikoreksi karena beberapa divisi diuji sekaligus.',
+    'Warna menunjukkan kecenderungan ke dalam tiap divisi. Perlu perhatian utama (cenderung tertutup ke luar kelompoknya): hubungan divisi ke luar terbatas, jauh lebih sedikit daripada porsi yang akan terjadi bila pegawai memilih rekan secara asal, dengan memperhitungkan ukuran divisinya; aturan labelnya terpenuhi; dan sifat kerja "saling bergantung dengan divisi lain" sudah dikonfirmasi. Perlu perhatian: lebih terbatas ke luar tetapi sifat kerjanya tidak menuntut kerja lintas divisi, atau polanya belum lolos uji (dugaan). Baik: terbuka ke luar, tidak lebih sedikit daripada porsi pilihan asal itu. Dasar warna: ukuran hubungan ke dalam dan ke luar yang lazim di penelitian jaringan organisasi, diuji terhadap pilihan asal dan dikoreksi karena beberapa divisi diuji sekaligus.',
   ],
-  ['Pembanding', `Garis putus-putus = median (nilai tengah) ${nDiv.value} divisi: ${satu(jar.value?.medianKeLuar)} untuk hubungan ke luar, ${dua(jar.value?.medianKerapatan)} untuk kerapatan dalam. Bukan angka ideal.`],
+  ['Pembanding', `Garis putus-putus = median (nilai tengah) ${nDiv.value} divisi: ${satu(jar.value?.medianKeLuar)} untuk hubungan ke luar, ${dua(jar.value?.medianKerapatan)} untuk kerapatan interaksi dalam divisi. Bukan angka ideal.`],
   ['Bukan ukuran kinerja', 'Angka tinggi tidak berarti lebih baik. Divisi yang melayani banyak divisi wajar tinggi.'],
 ]);
 
 // ---- Sebaran peran
+const batasPinggiran = computed(() => h.value?.batasPinggiran ?? 2);
 const jumlahPeran = computed(() => {
   const ks = jar.value?.kelompok ?? [];
   return { responden: ks.reduce((a, k) => a + k.responden, 0), ...Object.fromEntries(URUT_PERAN.map((r) => [r, ks.reduce((a, k) => a + k.peran[r], 0)])) } as Record<string, number>;
@@ -183,11 +187,11 @@ const jumlahPeran = computed(() => {
 const caraPeran = computed<[string, string][]>(() => [
   [
     'Apa yang diukur',
-    'Jumlah orang per peran. Penghubung sentral: banyak dirujuk rekan. Penjembatan batas: menghubungkan kelompok yang jarang terhubung. Perantara informasi: jalur informasi antarkelompok. Tiga peran ini = 10% teratas di jaringan ini. Pinggiran: terhubung dengan 2 rekan atau kurang di jaringan ini.',
+    `Jumlah orang per peran. Paling sering dipilih rekan: paling banyak disebut rekan sebagai tempat bekerja sama atau bertanya. Jembatan antarkelompok: menghubungkan kelompok yang jarang terhubung satu sama lain. Penyambung jalur informasi: sering berada di jalur informasi antarkelompok. Tiga peran ini = 10% teratas di jaringan ini. Sedikit terhubung: paling banyak ${batasPinggiran.value} rekan di jaringan ini.`,
   ],
   [
     'Kapan wajar atau perlu perhatian',
-    `Tidak ada batas baku yang berlaku untuk semua ukuran organisasi, jadi jumlah ini tidak diberi warna dan dibaca terhadap kolom Responden. Perhatikan bila hubungan bertumpu pada sedikit orang: 10% teratas menerima ${porsi(jar.value?.konsentrasi10)} sebutan${jar.value?.konsentrasi10TanpaKepala !== null && jar.value?.konsentrasi10TanpaKepala !== undefined ? ` (${porsi(jar.value.konsentrasi10TanpaKepala)} bila kepala divisi tidak dihitung)` : ''}. Pinggiran tidak otomatis negatif; pegawai baru tidak diberi label pinggiran.`,
+    `Tidak ada batas baku yang berlaku untuk semua ukuran organisasi, jadi jumlah ini tidak diberi warna dan dibaca terhadap kolom Responden. Perhatikan bila hubungan bertumpu pada sedikit orang: 10% teratas menerima ${porsi(jar.value?.konsentrasi10)} sebutan${jar.value?.konsentrasi10TanpaKepala !== null && jar.value?.konsentrasi10TanpaKepala !== undefined ? ` (${porsi(jar.value.konsentrasi10TanpaKepala)} bila kepala divisi tidak dihitung)` : ''}. Sedikit terhubung tidak otomatis negatif; pegawai baru tidak diberi label ini.`,
   ],
   ['Pembanding', 'Bandingkan dengan kolom Responden. Aturan peran ditetapkan sebelum melihat data dan diuji ketahanannya.'],
   ['Bukan ukuran kinerja', 'Peran menggambarkan posisi dalam jaringan, bukan penilaian orang. Daftar jumlah, bukan peringkat; nama tidak ditampilkan.'],
@@ -344,7 +348,7 @@ const unduhTeks = computed(() => {
             <div class="flex flex-col gap-1" style="flex: 1 1 520px; min-width: 0">
               <h2 id="temuan-judul" class="h2">Temuan utama</h2>
               <p class="b2 muted m-0">
-                {{ h.temuan.length ? `${h.temuan.length} temuan yang sudah diperiksa tim analis.` : 'Belum ada temuan di versi ini.' }} Setiap temuan adalah dugaan awal untuk didiskusikan, bukan penilaian orang atau divisi.
+                {{ h.temuan.length ? `${h.temuan.length} temuan yang sudah diperiksa tim analis.` : 'Belum ada temuan di versi ini.' }} Setiap temuan adalah dugaan awal untuk didiskusikan. Angka ini menggambarkan pola interaksi, bukan penilaian kinerja. Angka divisi yang anggotanya sedikit dibaca sebagai kecenderungan.
               </p>
             </div>
             <span class="b3 muted" style="flex: 1 1 320px">
@@ -398,12 +402,11 @@ const unduhTeks = computed(() => {
                     <div class="hbar" :style="{ width: lebar(k.keLuarPerAnggota) }"></div>
                     <span class="hval" :style="{ left: `calc(${lebar(k.keLuarPerAnggota)} + 4px)` }">
                       <span class="b2s tnum">{{ satu(k.keLuarPerAnggota) }}</span>
-                      <span v-if="k.labelSilo" class="pill pill-alert pil-lebar"><i class="ri-alarm-warning-line"></i>Alert · berpotensi silo</span>
-                      <span v-else-if="pusat.has(k.nama)" class="b3 muted">pusat informasi</span>
+                      <span v-if="!k.labelSilo && pusat.has(k.nama)" class="b3 muted">pusat informasi</span>
                       <span v-if="k.digabung" class="b3 muted">digabung</span>
                     </span>
                   </div>
-                  <span v-if="k.labelSilo" class="pill pill-alert pil-hp"><i class="ri-alarm-warning-line"></i>Alert · berpotensi silo</span>
+                  <span v-if="k.labelSilo" class="pill pill-alert pil-hp"><i class="ri-alarm-warning-line"></i>{{ LABEL_KATEGORI.alert }} · {{ LABEL_TERTUTUP }}</span>
                 </div>
                 <div class="hrow" aria-hidden="true" style="min-height: 24px">
                   <span></span>
@@ -415,7 +418,7 @@ const unduhTeks = computed(() => {
                 </div>
               </div>
               <p class="b3 muted m-0">
-                Diurutkan dari terbesar. Garis putus-putus = median {{ nDiv }} divisi. Label "berpotensi silo" hanya muncul bila memenuhi aturan label silo dan sifat kerja divisi sudah dikonfirmasi. Kategori setiap divisi ada di Lihat sebagai tabel.
+                Diurutkan dari terbesar. Garis putus-putus = median {{ nDiv }} divisi. Label "cenderung tertutup ke luar kelompoknya" hanya muncul bila memenuhi aturan labelnya dan sifat kerja divisi sudah dikonfirmasi. Kategori setiap divisi ada di Lihat sebagai tabel.
               </p>
             </template>
             <div v-else class="table-scroll relative">
@@ -425,7 +428,7 @@ const unduhTeks = computed(() => {
                   <tr>
                     <th scope="col">Divisi</th>
                     <th scope="col" class="num">Responden</th>
-                    <th scope="col" class="num">Kerapatan dalam</th>
+                    <th scope="col" class="num">Kerapatan interaksi dalam</th>
                     <th scope="col" class="num">Ke luar per anggota</th>
                     <th scope="col">Kecenderungan ke dalam</th>
                   </tr>
@@ -488,7 +491,7 @@ const unduhTeks = computed(() => {
                 </tbody>
               </table>
             </div>
-            <p class="b3 muted m-0">Pinggiran berarti terhubung dengan 2 rekan atau kurang di jaringan ini; tidak otomatis negatif.</p>
+            <p class="b3 muted m-0">Sedikit terhubung berarti terhubung dengan paling banyak {{ batasPinggiran }} rekan di jaringan ini; tidak otomatis negatif.</p>
           </section>
 
           <div class="flex flex-col gap-6" style="flex: 2 1 320px; min-width: 0">
@@ -646,10 +649,14 @@ const unduhTeks = computed(() => {
   background: var(--bg-light-secondary);
 }
 .pil-hp {
-  display: none;
+  /* Label "Perlu perhatian utama · cenderung tertutup ke luar kelompoknya" cukup panjang: di baris sendiri, di bawah batang. */
+  grid-column: 2;
+  justify-self: start;
+  margin: 0 0 6px;
+  white-space: normal;
 }
 @media (max-width: 640px) {
-  /* Ponsel: nama divisi di atas batang supaya batang cukup panjang; label Alert di baris sendiri. */
+  /* Ponsel: nama divisi di atas batang supaya batang cukup panjang; label warna di baris sendiri. */
   .hrow {
     grid-template-columns: minmax(0, 1fr);
     padding: 4px 0;
@@ -657,12 +664,8 @@ const unduhTeks = computed(() => {
   .htrack {
     margin-right: 120px;
   }
-  .pil-lebar {
-    display: none;
-  }
   .pil-hp {
-    display: inline-flex;
-    justify-self: start;
+    grid-column: auto;
     margin: 0 0 4px 8px;
   }
 }

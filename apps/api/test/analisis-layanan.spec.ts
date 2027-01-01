@@ -86,7 +86,8 @@ describe('Layanan analisis G2 · E1 Ruang analisis, E2 Uji kualitas, E3 Sifat ke
     const [prod] = await t.db.select().from(units).where(and(eq(units.companyId, t.ids.sinarId), eq(units.name, 'Produksi'), eq(units.kind, 'division')));
     const silo = tm.find((f) => (f.evidence as { kunciHipotesis: string }).kunciHipotesis === `silo:informasi:${prod.id}`);
     // Seed G2 memenuhi 3 dari 3 cara uji, jadi labelnya "berpotensi silo" (kanon §12.4 T1, keyakinan Tinggi).
-    expect(silo?.content.judul).toBe('Produksi berpotensi silo di Berbagi informasi');
+    // Judul memakai istilah awam dokumen SPO (keputusan PO 1 Jan 2027).
+    expect(silo?.content.judul).toBe('Produksi cenderung tertutup ke luar kelompoknya di Berbagi informasi');
     expect(silo?.confidence).toBe('tinggi');
     expect(silo?.audience).toEqual(['management', 'hr_manager', `unit_head:${prod.id}`]);
     const [log] = await t.db.select().from(auditLogs).where(and(eq(auditLogs.companyId, t.ids.sinarId), eq(auditLogs.action, 'uji_metrik_dijalankan')));

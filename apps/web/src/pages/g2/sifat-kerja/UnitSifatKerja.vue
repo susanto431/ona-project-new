@@ -165,7 +165,7 @@ const jawabanTeks = computed(() => {
         <p v-if="sub" class="b2 muted tnum m-0">{{ sub }}</p>
         <p class="b2 flex items-start gap-2 m-0">
           <i class="ri-question-line" aria-hidden="true" style="font-size: 20px; color: var(--action)"></i>
-          <span><span class="b2s">Kenapa ditanyakan:</span> Label "berpotensi silo" hanya dipakai bila sifat kerja divisi memang saling bergantung dengan divisi lain.</span>
+          <span><span class="b2s">Kenapa ditanyakan:</span> Label "cenderung tertutup ke luar kelompoknya" hanya dipakai bila sifat kerja divisi memang saling bergantung dengan divisi lain.</span>
         </p>
       </header>
 

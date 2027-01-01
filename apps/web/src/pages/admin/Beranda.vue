@@ -190,7 +190,7 @@ const dotStyle = (s: 'done' | 'now' | 'next') =>
               <div class="flex flex-col gap-1"><span class="b2s">Apa yang diukur</span><span class="b2">Persentase orang yang diundang dan sudah menyelesaikan survei. Yang dikeluarkan atau memilih tidak ikut tidak dihitung.</span></div>
               <div class="flex flex-col gap-1">
                 <span class="b2s">Batas warna</span>
-                <span class="b2 tnum">Baik: {{ data.wave.thresholdTotal }}% atau lebih. Perlu perhatian: {{ data.wave.thresholdTotal - 10 }}–{{ data.wave.thresholdTotal - 1 }}%. Alert: di bawah {{ data.wave.thresholdTotal - 10 }}%.</span>
+                <span class="b2 tnum">Baik: {{ data.wave.thresholdTotal }}% atau lebih. Perlu perhatian: {{ data.wave.thresholdTotal - 10 }}–{{ data.wave.thresholdTotal - 1 }}%. Perlu perhatian utama: di bawah {{ data.wave.thresholdTotal - 10 }}%.</span>
               </div>
               <div class="flex flex-col gap-1"><span class="b2s">Bukan ukuran kinerja</span><span class="b2">Angka ini hanya menunjukkan seberapa lengkap data terkumpul, bukan penilaian pegawai atau unit.</span></div>
             </div>

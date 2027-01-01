@@ -32,7 +32,7 @@ export type Keadaan = 'belum_ditutup' | 'belum_dijalankan' | 'berjalan' | 'gagal
 type Run = typeof analysisRuns.$inferSelect;
 
 const STATUS_LABEL: Record<string, string> = { lolos: 'Lolos', warn: 'Perlu perhatian', info: 'Informasi', gagal: 'Gagal', belum: 'Belum dicatat' };
-const LABEL_KAT: Record<string, string> = { baik: 'Baik', perlu_perhatian: 'Perlu perhatian', alert: 'Alert', netral: 'Netral', rendah: 'Rendah', sedang: 'Sedang', setara: 'Setara' };
+const LABEL_KAT: Record<string, string> = { baik: 'Baik', perlu_perhatian: 'Perlu perhatian', alert: 'Perlu perhatian utama', netral: 'Netral', rendah: 'Rendah', sedang: 'Sedang', setara: 'Setara' };
 
 /** Kategori warna + label teks (warna tidak pernah tanpa label). */
 const warna = (k: KategoriWarna | null) => ({ kategori: k, label: labelKategori(k) });

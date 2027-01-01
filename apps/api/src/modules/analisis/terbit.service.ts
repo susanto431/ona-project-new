@@ -34,7 +34,7 @@ import { TemuanService } from './temuan.service';
 import { hitungMesin } from './hasil-mesin';
 import { cariNama, muatNamaPegawai, muatUnit } from './konteks';
 import { sifatBerlaku } from './muat-data';
-import { susunSalinan, type SalinanTerbit } from './salinan-terbit';
+import { istilahPembaca, susunSalinan, type SalinanTerbit } from './salinan-terbit';
 import { hitungUjiPerubahan } from './uji-perubahan';
 import { waktuWib } from './rincian-temuan';
 
@@ -373,7 +373,7 @@ export class TerbitService {
     const kunci = await this.kunciDraf(companyId, w, run!.id);
     // Belum ada perubahan sejak versi terbit → pratinjau = salinan versi itu.
     const sumber: Versi = berlaku && (berlaku.snapshot as SalinanTerbit | null)?.kunciDraf === kunci ? berlaku : await this.draf(companyId, w);
-    const s = sumber.snapshot as SalinanTerbit;
+    const s = istilahPembaca(sumber.snapshot as SalinanTerbit);
     if (sumber.status === 'draf' && !sumber.previewedRoles.includes(peran)) {
       await this.db.update(resultVersions).set({ previewedRoles: [...sumber.previewedRoles, peran] }).where(eq(resultVersions.id, sumber.id));
     }

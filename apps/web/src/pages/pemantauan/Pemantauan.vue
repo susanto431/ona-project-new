@@ -122,7 +122,7 @@ const infoIsi = computed(() => {
     selesai: [
       'Tingkat selesai',
       `Orang yang sudah menjawab semua pertanyaan dan menekan Kirim, dibagi ${n.diundang} orang yang diundang. "Tidak ada yang sesuai" dihitung sudah dijawab.`,
-      `Baik: ${r.ambang.total}% atau lebih. Perlu perhatian: ${r.ambang.total - 10}–${r.ambang.total - 1}%. Alert: di bawah ${r.ambang.total - 10}%. Pembandingnya ambang tutup perusahaan.`,
+      `Baik: ${r.ambang.total}% atau lebih. Perlu perhatian: ${r.ambang.total - 10}–${r.ambang.total - 1}%. Perlu perhatian utama: di bawah ${r.ambang.total - 10}%. Pembandingnya ambang tutup perusahaan.`,
     ],
     belumSelesai: [
       'Belum selesai',
@@ -474,7 +474,7 @@ const grafikAria = computed(() => {
           <div class="table-scroll">
             <table class="t">
               <thead>
-                <tr><th scope="col" style="width: 28%">Angka</th><th scope="col">Baik (hijau)</th><th scope="col">Perlu perhatian (kuning)</th><th scope="col">Alert (merah muda)</th></tr>
+                <tr><th scope="col" style="width: 28%">Angka</th><th scope="col">Baik (hijau)</th><th scope="col">Perlu perhatian (kuning)</th><th scope="col">Perlu perhatian utama (merah muda)</th></tr>
               </thead>
               <tbody>
                 <tr><th scope="row" class="b2">Tingkat selesai total</th><td>{{ rk.ambang.total }}% atau lebih</td><td>{{ rk.ambang.total - 10 }}–{{ rk.ambang.total - 1 }}%</td><td>Di bawah {{ rk.ambang.total - 10 }}%</td></tr>
@@ -484,7 +484,7 @@ const grafikAria = computed(() => {
             </table>
           </div>
           <p class="b3 muted m-0">
-            Baik bila mencapai ambang, perlu perhatian bila kurang hingga 10 poin, alert bila kurang lebih dari 10 poin. Ambang {{ rk.ambang.total }}% total dan {{ rk.ambang.unit }}% per divisi.
+            Baik bila mencapai ambang, perlu perhatian bila kurang hingga 10 poin, perlu perhatian utama bila kurang lebih dari 10 poin. Ambang {{ rk.ambang.total }}% total dan {{ rk.ambang.unit }}% per divisi.
           </p>
         </div>
         <div v-if="rk.alasanTidakIkut" class="card flex flex-col gap-3" role="region" aria-labelledby="judul-alasan">
@@ -731,7 +731,7 @@ const grafikAria = computed(() => {
             judul="Per divisi"
             :isi="[
               ['Apa yang diukur', 'Persentase orang yang sudah selesai di tiap divisi, dibanding orang yang diundang di divisi itu.'],
-              ['Batas warna', `Baik: ${rk.ambang.unit}% atau lebih. Perlu perhatian: ${rk.ambang.unit - 10}–${rk.ambang.unit - 1}%. Alert: di bawah ${rk.ambang.unit - 10}%. Selalu ditulis dengan label.`],
+              ['Batas warna', `Baik: ${rk.ambang.unit}% atau lebih. Perlu perhatian: ${rk.ambang.unit - 10}–${rk.ambang.unit - 1}%. Perlu perhatian utama: di bawah ${rk.ambang.unit - 10}%. Selalu ditulis dengan label.`],
               ['Divisi kecil', 'Divisi dengan kurang dari 5 orang digabung menjadi Lainnya agar tidak bisa ditebak siapa yang sudah mengisi.'],
               ['Bukan ukuran kinerja', 'Angka ini hanya kelengkapan data, bukan penilaian divisi atau pimpinannya.'],
             ]"
