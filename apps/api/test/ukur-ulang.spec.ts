@@ -49,9 +49,12 @@ describe('E15 · tanggal pengingat (kanon: dibuka Sel 6 Jul 2027)', () => {
 
 describe('Sebutan gelombang (keputusan PO 31 Des)', () => {
   it('"Survei Bln Tahun" dari tanggal buka (WIB), atau tanggal tutup bila belum ada; tanpa nomor gelombang', () => {
-    expect(sebutanSurvei({ startsAt: new Date('2027-01-04T01:00:00Z'), endsAt: new Date('2027-01-19T10:00:00Z') })).toBe('Survei Jan 2027');
-    expect(sebutanSurvei({ startsAt: new Date('2027-06-30T18:00:00Z'), endsAt: null })).toBe('Survei Jul 2027'); // 1 Jul 01.00 WIB
-    expect(sebutanSurvei({ startsAt: null, endsAt: new Date('2027-07-20T10:00:00Z') })).toBe('Survei Jul 2027');
+    // Instan dibangun lewat wibAt: di vitest jam WIB digeser (common/time.ts), jadi tanggal UTC mentah
+    // di dekat batas bulan hasilnya bergantung pada jam uji dijalankan.
+    expect(sebutanSurvei({ startsAt: wibAt('2027-01-04', '08:00'), endsAt: wibAt('2027-01-19', '17:00') })).toBe('Survei Jan 2027');
+    expect(sebutanSurvei({ startsAt: wibAt('2027-07-01', '01:00'), endsAt: null })).toBe('Survei Jul 2027');
+    expect(sebutanSurvei({ startsAt: wibAt('2027-06-30', '23:00'), endsAt: null })).toBe('Survei Jun 2027');
+    expect(sebutanSurvei({ startsAt: null, endsAt: wibAt('2027-07-20', '17:00') })).toBe('Survei Jul 2027');
     expect(sebutanSurvei({ startsAt: null, endsAt: null })).toBeNull();
   });
 });
