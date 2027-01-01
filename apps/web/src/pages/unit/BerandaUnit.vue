@@ -59,7 +59,7 @@ const infoIsi = computed(() => {
       'Sudah selesai',
       [
         ['Apa yang diukur', `Persentase anggota Divisi ${u.value.unit} yang sudah menyelesaikan survei, dibulatkan.`],
-        ['Batas warna', `Baik: ${a}% atau lebih. Perlu perhatian: ${a - 10}–${a - 1}%. Alert: di bawah ${a - 10}%.`],
+        ['Batas warna', `Baik: ${a}% atau lebih. Perlu perhatian: ${a - 10}–${a - 1}%. Perlu perhatian utama: di bawah ${a - 10}%.`],
         ['Bukan ukuran kinerja', 'Angka ini hanya kelengkapan data, bukan kinerja Anda atau tim.'],
       ],
     ],

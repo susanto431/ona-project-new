@@ -502,7 +502,7 @@ const heroStatus = computed(() => {
             <h2 id="a2-h-sifat" class="h2">Sifat kerja per divisi</h2>
             <span class="b3 muted">{{ preview.sifatKerja ? 'Dari lembar "Divisi" di berkas Anda. Bisa diubah di sini.' : 'Lembar "Divisi" tidak ada di berkas: semua "Tidak tahu". Bisa diisi di sini.' }}</span>
           </div>
-          <p class="b2 m-0">Kenapa ditanyakan: label "berpotensi silo" di hasil survei hanya dipakai bila sifat kerja divisi memang saling bergantung dengan divisi lain.</p>
+          <p class="b2 m-0">Kenapa ditanyakan: label "cenderung tertutup ke luar kelompoknya" di hasil survei hanya dipakai bila sifat kerja divisi memang saling bergantung dengan divisi lain.</p>
           <div class="table-scroll relative">
             <table class="t" style="min-width: 760px">
               <thead>
@@ -561,7 +561,7 @@ const heroStatus = computed(() => {
               </button>
             </div>
             <div v-if="infoBaru" id="a2-baru-info" class="flex flex-col gap-1">
-              <span class="b2">Pegawai baru tetap diundang dan bisa dipilih rekannya. Jaringan kerjanya belum terbentuk, jadi tim analis membacanya terpisah dan tidak memberinya label "pinggiran".</span>
+              <span class="b2">Pegawai baru tetap diundang dan bisa dipilih rekannya. Jaringan kerjanya belum terbentuk, jadi tim analis membacanya terpisah dan tidak memberinya label "sedikit terhubung".</span>
               <span class="b2">Dihitung dari kolom "Tanggal masuk" di berkas pegawai. Kolom ini boleh kosong; pegawai tanpa tanggal tidak ditandai.</span>
               <span class="b3 muted">Batas {{ data.pegawaiBaru.batasBulan }} bulan adalah usulan dan nanti bisa diatur tim analis.</span>
             </div>

@@ -253,7 +253,7 @@ const INFO_E: [string, string][] = [
   ['Apa yang diatur', 'Batas warna untuk tingkat respons dan status uji kualitas.'],
   [
     'Kapan wajar atau perlu perhatian',
-    'Tingkat respons: Baik 80% atau lebih, Perlu perhatian 60–79%, Alert di bawah 60%, sama untuk organisasi dan divisi. Ambang tutup pengumpulan diatur terpisah. Selalu dengan label teks dan ikon.',
+    'Tingkat respons: Baik 80% atau lebih, Perlu perhatian 60–79%, Perlu perhatian utama di bawah 60%, sama untuk organisasi dan divisi. Ambang tutup pengumpulan diatur terpisah. Selalu dengan label teks dan ikon.',
   ],
   ['Pembanding', 'Warna tingkat respons gelombang ini tampil di Uji kualitas data dan Pemantauan.'],
   ['Bukan ukuran kinerja', 'Warna menunjukkan kelengkapan dan mutu data. Metrik jaringan tidak pernah diberi warna.'],
@@ -503,9 +503,9 @@ const ikatan = (x: ButirParameter) => ({
           </div>
           <div class="table-scroll" style="position: relative">
             <table class="t">
-              <caption class="sr-only">Batas kategori warna Baik, Perlu perhatian, dan Alert</caption>
+              <caption class="sr-only">Batas kategori warna Baik, Perlu perhatian, dan Perlu perhatian utama</caption>
               <thead>
-                <tr><th scope="col">Angka</th><th scope="col">Baik</th><th scope="col">Perlu perhatian</th><th scope="col">Alert</th><th scope="col">Status</th></tr>
+                <tr><th scope="col">Angka</th><th scope="col">Baik</th><th scope="col">Perlu perhatian</th><th scope="col">Perlu perhatian utama</th><th scope="col">Status</th></tr>
               </thead>
               <tbody>
                 <tr v-for="row in ['Tingkat respons organisasi', 'Tingkat respons per divisi']" :key="row">

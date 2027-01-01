@@ -669,7 +669,7 @@ const teksTersimpan = computed(() => {
                   </div>
                 </div>
                 <p class="b2 m-0 tnum">{{ pegawai.teks }}</p>
-                <p class="b3 muted m-0">Pegawai baru ikut diundang. Di perbandingan, mereka tidak dihitung sebagai perubahan dan tidak diberi label pinggiran.</p>
+                <p class="b3 muted m-0">Pegawai baru ikut diundang. Di perbandingan, mereka tidak dihitung sebagai perubahan dan tidak diberi label "sedikit terhubung".</p>
               </section>
 
               <!-- 4 · Pengingat -->

@@ -45,7 +45,7 @@ import type { UjiTersimpan } from './analisis.service';
 import { rekapUji } from './analisis.service';
 import { judulTerbit } from './temuan.service';
 import type { InfoUnit } from './teks-temuan';
-import { LABEL_KEYAKINAN, bankSaran, batangTemuan, bukti, teksBukti, warnaTemuan, type Batang, type Saran } from './rincian-temuan';
+import { LABEL_KEYAKINAN, bankSaran, batangTemuan, bukti, dasarWarnaPembaca, labelWarnaTemuan, teksBukti, warnaTemuan, type Batang, type Saran } from './rincian-temuan';
 
 type Temuan = typeof findings.$inferSelect;
 
@@ -198,7 +198,7 @@ export function susunSalinan(b: BahanSalinan): SalinanTerbit {
       sedikitOrang: bk.jenis === 'sedikit_orang',
       saran: bankSaran(f, b.unit, semuaDivisi),
     };
-    return rapikanTeks(t, f, b, namaKepala, minimal);
+    return rapikanTeks(istilahTemuan(t, nDiv), f, b, namaKepala, minimal);
   };
 
   const man = untukManajemen(b.hasil, b.data, kunci);
@@ -352,6 +352,40 @@ function perubahanPembaca(h: HasilUjiPerubahan, kode: Set<string>, boleh: Set<st
         .sort((a, b) => a.nama.localeCompare(b.nama, 'id'))
         .map((x) => ({ nama: x.nama, ...ambil(x.r) })),
     })),
+  };
+}
+
+/**
+ * Istilah awam untuk pembaca (dokumen SPO, keputusan PO 1 Jan 2027): skala Baik / Perlu perhatian / Perlu perhatian utama,
+ * "cenderung tertutup ke luar kelompoknya", "kerapatan interaksi", dan dasar warna tanpa angka indeks E-I.
+ * Dipakai saat menyusun salinan dan saat membaca salinan yang terbit sebelum perubahan istilah, supaya label buatan sistem
+ * selalu sama dengan keterangan di layar. Hanya bagian buatan sistem yang disesuaikan; judul, apa, arti, dan pertanyaan
+ * adalah teks yang disetujui tim analis dan tidak diubah. Kunci (kategori, jenis) tidak berubah. Aman dipanggil berulang.
+ */
+export function istilahTemuan(t: TemuanTerbit, jumlahDivisi: number): TemuanTerbit {
+  const rapat = (x: string) => x.replace(/\bKerapatan dalam divisi\b/g, 'Kerapatan interaksi dalam divisi').replace(/\bkerapatan dalam (?=[\d–-])/g, 'kerapatan interaksi dalam divisi ');
+  return {
+    ...t,
+    labelKategori: t.kategori ? labelWarnaTemuan(t.jenis, t.kategori) : t.labelKategori,
+    dasarWarna: dasarWarnaPembaca(t.jenis, t.kategori, t.unit.length === 1 ? t.unit[0] : null, jumlahDivisi, t.dasarWarna),
+    statusBukti: t.statusBukti.replace(/\bcara uji silo\b/g, 'cara uji kecenderungan tertutup ke luar'),
+    batang: t.batang.map((x) => ({ ...x, label: rapat(x.label) })),
+    batangAria: rapat(t.batangAria),
+  };
+}
+
+/** Salinan dengan istilah awam untuk pembaca (lihat `istilahTemuan`). Tidak mengubah salinan yang tersimpan. */
+export function istilahPembaca(s: SalinanTerbit): SalinanTerbit {
+  if (!s?.pembaca?.management) return s;
+  const nDiv = s.pembaca.management.tampilan.respons.perKelompok.length;
+  const temuan = (x: TemuanTerbit[] | undefined) => (x ?? []).map((t) => istilahTemuan(t, nDiv));
+  const perusahaan = (p: PembacaPerusahaan) => (p ? { ...p, temuan: temuan(p.temuan) } : p);
+  const unitHead: Record<string, PembacaDivisi> = {};
+  for (const [k, v] of Object.entries(s.pembaca.unit_head ?? {})) unitHead[k] = { ...v, temuan: temuan(v.temuan) };
+  return {
+    ...s,
+    ringkasan: s.ringkasan ? { ...s.ringkasan, respons: { ...s.ringkasan.respons, labelKategori: labelKategori(s.ringkasan.respons.kategori) } } : s.ringkasan,
+    pembaca: { management: perusahaan(s.pembaca.management), hr_manager: perusahaan(s.pembaca.hr_manager), unit_head: unitHead },
   };
 }
 

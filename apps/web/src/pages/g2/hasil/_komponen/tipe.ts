@@ -2,12 +2,17 @@
 import type { Kategori } from '@/pages/g2/analisis/_komponen/format';
 
 export type Peran = 'penghubung_sentral' | 'penjembatan_batas' | 'perantara_informasi' | 'pinggiran';
+/** Istilah awam untuk pembaca (dokumen SPO, keputusan PO 1 Jan 2027). Kunci peran tidak berubah. */
 export const LABEL_PERAN: Record<Peran, string> = {
-  penghubung_sentral: 'Penghubung sentral',
-  penjembatan_batas: 'Penjembatan batas',
-  perantara_informasi: 'Perantara informasi',
-  pinggiran: 'Pinggiran',
+  penghubung_sentral: 'Paling sering dipilih rekan',
+  penjembatan_batas: 'Jembatan antarkelompok',
+  perantara_informasi: 'Penyambung jalur informasi',
+  pinggiran: 'Sedikit terhubung',
 };
+/** Label kategori warna untuk pembaca: Baik / Perlu perhatian / Perlu perhatian utama. */
+export const LABEL_KATEGORI: Record<'baik' | 'perlu_perhatian' | 'alert', string> = { baik: 'Baik', perlu_perhatian: 'Perlu perhatian', alert: 'Perlu perhatian utama' };
+/** Label kecenderungan ke dalam yang memenuhi aturan label (dulu "berpotensi silo"). */
+export const LABEL_TERTUTUP = 'cenderung tertutup ke luar kelompoknya';
 export const URUT_PERAN: Peran[] = ['penghubung_sentral', 'penjembatan_batas', 'perantara_informasi', 'pinggiran'];
 
 export type Versi = { versi: string; terbitPada: string | null; catatan: string | null };
@@ -88,6 +93,8 @@ export type HasilPerusahaan = {
     berlapis: { porsi: number | null; perJumlahJaringan: number[] };
     jumlahDivisi: number;
     kelompokMinimal: number;
+    /** Batas "sedikit terhubung": paling banyak sekian rekan (parameter analisis versi ini). */
+    batasPinggiran?: number;
     adaDigabung: boolean;
     temuan: Temuan[];
   };
@@ -109,6 +116,8 @@ export type HasilDivisi = {
     terlaluKecil: boolean;
     digabung: boolean;
     kelompokMinimal: number;
+    /** Batas "sedikit terhubung": paling banyak sekian rekan (parameter analisis versi ini). */
+    batasPinggiran?: number;
     respons: ResponsBelum;
     jaringan: JaringanDivisi[];
     jaringanUtama: string | null;

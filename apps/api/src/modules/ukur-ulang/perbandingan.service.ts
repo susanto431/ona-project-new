@@ -39,7 +39,7 @@ import {
 } from '../../db/schema';
 import { versiBerlaku } from '../analisis/terbit.service';
 import { keadaanAnalisis } from '../analisis/analisis-otomatis.service';
-import type { SalinanTerbit } from '../analisis/salinan-terbit';
+import { istilahPembaca, type SalinanTerbit } from '../analisis/salinan-terbit';
 import { LABEL_STATUS_PROGRAM, statusTampil } from '../tindak-lanjut/bersama';
 import { LABEL_PERAN, URUT_PERAN, persetujuanHr } from '../data-identitas/peserta-hr';
 import { fmtBulan, fmtTanggal, sebutanSurvei } from './pengingat';
@@ -235,8 +235,8 @@ export class PerbandinganService {
       };
     }
 
-    const sLama = u.vLama!.snapshot as SalinanTerbit;
-    const sBaru = u.vBaru!.snapshot as SalinanTerbit;
+    const sLama = istilahPembaca(u.vLama!.snapshot as SalinanTerbit);
+    const sBaru = istilahPembaca(u.vBaru!.snapshot as SalinanTerbit);
     const bLama = bagianSalinan(sLama, peran, ctx.unitId);
     const bBaru = bagianSalinan(sBaru, peran, ctx.unitId);
     const dasar = { sekarang, peran, keadaan: 'siap' as const, tersedia: true, kalimat: null, tautan, gelombangLama: lama, gelombangBaru: baru, tahap: [], berikutnya };

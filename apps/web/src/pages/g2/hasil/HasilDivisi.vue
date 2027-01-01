@@ -15,7 +15,7 @@ import BelumTerbit from './_komponen/BelumTerbit.vue';
 import VersiDitarik from './_komponen/VersiDitarik.vue';
 import TemuanKartu from './_komponen/TemuanKartu.vue';
 import { dua, persenTampil, satu } from './_komponen/format';
-import { LABEL_PERAN, URUT_PERAN, type HasilDivisi, type JaringanDivisi, type Peran } from './_komponen/tipe';
+import { LABEL_KATEGORI, LABEL_PERAN, LABEL_TERTUTUP, URUT_PERAN, type HasilDivisi, type JaringanDivisi, type Peran } from './_komponen/tipe';
 
 const toast = useToast();
 const sekarang = new Date();
@@ -71,7 +71,7 @@ function caraRespons(diundang: number, persen: number | null, label: string | nu
     ['Apa yang diukur', `Persentase anggota Divisi ${nama.value} yang diundang (${diundang} orang) dan menyelesaikan survei, dibulatkan.`],
     [
       'Kapan wajar atau perlu perhatian',
-      `Baik 80% atau lebih, Perlu perhatian 60–79%, Alert di bawah 60%, sama dengan batas perusahaan. Divisi ${nama.value} ${persenTampil(persen, true)}${label ? `: ${label}` : ''}. Dasar batas: penelitian tentang data jaringan yang hilang menunjukkan ukuran posisi orang dalam jaringan mulai tidak bisa diandalkan bila pengisian terlalu rendah.`,
+      `Baik 80% atau lebih, Perlu perhatian 60–79%, Perlu perhatian utama di bawah 60%, sama dengan batas perusahaan. Divisi ${nama.value} ${persenTampil(persen, true)}${label ? `: ${label}` : ''}. Dasar batas: penelitian tentang data jaringan yang hilang menunjukkan ukuran posisi orang dalam jaringan mulai tidak bisa diandalkan bila pengisian terlalu rendah.`,
     ],
     ['Pembanding', 'Batas warna tetap. Ambang tutup per divisi (bawaan 70%) diatur terpisah oleh admin perusahaan.'],
     ['Bukan ukuran kinerja', 'Angka ini hanya kelengkapan data, bukan kinerja Anda atau tim.'],
@@ -83,16 +83,16 @@ const caraKeluar = computed<[string, string][]>(() => [
   ['Apa yang diukur', `Rata-rata jumlah hubungan ${kecilJar.value} setiap anggota ${nama.value} dengan rekan di divisi lain.`],
   [
     'Kapan wajar atau perlu perhatian',
-    'Tidak ada batas baku yang berlaku untuk semua ukuran organisasi, jadi angka ini sendiri tanpa warna dan dibandingkan dengan median. Warna diberikan pada gabungan kedua ukuran, di grafik di bawah. Angka jauh di bawah median, bersama kerapatan dalam yang tinggi, bisa berarti informasi jarang mengalir ke dan dari divisi lain.',
+    'Tidak ada batas baku yang berlaku untuk semua ukuran organisasi, jadi angka ini sendiri tanpa warna dan dibandingkan dengan median. Warna diberikan pada gabungan kedua ukuran, di grafik di bawah. Angka jauh di bawah median, bersama kerapatan interaksi dalam divisi yang tinggi, bisa berarti informasi jarang mengalir ke dan dari divisi lain.',
   ],
   ['Pembanding', `Median (nilai tengah) ${nDiv.value} divisi: ${satu(jar.value?.medianKeLuar)}. Angka divisi lain tidak ditampilkan.`],
   ['Bukan ukuran kinerja', 'Bukan ukuran kinerja. Hubungan ke luar yang sedikit bisa wajar untuk pekerjaan yang terpusat di dalam divisi.'],
 ]);
 const caraRapat = computed<[string, string][]>(() => [
-  ['Apa yang diukur', `Seberapa banyak anggota ${nama.value} saling terhubung di dalam divisi, dari 0 (tidak ada) sampai 1 (semua saling terhubung).`],
+  ['Apa yang diukur', `Kerapatan interaksi: seberapa banyak anggota ${nama.value} saling menyebut sebagai rekan, dibanding semua kemungkinan, dari 0 (tidak ada yang saling menyebut) sampai 1 (semua saling menyebut).`],
   [
     'Kapan wajar atau perlu perhatian',
-    'Tidak ada batas baku yang berlaku untuk semua ukuran organisasi, jadi angka ini sendiri tanpa warna dan dibandingkan dengan median. Warna diberikan pada gabungan kedua ukuran, di grafik di bawah. Kerapatan tinggi menandakan anggota banyak saling terhubung di dalam divisi. Perlu dibahas hanya bila hubungan ke luar sekaligus rendah.',
+    'Tidak ada batas baku yang berlaku untuk semua ukuran organisasi, jadi angka ini sendiri tanpa warna dan dibandingkan dengan median. Warna diberikan pada gabungan kedua ukuran, di grafik di bawah. Kerapatan interaksi tinggi menandakan anggota banyak saling menyebut sebagai rekan di dalam divisi. Perlu dibahas hanya bila hubungan ke luar sekaligus rendah.',
   ],
   ['Pembanding', `Median ${nDiv.value} divisi: ${dua(jar.value?.medianKerapatan)}.`],
   ['Bukan ukuran kinerja', `Bukan ukuran kinerja atau keakraban tim; hanya pola hubungan ${kecilJar.value} di dalam divisi.`],
@@ -101,7 +101,7 @@ const caraGrafik = computed<[string, string][]>(() => [
   ['Apa yang diukur', `Dua ukuran Divisi ${nama.value} di jaringan ${labelJar.value}, masing-masing di samping median ${nDiv.value} divisi.`],
   [
     'Kapan wajar atau perlu perhatian',
-    `Batang ${nama.value} yang jauh lebih pendek pada hubungan ke luar dan lebih panjang pada kerapatan dalam membentuk pola "berpotensi silo". Kode warna Alert diberikan bila hubungan divisi jauh lebih banyak ke dalam daripada pola acak untuk ukuran divisinya (uji statistik yang sudah dikoreksi karena ${nDiv.value} divisi diuji sekaligus) dan sifat kerjanya menuntut kerja lintas divisi. Perlu perhatian bila sifat kerja tidak menuntut itu atau pola belum lolos uji; Baik bila tidak lebih ke dalam daripada pola acak.`,
+    `Batang ${nama.value} yang jauh lebih pendek pada hubungan ke luar dan lebih panjang pada kerapatan interaksi dalam divisi membentuk pola "cenderung tertutup ke luar kelompoknya". Kode warna Perlu perhatian utama diberikan bila hubungan divisi ke luar terbatas, jauh lebih sedikit daripada porsi yang akan terjadi bila pegawai memilih rekan secara asal, dengan memperhitungkan ukuran divisinya (uji statistik yang sudah dikoreksi karena ${nDiv.value} divisi diuji sekaligus), dan sifat kerjanya menuntut kerja lintas divisi. Perlu perhatian bila sifat kerja tidak menuntut itu atau pola belum lolos uji; Baik bila hubungan ke luar terbuka, tidak lebih sedikit daripada porsi pilihan asal itu.`,
   ],
   ['Pembanding', `Median ${nDiv.value} divisi. Tidak ada peringkat dan tidak ada angka divisi lain.`],
   ['Bukan ukuran kinerja', 'Grafik ini menggambarkan pola hubungan, bukan kinerja divisi.'],
@@ -109,9 +109,9 @@ const caraGrafik = computed<[string, string][]>(() => [
 const caraPeran = computed<[string, string][]>(() => [
   [
     'Apa yang diukur',
-    `Jumlah orang ${nama.value} per peran. Penghubung sentral (banyak dirujuk rekan), penjembatan batas (menghubungkan kelompok yang jarang terhubung), dan perantara informasi (jalur informasi antarkelompok): orang yang masuk 10% teratas jaringan untuk peran itu. Pinggiran: orang yang terhubung dengan 2 rekan atau kurang di jaringan ini.`,
+    `Jumlah orang ${nama.value} per peran. Paling sering dipilih rekan (paling banyak disebut rekan sebagai tempat bekerja sama atau bertanya), jembatan antarkelompok (menghubungkan kelompok yang jarang terhubung satu sama lain), dan penyambung jalur informasi (sering berada di jalur informasi antarkelompok): orang yang masuk 10% teratas jaringan untuk peran itu. Sedikit terhubung: orang yang terhubung dengan paling banyak ${batasPinggiran.value} rekan di jaringan ini.`,
   ],
-  ['Kapan wajar atau perlu perhatian', 'Tidak ada batas baku yang berlaku untuk semua ukuran organisasi, jadi jumlah ini tidak diberi warna. Pinggiran tidak otomatis negatif. Pegawai baru tidak diberi label pinggiran.'],
+  ['Kapan wajar atau perlu perhatian', 'Tidak ada batas baku yang berlaku untuk semua ukuran organisasi, jadi jumlah ini tidak diberi warna. Sedikit terhubung tidak otomatis negatif. Pegawai baru tidak diberi label ini.'],
   ['Pembanding', `Dari ${div.value?.responden ?? 0} responden ${nama.value}. Aturan peran ditetapkan sebelum melihat data dan diuji ketahanannya.`],
   ['Bukan ukuran kinerja', 'Daftar jumlah, bukan peringkat dan bukan penilaian orang. Nama tidak dibuka untuk kepala divisi.'],
 ]);
@@ -130,7 +130,7 @@ const pasangan = computed(() => {
   if (!j || !v) return [];
   const P: [string, number | null, number | null, (x: number | null) => string][] = [
     ['Hubungan ke luar per anggota', v.keLuarPerAnggota, j.medianKeLuar, satu],
-    ['Kerapatan dalam divisi', v.kerapatanDalam, j.medianKerapatan, dua],
+    ['Kerapatan interaksi dalam divisi', v.kerapatanDalam, j.medianKerapatan, dua],
   ];
   return P.map(([judul, a, b, f]) => {
     const s = skalaRapi(Math.max(a ?? 0, b ?? 0));
@@ -141,17 +141,18 @@ const pasangan = computed(() => {
 const kecenderungan = computed(() => {
   const v = div.value;
   if (!v?.kategoriKecenderungan) return null;
-  const teks = v.kategoriKecenderungan === 'alert' ? 'Alert' : v.kategoriKecenderungan === 'perlu_perhatian' ? 'Perlu perhatian' : 'Baik';
-  return { cls: PILL_KATEGORI[v.kategoriKecenderungan], ikon: IKON_KATEGORI[v.kategoriKecenderungan], teks: v.labelSilo ? `${teks} · berpotensi silo` : teks };
+  const teks = LABEL_KATEGORI[v.kategoriKecenderungan];
+  return { cls: PILL_KATEGORI[v.kategoriKecenderungan], ikon: IKON_KATEGORI[v.kategoriKecenderungan], teks: v.labelSilo ? `${teks} · ${LABEL_TERTUTUP}` : teks };
 });
 
 // ---- Peran
-const DESK: Record<Peran, string> = {
-  penghubung_sentral: 'Banyak dirujuk rekan',
-  penjembatan_batas: 'Menghubungkan kelompok',
-  perantara_informasi: 'Jalur informasi antarkelompok',
-  pinggiran: '2 rekan atau kurang',
-};
+const batasPinggiran = computed(() => h.value?.batasPinggiran ?? 2);
+const DESK = computed<Record<Peran, string>>(() => ({
+  penghubung_sentral: 'Paling banyak disebut rekan di jaringan ini',
+  penjembatan_batas: 'Menghubungkan kelompok yang jarang terhubung',
+  perantara_informasi: 'Sering dilalui informasi antarkelompok',
+  pinggiran: `Paling banyak ${batasPinggiran.value} rekan`,
+}));
 
 // ---- Bahan diskusi tim
 const pertanyaan = computed(() => {
@@ -248,11 +249,12 @@ const unduhTeks = computed(() => {
         <section class="card flex flex-wrap items-center justify-between gap-4 banner" style="padding: 24px" aria-label="Ringkasan divisi">
           <div class="flex flex-col gap-2" style="flex: 1 1 520px; min-width: 0">
             <p class="h3 m-0">{{ banner }}</p>
-            <p class="b2 m-0">Pakai bahan diskusi siap pakai di bawah. Angka di halaman ini bukan penilaian kinerja Anda atau tim.</p>
+            <p class="b2 m-0">Pakai bahan diskusi siap pakai di bawah. Angka ini menggambarkan pola interaksi, bukan penilaian kinerja Anda atau tim.</p>
             <ul class="b3 muted m-0 flex flex-wrap gap-x-4 gap-y-1" style="list-style: none; padding: 0">
               <li class="inline-flex items-center gap-1"><i class="ri-check-line" aria-hidden="true"></i>Pola hubungan, bukan kinerja</li>
               <li class="inline-flex items-center gap-1"><i class="ri-check-line" aria-hidden="true"></i>Selalu dibaca dengan median (nilai tengah) {{ nDiv }} divisi</li>
               <li class="inline-flex items-center gap-1"><i class="ri-check-line" aria-hidden="true"></i>Pola adalah dugaan awal untuk didiskusikan</li>
+              <li class="inline-flex items-center gap-1"><i class="ri-check-line" aria-hidden="true"></i>Angka divisi yang anggotanya sedikit dibaca sebagai kecenderungan</li>
             </ul>
           </div>
           <div class="flex flex-wrap items-center gap-3">
@@ -280,10 +282,10 @@ const unduhTeks = computed(() => {
             <div style="margin-top: auto"><CaraMembaca judul="Hubungan ke luar per anggota" :isi="caraKeluar" /></div>
           </div>
           <div class="kpi flex flex-col gap-2" style="min-width: 0">
-            <span class="b2s">Kerapatan dalam divisi</span>
+            <span class="b2s">Kerapatan interaksi dalam divisi</span>
             <span class="h1 tnum">{{ dua(div?.kerapatanDalam) }}</span>
             <p class="b2 tnum m-0">Median {{ nDiv }} divisi: {{ dua(jar?.medianKerapatan) }} · jaringan {{ labelJar }}.</p>
-            <div style="margin-top: auto"><CaraMembaca judul="Kerapatan dalam divisi" :isi="caraRapat" /></div>
+            <div style="margin-top: auto"><CaraMembaca judul="Kerapatan interaksi dalam divisi" :isi="caraRapat" /></div>
           </div>
         </section>
 
@@ -319,7 +321,7 @@ const unduhTeks = computed(() => {
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <span class="b2">Kecenderungan ke dalam:</span>
-            <span v-if="kecenderungan" :class="['pill', kecenderungan.cls]"><i :class="kecenderungan.ikon" aria-hidden="true"></i>{{ kecenderungan.teks }}</span>
+            <span v-if="kecenderungan" :class="['pill', kecenderungan.cls]" style="white-space: normal; max-width: 100%"><i :class="kecenderungan.ikon" aria-hidden="true"></i>{{ kecenderungan.teks }}</span>
             <span v-else class="pill pill-neutral">{{ div.digabung ? 'Digabung, tanpa warna sendiri' : 'Tanpa kode warna' }}</span>
           </div>
           <CaraMembaca :judul="`${nama} dibandingkan median`" :isi="caraGrafik" />
@@ -384,7 +386,7 @@ const unduhTeks = computed(() => {
               <span class="b3 muted">{{ DESK[r] }}</span>
             </li>
           </ul>
-          <p class="b3 muted m-0">Pinggiran berarti terhubung dengan 2 rekan atau kurang di jaringan ini. Bukan berarti negatif: bisa karena tugas yang mandiri atau lokasi kerja.</p>
+          <p class="b3 muted m-0">Sedikit terhubung berarti terhubung dengan paling banyak {{ batasPinggiran }} rekan di jaringan ini. Bukan berarti negatif: bisa karena tugas yang mandiri atau lokasi kerja.</p>
         </section>
 
         <!-- Bahan diskusi + Laporan -->

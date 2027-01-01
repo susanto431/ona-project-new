@@ -107,11 +107,12 @@ export async function atasanLangsung(db: Db, companyId: string, employeeId: stri
   return r ? { userId: r.userId, nama: r.nama, email: r.email } : null;
 }
 
+/** Istilah awam untuk pembaca (dokumen SPO, keputusan PO 1 Jan 2027). Kunci peran tidak berubah. */
 export const LABEL_PERAN: Record<PeranJaringan, string> = {
-  penghubung_sentral: 'Penghubung sentral',
-  penjembatan_batas: 'Penjembatan batas',
-  perantara_informasi: 'Perantara informasi',
-  pinggiran: 'Pinggiran',
+  penghubung_sentral: 'Paling sering dipilih rekan',
+  penjembatan_batas: 'Jembatan antarkelompok',
+  perantara_informasi: 'Penyambung jalur informasi',
+  pinggiran: 'Sedikit terhubung',
   tanpa_peran: 'Tanpa peran khusus',
 };
 export const URUT_PERAN: PeranJaringan[] = ['penghubung_sentral', 'penjembatan_batas', 'perantara_informasi', 'pinggiran', 'tanpa_peran'];

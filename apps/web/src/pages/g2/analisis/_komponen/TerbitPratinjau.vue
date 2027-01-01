@@ -19,7 +19,7 @@ const TABS: { k: PeranPembaca; label: string }[] = [
   { k: 'hr_manager', label: 'HR manager' },
   { k: 'company_admin', label: 'Admin perusahaan' },
 ];
-const LABEL_KAT: Record<string, string> = { baik: 'Baik', perlu_perhatian: 'Perlu perhatian', alert: 'Alert' };
+const LABEL_KAT: Record<string, string> = { baik: 'Baik', perlu_perhatian: 'Perlu perhatian', alert: 'Perlu perhatian utama' };
 const tab = ref<PeranPembaca>('management');
 const unit = ref('');
 
@@ -174,7 +174,7 @@ defineExpose({ pilih });
                     <th scope="col">Jaringan</th>
                     <th scope="col" class="num">Hubungan</th>
                     <th scope="col" class="num">Lintas divisi</th>
-                    <th scope="col" class="num">Timbal balik</th>
+                    <th scope="col" class="num">Hubungan dua arah</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -240,7 +240,7 @@ defineExpose({ pilih });
                 <thead>
                   <tr>
                     <th scope="col">Jaringan</th>
-                    <th scope="col" class="num">Kerapatan dalam divisi</th>
+                    <th scope="col" class="num">Kerapatan interaksi dalam divisi</th>
                     <th scope="col" class="num">Median {{ jumlahDivisi }} divisi</th>
                     <th scope="col" class="num">Hubungan ke luar per anggota</th>
                     <th scope="col" class="num">Median {{ jumlahDivisi }} divisi</th>

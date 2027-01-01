@@ -63,10 +63,10 @@ export function kategoriNetral(): null {
   return null;
 }
 
-/** Label teks pendamping warna (warna tidak pernah tampil tanpa label). */
+/** Label teks pendamping warna (warna tidak pernah tampil tanpa label). Skala: Baik / Perlu perhatian / Perlu perhatian utama (keputusan PO 1 Jan 2027). */
 export function labelKategori(k: KategoriWarna | null): string | null {
   if (k === 'baik') return 'Baik';
   if (k === 'perlu_perhatian') return 'Perlu perhatian';
-  if (k === 'alert') return 'Alert';
+  if (k === 'alert') return 'Perlu perhatian utama';
   return null;
 }

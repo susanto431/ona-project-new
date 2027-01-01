@@ -57,9 +57,9 @@ export function susunTeks(h: HipotesisAwal, hasil: HasilAnalisis, unit: Map<stri
             : ` Sifat kerja ${U} "saling bergantung dengan divisi lain" sudah dikonfirmasi${s.kepala ? ` ${s.kepala}` : ''}.`
           : '';
       return {
-        judul: label ? `${U} berpotensi silo di ${J}` : `${U} lebih rapat ke dalam di ${J}`,
+        judul: label ? `${U} cenderung tertutup ke luar kelompoknya di ${J}` : `${U} lebih rapat ke dalam di ${J}`,
         apa:
-          `Anggota ${U} saling berhubungan lebih rapat di dalam divisi (kerapatan dalam ${angka(a.kerapatanDalam, 2)}, median ${angka(a.medianKerapatan, 2)}), ` +
+          `Anggota ${U} saling berhubungan lebih rapat di dalam divisi (kerapatan interaksi dalam divisi ${angka(a.kerapatanDalam, 2)}, median ${angka(a.medianKerapatan, 2)}), ` +
           `dengan hubungan ke luar ${angka(a.keLuarPerAnggota)} per anggota (median ${angka(a.medianKeLuar)}). Pola ini muncul di ${h.caraTerpenuhi} dari 3 cara uji.${sifatTeks}`,
         arti: `Beban kerja di ${U} tinggi, atau belum ada forum atau penanggung jawab untuk berbagi informasi dengan divisi lain.`,
         pertanyaan: [
@@ -73,8 +73,8 @@ export function susunTeks(h: HipotesisAwal, hasil: HasilAnalisis, unit: Map<stri
       return {
         judul: `${U}: hubungan ke luar di bawah median (hipotesis awal)`,
         apa:
-          `Hubungan ke luar ${U} ${angka(a.keLuarPerAnggota)} per anggota (median ${angka(a.medianKeLuar)}). Kerapatan dalam ${angka(a.kerapatanDalam, 2)} (median ${angka(a.medianKerapatan, 2)}). ` +
-          `Tidak memenuhi satu pun dari 3 cara uji silo${h.lolosPermutasi === false ? ', dan uji permutasi menunjukkan pola ini tidak berbeda dari acak' : ''}.`,
+          `Hubungan ke luar ${U} ${angka(a.keLuarPerAnggota)} per anggota (median ${angka(a.medianKeLuar)}). Kerapatan interaksi dalam divisi ${angka(a.kerapatanDalam, 2)} (median ${angka(a.medianKerapatan, 2)}). ` +
+          `Tidak memenuhi satu pun dari 3 cara uji kecenderungan tertutup ke luar${h.lolosPermutasi === false ? ', dan uji permutasi menunjukkan pola ini tidak berbeda dari acak' : ''}.`,
         arti: `Draf: ${U} bekerja terpisah dari divisi lain.`,
         pertanyaan: [`Draf: Mengapa ${U} jarang berhubungan dengan divisi lain?`],
       };
